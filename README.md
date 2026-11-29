@@ -1,0 +1,36 @@
+# Gestor de Horarios
+
+Aplicación web para planificar los **horarios del personal**, las **guardias de los equipos**, el **teletrabajo** y las **ausencias** en empresas de IT con varias delegaciones (branches) y personal en varios países.
+
+> **Estado:** fase 0 (cimientos). Todavía no hay código ejecutable. El plan de trabajo está en [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md).
+
+## Qué hará
+
+- Estructura: organización → branches (con código propio) → departamentos → equipos → personas.
+- Cuadrantes semanales y mensuales con validación automática (horas, cupos de teletrabajo, presencia mínima, descansos).
+- Guardias con varios turnos por día, clasificación regular o no regular, intercambios, intervenciones y compensación.
+- Festivos por ubicación de cada persona, cargados de fuentes oficiales.
+- Identidad local (con MFA obligatoria) y Microsoft Entra ID.
+- Avisos por correo, en la aplicación y en canales de Microsoft Teams, más un feed iCal personal.
+- Modular: cada funcionalidad es un módulo que se activa por organización.
+- Diseñada para RGPD, ISO/IEC 27001, 27701 y 22301, y WCAG 2.2 AA.
+
+## Stack
+
+Laravel 13 (PHP 8.4) · Vue 3 + TypeScript + Vite · Tailwind + shadcn-vue · PostgreSQL 18 (RLS) · Redis · Podman / Quadlet.
+
+## Documentación
+
+| Documento | Contenido |
+|-----------|-----------|
+| [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md) | Decisiones, módulos, cumplimiento y pasos |
+| [`CLAUDE.md`](CLAUDE.md) | Normas de trabajo del proyecto |
+| `ARCHITECTURE.md`, `SECURITY.md`, `PRIVACY.md`, `SYSADMIN.md`, `RUNBOOK.md` | Se crean en la fase 0 |
+
+## Seguridad
+
+Este repositorio es público. **No contiene ni contendrá datos reales, secretos ni información interna de ninguna empresa.** Para notificar una vulnerabilidad, usa *Private vulnerability reporting* (pestaña *Security* del repositorio), nunca un issue público.
+
+## Licencia
+
+Software propietario. Todos los derechos reservados. Ver [`LICENSE`](LICENSE).

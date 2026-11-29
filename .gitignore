@@ -1,0 +1,86 @@
+# ---- Dependencias ----
+/vendor/
+/node_modules/
+apps/*/vendor/
+apps/*/node_modules/
+__pycache__/
+*.pyc
+.venv/
+
+# ---- Builds y artefactos ----
+/dist/
+/build/
+apps/web/dist/
+apps/api/public/build/
+apps/api/public/hot
+apps/api/bootstrap/cache/*.php
+*.tsbuildinfo
+
+# ---- Entorno y secretos (repositorio PÚBLICO, D-04) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+auth.json
+
+# ---- Datos: NUNCA en el repositorio ----
+# Ni volcados, ni exportaciones, ni CSV con datos reales de personas,
+# branches (códigos reales, D-05) o festivos de la empresa.
+*.sql
+*.dump
+*.sqlite
+*.sqlite3
+/backups/
+/exports/
+/imports/
+**/datos-reales/
+*.real.csv
+# Excepción: scripts de esquema versionados (no volcados de datos)
+!/infra/containers/postgres/init/*.sql
+
+# ---- Almacenamiento y logs ----
+apps/api/storage/*.key
+apps/api/storage/framework/cache/*
+apps/api/storage/framework/sessions/*
+apps/api/storage/framework/views/*
+apps/api/storage/logs/*
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# ---- Tests y cobertura ----
+/coverage/
+apps/web/coverage/
+.phpunit.result.cache
+.phpunit.cache/
+playwright-report/
+test-results/
+
+# ---- Infraestructura ----
+infra/compose/**/data/
+kubeconfig*
+
+# ---- Editores y sistema ----
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.shared.json
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# ---- Datos sintéticos generados (se regeneran con la semilla, REQ-SEED) ----
+seed/salida/
+
+# ---- Claude Code ----
+.claude/settings.local.json
+.claude/cache/
+.claude/worktrees/
+.playwright-mcp/
+# .mcp.json SÍ se versiona: usa ${VARIABLE}, nunca el valor de un token.
