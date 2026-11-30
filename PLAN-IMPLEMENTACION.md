@@ -1,6 +1,6 @@
 # PLAN-IMPLEMENTACION.md — Gestor de Horarios, Guardias y Equipos
 
-> **Versión 0.4.1 · BORRADOR** · 2026-11-30 (D-39 a D-42; sin preguntas abiertas)
+> **Versión 0.4.1 · BORRADOR** · 2026-11-30 (D-39 a D-43; sin preguntas abiertas)
 > Estado: **en construcción con el usuario**. Ningún paso empieza hasta que las preguntas abiertas que lo bloquean (§13) estén resueltas.
 > Marca de progreso: `[ ]` pendiente · `[~]` en curso · `[x]` terminado · `[?]` bloqueado por pregunta abierta.
 > Proyectos de referencia: `pirexia/plataforma-educativa` (stack, proceso, configuración de Claude Code, CI) y `pirexia/cmdb-enterprise-platform` (dominio de horarios `staff-schedule`, SSO con Microsoft, expediente ISMS).
@@ -53,6 +53,7 @@
 | D-40 | **13 agentes: los 12 de PE reescritos más `labor-reviewer`** (Sonnet) (2026-11-30). | Revisión obligatoria de cumplimiento laboral en todo cambio de SCHED, ONCALL, TELE, ABS o CAL. Nunca baja a Haiku. |
 | D-41 | **Skill propia `tiempo-y-turnos`** (2026-11-30). | Turnos que cruzan medianoche, cambios de hora, zonas IANA y fechas civiles, con una batería de casos de prueba obligatoria para todo cálculo de horas, descansos y festivos. |
 | D-42 | **Sesión principal siempre en Sonnet; Opus solo vía `architect` y `spec-writer`** (2026-11-30, `CLAUDE.md` v0.2.1). | Sustituye a «Opus a mano con `/model opus`»: el modelo lo fija cada agente y la sesión revisa lo que devuelven. |
+| D-43 | **PostgreSQL 19 en desarrollo y CI; producción se decide en el 0.12/0.13** (2026-11-30). | Sustituye a PostgreSQL 18 (GA de la 19: 2026-11-19). Aún no hay esquema ni datos, así que el coste es mínimo y el RLS de INV-001 se prueba desde el principio en la versión objetivo. Producción solo con 19.1 o posterior. Riesgo: versión x.0; se mitiga porque no hay datos reales y el CI la ejercita en cada PR. Verificado: Pest 15/15 con PostgreSQL 19.0 y `btree_gist`. |
 
 > **Aclaración sobre el término «tenant»:** lo que el usuario llamó «tenant = branch» queda así: el **tenant técnico** es la organización (por D-02) y la **branch** es la unidad de negocio que ve el usuario. En la interfaz se dice «delegación» o «branch», nunca «tenant».
 

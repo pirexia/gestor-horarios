@@ -4,6 +4,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+### PostgreSQL 19 (2026-11-30, D-43)
+- `compose.yaml`, `ci-api` y `ci-e2e-real` pasan de PostgreSQL 18 a 19; la documentación (`CLAUDE.md` §1, plan §9, `README.md` y `SYSADMIN.md`) lo refleja. Producción se decide en el 0.12/0.13.
+- Para el entorno local hay que recrear el volumen `horarios-postgres-data`: PostgreSQL 19 no abre los datos de la 18.
+
 ### Node 26 (2026-11-30)
 - Node 26 (LTS desde el 28 de octubre de 2026) en el Containerfile web (antes 24), en `ci-web` y `ci-e2e-real` (antes 22) y en `engines` (≥26): una sola versión en desarrollo, CI e imagen.
 
