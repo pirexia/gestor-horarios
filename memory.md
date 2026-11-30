@@ -10,7 +10,7 @@
 
 ## Trabajo en curso
 
-**Paso 0.4** (rama `feature/API-esqueleto-api`, 2026-11-30): implementado y commiteado; 14/14 tests, Pint y Larastan limpios, imagen `prod` comprobada y `laravel-boost` responde por `podman exec`. `db-reviewer` hecho (corregido `failed_at` a `timestamptz`; el aislamiento de las colas queda para el 0.7). `doc-precheck` salió incompleto (Bash denegado a ese agente) y falta `doc-reviewer`. Falta: push y PR a `develop` (pendiente de confirmación del usuario) y que reconecte el MCP (`/mcp`). `ARCHITECTURE.md` lo exige el README pero no figura en el 0.11 del plan: asignarlo.
+**Paso 0.4** (rama `feature/API-esqueleto-api`, 2026-11-30): implementado y commiteado; 14/14 tests, Pint y Larastan limpios, imagen `prod` comprobada y `laravel-boost` responde por `podman exec`. `db-reviewer` hecho (corregido `failed_at` a `timestamptz`; el aislamiento de las colas queda para el 0.7). `doc-precheck` salió incompleto (Bash denegado a ese agente) y falta `doc-reviewer`. Falta: push y PR a `develop` (pendiente de confirmación del usuario) y que reconecte el MCP (`/mcp`). `ARCHITECTURE.md` queda asignado al 0.11.
 
 ## Siguiente paso concreto
 

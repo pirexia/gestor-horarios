@@ -417,7 +417,7 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   `make:module` con *stubs* (*provider*, rutas, migración con RLS, test de aislamiento, test de registro e idioma) y reglas `arch()` (§6). Se adelanta respecto a PE porque la modularidad es un requisito.
 
 - [ ] **0.11 · Expediente de cumplimiento y documentación raíz** [OPUS]
-  `docs/cumplimiento/` (matriz de normas de §7, preguntas abiertas e índice de evidencias, **sin evidencias en Git**), `docs/security/isms/` (estructura de la CMDB), `SECURITY.md`, `PRIVACY.md` (RAT), `RUNBOOK.md`, `CONTRIBUTING.md`, `CHANGELOG.md` y plantilla `docs/modulos/_PLANTILLA/`.
+  `docs/cumplimiento/` (matriz de normas de §7, preguntas abiertas e índice de evidencias, **sin evidencias en Git**), `docs/security/isms/` (estructura de la CMDB), `ARCHITECTURE.md` (el README lo enlaza; recoge los ADR y la visión de módulos, capas y flujos), `SECURITY.md`, `PRIVACY.md` (RAT), `RUNBOOK.md`, `CONTRIBUTING.md`, `CHANGELOG.md` y plantilla `docs/modulos/_PLANTILLA/`.
 
 - [ ] **0.12 · Imágenes, Quadlet y secretos** [SONNET]
   Imágenes en GHCR, unidades Quadlet (`PE ADR-037`/`ADR-028`: red externa, `Wants=`+`After=` y ninguna IP escrita a mano), SBOM y firma.
