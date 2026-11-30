@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+### Paso 0.5 · Esqueleto del frontend (2026-11-30)
+- SPA en `apps/web`: Vue 3.5, TypeScript 6.0.3, Vite 8, Tailwind 4 y shadcn-vue (Reka UI) con un `Button` como patrón; versiones exactas fijadas en `package.json`.
+- `apiFetch` (cookie de sesión + `X-XSRF-TOKEN` en escrituras) con errores tipados `ApiError` y `NetworkError`; ESLint prohíbe `fetch` directo y `localStorage`/`sessionStorage`.
+- i18n con registro de idiomas ampliable (es-ES, en y pt-PT, carga bajo demanda) y `lint:i18n`, que exige las mismas claves y cero literales en las plantillas.
+- Vitest (10 tests) y Playwright con dos proyectos: `simulado` (3) y `real` (1), este último demostrado en rojo con la API parada.
+- `infra/containers/web/Containerfile` multietapa (`dev`, `build`, `prod` con nginx sin privilegios) y servicio `web` en el compose (5183).
+- Pendiente conocido: `npm audit` marca 5 avisos moderados (`minimatch`, vía `@vue/test-utils` → `js-beautify`), solo en herramientas de test.
+- Sin `@tanstack/vue-table`, `lucide-vue-next` ni `@vueuse` hasta que algo los use; sin `pinia` (se añadirá con el primer estado compartido real) ni TypeScript 7 (`typescript-eslint` 8.74 declara `<6.1.0`).
+
 ### Paso 0.4 · Esqueleto de la API (2026-11-30)
 - Laravel 13 en `apps/api` con Pest 5, Larastan (nivel 6), Pint y Laravel Boost; sin el modelo `User` ni Vite del esqueleto.
 - `ModuleLoader` con `modules:cache` y `modules:clear` (parte de `optimize`); probado con módulos de `tests/Fixtures`.

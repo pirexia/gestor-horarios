@@ -1,0 +1,21 @@
+{
+  "app": { "title": "Schedule Manager" },
+  "common": {
+    "language": "Language",
+    "retry": "Retry",
+    "loading": "Loading…"
+  },
+  "health": {
+    "title": "Service status",
+    "ok": "The API is responding correctly.",
+    "checking": "Checking the API…",
+    "down": "The API is not responding.",
+    "check": "Check again"
+  },
+  "errors": {
+    "network": "Could not connect to the server.",
+    "unknown": "An unexpected error occurred.",
+    "rateLimited": "Too many requests. Try again in {seconds} s."
+  },
+  "notFound": { "title": "Page not found", "back": "Back to home" }
+}

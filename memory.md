@@ -4,17 +4,17 @@
 
 ## Estado actual (2026-11-30)
 
-- **Pasos 0.1 a 0.4 completados y mezclados en `develop`** (PR #1 a #5). El 0.4 se mezcló **sin CI** (no existe hasta el 0.6): verificado en local con Pest 14/14, Pint, Larastan nivel 6 y hook 105/105.
-- API en `apps/api` (Laravel 13.44, PHP 8.4): `GET /api/health`, autodescubrimiento de módulos, OpenAPI a mano. `compose.yaml` con postgres, redis, mailpit y api (8010); el worker, en el perfil `worker`. `laravel-boost` conectado.
+- **Pasos 0.1 a 0.4 completados y mezclados en `develop`** (PR #1 a #5). **0.5 implementado en `feature/FRONT-esqueleto-frontend`, commiteado (`8a2fad6`), pendiente de `doc-reviewer` y PR.** El 0.4 se mezcló **sin CI** (no existe hasta el 0.6): verificado en local con Pest 14/14, Pint, Larastan nivel 6 y hook 105/105.
+- API en `apps/api` (Laravel 13.44, PHP 8.4): `GET /api/health`, autodescubrimiento de módulos, OpenAPI a mano. `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); el worker, en el perfil `worker`. `laravel-boost` conectado.
 - Decisiones del 0.4 en `docs/adr/ADR-001-estructura-de-la-api.md`.
 
 ## Trabajo en curso
 
-Ninguno. Pendiente menor: alinear `apps/api/.env.example` (es el del esqueleto, con valores de SQLite) con el compose. La regla de lectura se acotó en `.claude/settings.json`, pero la sesión del 2026-11-30 no la recargó: reintentar en sesión nueva.
+**Paso 0.5** (rama `feature/FRONT-esqueleto-frontend`, 2026-11-30): código y documentación hechos, verificados en local (vue-tsc, ESLint, lint:i18n, Vitest 10/10, E2E simulado 3/3, E2E real 1/1 y en rojo con la API parada, imagen `prod` construida). `doc-precheck` hecho (solo señaló `ARCHITECTURE.md`, que es del 0.11). Queda: `doc-reviewer`, `pr-check`, PR (confirmar con el usuario) y cierre. Pendiente menor: alinear `apps/api/.env.example` (es el del esqueleto, con valores de SQLite) con el compose. La regla de lectura se acotó en `.claude/settings.json`, pero la sesión del 2026-11-30 no la recargó: reintentar en sesión nueva.
 
 ## Siguiente paso concreto
 
-1. **Paso 0.5**: esqueleto del frontend (Vue 3 + TS + Vite en `apps/web`, con su Containerfile y el servicio `web` en el compose, puerto 5183).
+1. Cerrar el 0.5 (revisiones y PR). Después, **paso 0.6**: CI/CD, Renovate, Trivy y protección de ramas.
 
 ## Decisiones recientes
 
