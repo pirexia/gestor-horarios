@@ -1,6 +1,6 @@
 # PLAN-IMPLEMENTACION.md — Gestor de Horarios, Guardias y Equipos
 
-> **Versión 0.3.0 · BORRADOR** · 2026-11-29 (incorpora todas las respuestas del usuario: D-05 a D-38; sin preguntas abiertas)
+> **Versión 0.4.0 · BORRADOR** · 2026-11-30 (D-39 a D-41 del paso 0.2; sin preguntas abiertas)
 > Estado: **en construcción con el usuario**. Ningún paso empieza hasta que las preguntas abiertas que lo bloquean (§13) estén resueltas.
 > Marca de progreso: `[ ]` pendiente · `[~]` en curso · `[x]` terminado · `[?]` bloqueado por pregunta abierta.
 > Proyectos de referencia: `pirexia/plataforma-educativa` (stack, proceso, configuración de Claude Code, CI) y `pirexia/cmdb-enterprise-platform` (dominio de horarios `staff-schedule`, SSO con Microsoft, expediente ISMS).
@@ -49,6 +49,9 @@
 | D-36 | **Una sola URL.** La organización se deduce de la sesión. | El modelo admite subdominios por organización en la fase 3 sin migrar datos. |
 | D-37 | **Sin rol de soporte de plataforma en la fase 1.** El acceso *break-glass* del Super Admin sí existe. | |
 | D-38 | **`LICENSE`**: a nombre de Andrés Matías López, con una **nota de titularidad pendiente**. | Si el software se desarrolla para la empresa dentro de la relación laboral, los derechos de explotación pueden ser del empresario (art. 97.4 LPI) [PVJ]. Hay que aclararlo **antes de la fase 3 (`SAAS`)**. |
+| D-39 | **PR de trabajo a `develop` con *squash*** (2026-11-30). | Un commit por PR con el formato del proyecto; las promociones `develop` → `staging` → `main` siguen por avance rápido. |
+| D-40 | **13 agentes: los 12 de PE reescritos más `labor-reviewer`** (Sonnet) (2026-11-30). | Revisión obligatoria de cumplimiento laboral en todo cambio de SCHED, ONCALL, TELE, ABS o CAL. Nunca baja a Haiku. |
+| D-41 | **Skill propia `tiempo-y-turnos`** (2026-11-30). | Turnos que cruzan medianoche, cambios de hora, zonas IANA y fechas civiles, con una batería de casos de prueba obligatoria para todo cálculo de horas, descansos y festivos. |
 
 > **Aclaración sobre el término «tenant»:** lo que el usuario llamó «tenant = branch» queda así: el **tenant técnico** es la organización (por D-02) y la **branch** es la unidad de negocio que ve el usuario. En la interfaz se dice «delegación» o «branch», nunca «tenant».
 
@@ -101,12 +104,12 @@ Criterio: se adopta lo que ya está probado y es independiente del dominio educa
 | `memory.md` + `PLAN-IMPLEMENTACION.md` + nota viva por paso | **Se adopta** | |
 | Ramas `main` / `staging` / `develop`, promociones por avance rápido y gancho `block-protected-branch.sh` | **Se adopta** | Con su test `test-block-protected-branch.sh`. |
 | Gancho `format-on-edit.sh` (Pint, Prettier) | **Se adopta** | |
-| Agentes: `architect` (opus), `spec-writer` (opus), `implementer`, `test-writer`, `security-reviewer`, `db-reviewer`, `doc-reviewer` (sonnet), `explorer`, `verificador`, `doc-precheck`, `janitor`, `traductor` (haiku) | **Se adoptan los 12**, con los prompts reescritos | `traductor` traduce de es-ES a en y pt-PT (D-18). |
+| Agentes: `architect` (opus), `spec-writer` (opus), `implementer`, `test-writer`, `security-reviewer`, `db-reviewer`, `doc-reviewer` (sonnet), `explorer`, `verificador`, `doc-precheck`, `janitor`, `traductor` (haiku) | **Se adoptan los 12**, con los prompts reescritos, **más `labor-reviewer`** (D-40) | `traductor` traduce de es-ES a en y pt-PT (D-18). |
 | Skills: `aislamiento-tenant`, `permisos-y-roles`, `migracion-segura`, `postgres-rendimiento`, `auditoria`, `datos-personales`, `colas-y-workers`, `contenedores-y-red`, `frontend-spa`, `i18n`, `modulo-nuevo`, `pr-check`, `espera-ci`, `espera-e2e`, `cierre-de-sesion`, `depuracion`, `ahorro-de-cuota`, `asignacion-de-modelos` | **Se adoptan y se adaptan** | Se sustituyen las referencias a alumnos, centros y menores por organización, branch y empleados. |
 | Plugins locales `paso-activo` y `linea-estado` (línea de estado con el paso activo) | **Se adoptan** | |
 | Skill `revision-con-codex` y `.codex/config.toml` | **No se adopta** (D-19) | La revisión la hacen `security-reviewer`, `db-reviewer` y `doc-reviewer`. |
-| Skills nuevas | **Se crean** | `reglas-laborales` (descansos, jornada máxima, guardias, teletrabajo: §7.2), `entra-id` (OIDC, validación de `tid`/`iss`/`aud`/`nonce`, PKCE, sincronización) y `planificacion` (estados de día, validaciones, publicación). |
-| MCP: `laravel-boost` (vía `podman exec`) y `playwright` | **Se adoptan** | Más el MCP de GitHub y Context7, que PE instaló en su paso 0.2. |
+| Skills nuevas | **Se crean** | `reglas-laborales` (descansos, jornada máxima, guardias, teletrabajo: §7.2), `entra-id` (OIDC, validación de `tid`/`iss`/`aud`/`nonce`, PKCE, sincronización), `planificacion` (estados de día, validaciones, publicación) y `tiempo-y-turnos` (D-41). |
+| MCP: `laravel-boost` (vía `podman exec`) y `playwright` | **Se adoptan** en `.mcp.json`, con versión fijada | GitHub y Context7, si se usan, en la configuración de usuario (`docs/SETUP-CLAUDE-CODE.md`), no en el repositorio. |
 | `docs/` híbrida: módulos `REQ-XXX/{funcional,datos,api,permisos,operacion}.md`, ADR numerados e inmutables, manuales por rol, expediente de cumplimiento | **Se adopta** | ADR desde `ADR-001`. Las decisiones de PE que se reutilizan se citan («sigue `PE ADR-033`»), sin copiar su numeración. |
 | Documentos raíz: README, ARCHITECTURE, SYSADMIN, SECURITY, PRIVACY, RUNBOOK, CHANGELOG, CONTRIBUTING | **Se adopta** | |
 | Métricas de agentes (`docs/metricas-agentes.md`) | **Se adopta** | |
@@ -259,6 +262,15 @@ Son **reglas configurables con valores por defecto legales**, porque los conveni
 | LOPDGDD, art. 88 (desconexión digital) | Las notificaciones respetan el horario de la persona salvo que esté de guardia. |
 | LOPDGDD, art. 87 y RGPD, art. 88 | Tratamiento de datos en el ámbito laboral: información previa a la plantilla. No hay representación legal de los trabajadores (D-28): si llegara a haberla, se le informa antes de ampliar el tratamiento. |
 
+| Fuente (Portugal) [PVJ] | Regla en el motor |
+|-------------------------|-------------------|
+| Código do Trabalho, art. 203 | Período normal de 8 h diarias y 40 h semanales. |
+| CT art. 213 y 214 | Intervalo de descanso de 1 a 2 h sin más de 5 h seguidas; **11 h de descanso diario** (frente a 12 h en España: por eso el perfil es por país, D-31). |
+| CT art. 232 y 238 | Descanso semanal de al menos 1 día; 22 días hábiles de vacaciones. |
+| CT art. 165-171 y 199-A | Teletrabajo con acuerdo escrito; deber de no contactar en el descanso. |
+
+El XIX Convenio TIC (España) se carga en el perfil **desde su texto vigente**; ninguna cifra suya se supone [PVJ]. Detalle y validaciones: skill `reglas-laborales`.
+
 ### 7.3 Protección de datos (RGPD y LOPDGDD)
 
 - **Minimización de los datos de salud (art. 9 RGPD).** La CMDB guardaba `BAJA_MEDICA` como estado visible y lo enmascaraba al leer. **Aquí se va un paso más allá**: en el cuadrante, toda ausencia de categoría especial aparece solo como «Ausencia». El **tipo** concreto vive en una tabla separada, cifrada, visible solo para RRHH y con **auditoría de lectura** (patrón de PE §8). **Nunca se guarda un diagnóstico.** No hay adjuntos en el MVP (D-22).
@@ -375,8 +387,9 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   6. ✅ 33 etiquetas en una lista cerrada (`sev:*`, `tipo:*`, `mod:*`, `requiere-adr` y `bloqueado`), sin las de GitHub por defecto ni etiquetas por requisito. Plantillas de issue (error y mejora; sin issues en blanco; las vulnerabilidades van a private vulnerability reporting) y de PR.
   **Salida**: repositorio público con escaneo de secretos y de dependencias, sin ningún secreto. **Pendiente del usuario**: restringir el token a los repositorios necesarios (ahora tiene acceso a todos).
 
-- [ ] **0.2 · Configuración de Claude Code** [OPUS]
-  `CLAUDE.md` reescrito (§2.2), `.claude/settings.json` (permisos *allow*/*deny*/*ask* de PE adaptados a los nombres de contenedor nuevos), ganchos `block-protected-branch.sh` y `format-on-edit.sh` con sus tests, los 12 agentes reescritos, las skills adaptadas y las tres nuevas (`reglas-laborales`, `entra-id`, `planificacion`), `.mcp.json` (`laravel-boost`, `playwright`), plugins `paso-activo` y `linea-estado` y `.worktreeinclude`. Sin Codex (D-19). Guía `docs/SETUP-CLAUDE-CODE.md`.
+- [x] **0.2 · Configuración de Claude Code** [OPUS] · **completado el 2026-11-30**
+  `CLAUDE.md` v0.2.0 (12 KB, misma numeración que la v0.1), `.claude/settings.json` (permisos *allow*/*deny*/*ask* adaptados a `horarios-`, sin Codex), ganchos `block-protected-branch.sh` (105/105 casos en su test) y `format-on-edit.sh`, **13 agentes** (D-40), **22 skills** (18 adaptadas y 4 nuevas: `reglas-laborales`, `entra-id`, `planificacion` y `tiempo-y-turnos`, D-41), plugins `paso-activo` y `linea-estado` (con `staging` como rama protegida), `.mcp.json` (`laravel-boost` y `playwright` con versión fijada), `.worktreeinclude`, `docs/SETUP-CLAUDE-CODE.md`, `docs/modulos/_PLANTILLA/`, `docs/adr/README.md`, `docs/metricas-agentes.md` y `CHANGELOG.md`. Perfil laboral de Portugal añadido al §7.2 [PVJ].
+  **Pendiente de comprobar en una sesión nueva** (la configuración se carga al arrancar): `/agents`, la línea de estado y el panel `/paso-activo` (lista en `docs/SETUP-CLAUDE-CODE.md` §6).
 
 - [ ] **0.3 · Entorno de desarrollo** [SONNET]
   `compose.yaml` (postgres 18, redis, api, web, mailpit, y worker en un perfil aparte), red externa propia (`horarios-net`) y prefijo `horarios-` en contenedores y volúmenes. Puertos propios que no chocan con PE, porque los dos corren a la vez (D-28), y un perfil reducido para no pasar del límite de memoria de `.wslconfig`. `SYSADMIN.md`.

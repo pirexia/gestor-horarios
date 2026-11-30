@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "laravel-boost": {
+      "command": "podman",
+      "args": ["exec", "-i", "-w", "/var/www/html", "horarios-api", "php", "artisan", "boost:mcp"]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@0.0.86", "--browser=chromium"]
+    }
+  }
+}
