@@ -18,10 +18,8 @@
     "test:e2e:real": "playwright test --project=real"
   },
   "dependencies": {
-    "@tanstack/vue-table": "9.3.1",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "lucide-vue-next": "1.0.0",
     "reka-ui": "2.12.0",
     "tailwind-merge": "3.7.1",
     "vue": "3.5.46",

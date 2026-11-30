@@ -5,7 +5,7 @@
 ## Estado actual (2026-11-30)
 
 - **Pasos 0.1 a 0.4 completados y mezclados en `develop`** (PR #1 a #5). **0.5 implementado en `feature/FRONT-esqueleto-frontend`, commiteado (`8a2fad6`), pendiente de `doc-reviewer` y PR.** El 0.4 se mezcló **sin CI** (no existe hasta el 0.6): verificado en local con Pest 14/14, Pint, Larastan nivel 6 y hook 105/105.
-- API en `apps/api` (Laravel 13.44, PHP 8.4): `GET /api/health`, autodescubrimiento de módulos, OpenAPI a mano. `compose.yaml` con postgres, redis, mailpit y api (8010); el worker, en el perfil `worker`. `laravel-boost` conectado.
+- API en `apps/api` (Laravel 13.44, PHP 8.4): `GET /api/health`, autodescubrimiento de módulos, OpenAPI a mano. `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); el worker, en el perfil `worker`. `laravel-boost` conectado.
 - Decisiones del 0.4 en `docs/adr/ADR-001-estructura-de-la-api.md`.
 
 ## Trabajo en curso

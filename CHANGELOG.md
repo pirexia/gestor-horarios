@@ -11,7 +11,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 - Vitest (10 tests) y Playwright con dos proyectos: `simulado` (3) y `real` (1), este último demostrado en rojo con la API parada.
 - `infra/containers/web/Containerfile` multietapa (`dev`, `build`, `prod` con nginx sin privilegios) y servicio `web` en el compose (5183).
 - Pendiente conocido: `npm audit` marca 5 avisos moderados (`minimatch`, vía `@vue/test-utils` → `js-beautify`), solo en herramientas de test.
-- Sin `pinia` (se añadirá con el primer estado compartido real) ni TypeScript 7 (`typescript-eslint` 8.74 declara `<6.1.0`).
+- Sin `@tanstack/vue-table`, `lucide-vue-next` ni `@vueuse` hasta que algo los use; sin `pinia` (se añadirá con el primer estado compartido real) ni TypeScript 7 (`typescript-eslint` 8.74 declara `<6.1.0`).
 
 ### Paso 0.4 · Esqueleto de la API (2026-11-30)
 - Laravel 13 en `apps/api` con Pest 5, Larastan (nivel 6), Pint y Laravel Boost; sin el modelo `User` ni Vite del esqueleto.
