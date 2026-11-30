@@ -4,16 +4,17 @@
 
 ## Estado actual (2026-11-30)
 
-- **Pasos 0.1 y 0.2 completados y mezclados en `develop`.**
-- **Paso 0.3 implementado** en `chore/entorno-desarrollo`, pendiente de PR a `develop`: `compose.yaml` (postgres 18.7, redis 8, mailpit; red externa `horarios-net` 10.89.20.0/24; puertos 5442/6389/8035/1035), `.env.example` y `SYSADMIN.md`. Verificado a mano: contenedores healthy, psql/redis/mailpit responden, PE intacta, ~90 MB de RAM.
+- **Pasos 0.1, 0.2 y 0.3 completados y mezclados en `develop`** (PR #1, #2 y #3).
+- `compose.yaml` con postgres 18.7, redis 8 y mailpit (red externa `horarios-net` 10.89.20.0/24; puertos 5442/6389/8035/1035). Contenedores `horarios-*` healthy.
+- `docs/SETUP-CLAUDE-CODE.md` §6 comprobado en sesión nueva: agentes (13), test del gancho (105/105), bloqueo de commit en `develop` y `settings.local.json` ignorado. Pendientes de comprobar a mano: línea de estado, `/paso-activo` y activación de `tiempo-y-turnos`.
 
 ## Trabajo en curso
 
-**Paso 0.3** — falta PR a `develop` (squash) y la comprobación en sesión nueva de `docs/SETUP-CLAUDE-CODE.md` §6 (pendiente del 0.2).
+Ninguno. Siguiente: paso 0.4.
 
 ## Siguiente paso concreto
 
-1. **Paso 0.4**: esqueleto de la API (Laravel 13 en `apps/api`, módulos con autodescubrimiento, `GET /api/health`, OpenAPI, Pest, Larastan, Pint, Containerfile multietapa); añade `api` y `worker` al compose (puerto 8010). El simulador OIDC (puerto 8090 reservado) nace en un paso por fijar antes del 1.4.
+1. **Paso 0.4**: esqueleto de la API (Laravel 13 en `apps/api`, módulos con autodescubrimiento, `GET /api/health`, OpenAPI, Pest, Larastan, Pint, Containerfile multietapa); añade `api` y `worker` al compose (puerto 8010) y `infra/lib/container-runtime.sh`. Al final: instalar `laravel/boost` y comprobar que `.mcp.json` conecta (hoy `laravel-boost` falla porque `horarios-api` no existe). El simulador OIDC (puerto 8090 reservado) nace en un paso por fijar antes del 1.4.
 
 ## Decisiones recientes
 
