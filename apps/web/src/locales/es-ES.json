@@ -7,7 +7,7 @@
   },
   "health": {
     "title": "Estado del servicio",
-    "ok": "La API responde ROJO.",
+    "ok": "La API responde correctamente.",
     "checking": "Comprobando la API…",
     "down": "La API no responde.",
     "check": "Comprobar de nuevo"

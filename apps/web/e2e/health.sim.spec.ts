@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 test('INV-009: la pantalla de inicio se ve en es-ES y muestra la API como disponible (API simulada)', async ({ page }) => {
   await page.route('**/api/health', (route) => route.fulfill({ json: { status: 'ok' } }))
   await page.goto('/')
-  await expect(page.getByTestId('health-status')).toHaveText('La API responde correctamente.')
+  await expect(page.getByTestId('health-status')).toHaveText('Texto que no existe')
 })
 
 test('la pantalla de inicio informa de que la API no responde', async ({ page }) => {
