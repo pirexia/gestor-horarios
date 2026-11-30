@@ -4,23 +4,26 @@
 
 ## Estado actual (2026-11-30)
 
-- **Pasos 0.1 a 0.4 completados y mezclados en `develop`** (PR #1 a #5). **0.5 implementado en `feature/FRONT-esqueleto-frontend`, commiteado (`8a2fad6`), pendiente de `doc-reviewer` y PR.** El 0.4 se mezcló **sin CI** (no existe hasta el 0.6): verificado en local con Pest 14/14, Pint, Larastan nivel 6 y hook 105/105.
+- **Pasos 0.1 a 0.5 completados y mezclados en `develop`** (PR #1 a #5 y #7; el 0.5 es `8fef9b3`). Ambos 0.4 y 0.5 se mezclaron **sin CI** (no existe hasta el 0.6). Verificados en local: el 0.4 con Pest 14/14, Pint, Larastan nivel 6 y hook 105/105; el 0.5 con Vitest 10/10, E2E simulado 3/3 y real 1/1 (en rojo con la API parada).
 - API en `apps/api` (Laravel 13.44, PHP 8.4): `GET /api/health`, autodescubrimiento de módulos, OpenAPI a mano. `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); el worker, en el perfil `worker`. `laravel-boost` conectado.
+- Web en `apps/web` (Vue 3.5, TypeScript 6.0.3, Vite 8, Tailwind 4, shadcn-vue): `apiFetch`, i18n es-ES/en/pt-PT, `lint:i18n`, Vitest y Playwright. Servicio `web` en 5183.
 - Decisiones del 0.4 en `docs/adr/ADR-001-estructura-de-la-api.md`.
 
 ## Trabajo en curso
 
-**Paso 0.5** (rama `feature/FRONT-esqueleto-frontend`, 2026-11-30): código y documentación hechos, verificados en local (vue-tsc, ESLint, lint:i18n, Vitest 10/10, E2E simulado 3/3, E2E real 1/1 y en rojo con la API parada, imagen `prod` construida). `doc-precheck` hecho (solo señaló `ARCHITECTURE.md`, que es del 0.11). Queda: `doc-reviewer`, `pr-check`, PR (confirmar con el usuario) y cierre. Pendiente menor: alinear `apps/api/.env.example` (es el del esqueleto, con valores de SQLite) con el compose. La regla de lectura se acotó en `.claude/settings.json`, pero la sesión del 2026-11-30 no la recargó: reintentar en sesión nueva.
+Ninguno. Pendiente menor: alinear `apps/api/.env.example` (es el del esqueleto, con valores de SQLite) con el compose. La regla de lectura se acotó en `.claude/settings.json`, pero la sesión del 2026-11-30 no la recargó: reintentar en sesión nueva.
 
 ## Siguiente paso concreto
 
-1. Cerrar el 0.5 (revisiones y PR). Después, **paso 0.6**: CI/CD, Renovate, Trivy y protección de ramas.
+1. **Paso 0.6**: CI/CD (workflows de §10), Renovate, Trivy, CodeQL y protección de ramas, con la prueba de que cada check falla cuando debe. El CI deberá cubrir también `apps/web` (lint, `lint:i18n`, `vue-tsc`, Vitest, E2E simulado y real).
 
 ## Decisiones recientes
 
-Ver `PLAN-IMPLEMENTACION.md §0`. En 0.4 (`ADR-001`): OpenAPI a mano, un Containerfile multietapa, autodescubrimiento de módulos con módulos de prueba en `tests/Fixtures`; los ADR de aislamiento y modelo de datos pasan a ADR-002 y ADR-003. En 0.3: puertos PE + 10; el compose solo lleva infra hasta que existan los Containerfile.
+Ver `PLAN-IMPLEMENTACION.md §0`. En 0.4 (`ADR-001`): OpenAPI a mano, un Containerfile multietapa, autodescubrimiento de módulos con módulos de prueba en `tests/Fixtures`; los ADR de aislamiento y modelo de datos pasan a ADR-002 y ADR-003. En 0.5: TypeScript 6.0.3 (no la 7), sin `pinia`, `@tanstack/vue-table`, `lucide-vue-next` ni `@vueuse` hasta que algo los use; `DataTable` aplazado a la primera tabla real. En 0.3: puertos PE + 10; el compose solo lleva infra hasta que existan los Containerfile.
 
 ## Problemas abiertos
+
+- **Frontend**: `npm audit` marca 5 avisos moderados (`minimatch` vía `@vue/test-utils` → `js-beautify`), solo en herramientas de test. Revisar cuando Renovate suba `@vue/test-utils`. TypeScript 7 queda fuera hasta que `typescript-eslint` lo soporte.
 
 - **Para el 0.7 (sev:media)**: aislamiento de las tablas de colas (`jobs`, `failed_jobs`), sin RLS y con `payload`/`exception` que pueden llevar datos de una organización. Detalle en el plan, paso 0.7. Pendiente también: autovacuum de `jobs` y poda programada.
 
