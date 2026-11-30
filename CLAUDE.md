@@ -62,6 +62,7 @@ El host no ejecuta PHP ni PostgreSQL: todo va en contenedores (`podman exec hora
 
 - Ramas permanentes `main` (producción), `staging` y `develop` (integración). Flujo `develop` → `staging` → `main`.
 - Desarrollo en `feature/<MOD>-descripcion`, `fix/<MOD>-descripcion`, `chore/descripcion` o `docs/descripcion`, desde `develop`. PR a `develop` mezclado con **squash** (D-39) y rama borrada.
+- **Arreglo urgente** (D-44): `fix/<MOD>-descripcion` desde `staging`, PR a `staging` con *squash* a mano; después PR `staging` → `develop` con *merge commit* (lo único que `develop` admite), para que `develop` contenga el arreglo y el avance rápido siga siendo posible. Detalle en `pr-check` y `espera-ci`.
 - **Promociones**: `staging` y `main` avanzan solo por **avance rápido** de un commit que ya está en la rama anterior, con `git push origin <sha de 40 hex>:refs/heads/<rama>` desde HEAD desacoplado. Sin *squash*, sin `--force`, sin el botón de mezclar. `main` solo cuando el usuario lo pide, con etiqueta semver.
 - **Nunca commitees directamente en `main`, `staging` ni `develop`.** Lo bloquea `.claude/hooks/block-protected-branch.sh` (prueba: `.claude/hooks/test-block-protected-branch.sh`).
 - Formato: `tipo(ámbito): descripción [REQ-<MOD>-NNN | #issue | paso X.Y]`. Ejemplo: `feat(oncall): clasificación por festivo de la persona [REQ-ONCALL-004]`.

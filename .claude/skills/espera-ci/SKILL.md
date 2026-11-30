@@ -13,8 +13,8 @@ Argumento: número de PR. Sin argumento, el de la rama actual: `gh pr view --jso
 
 1. Comprueba que el PR no es de `develop`, `staging` ni `main` y que el trabajo del paso está completo: si cierra un paso del plan, `memory.md` y el plan ya van **dentro** de este PR (no hay PR aparte de memoria).
 2. **Fuera de esta skill** (`CLAUDE.md` §3): las promociones `develop` → `staging` → `main` (se hacen con `git push` de avance rápido, nunca con el botón de mezclar) y todo PR cuya **rama de origen sea `main` o `staging`**. La skill acaba con `git push --delete` de la rama de origen y con `gh pr merge --squash`: aplicados a esas ramas borrarían una rama permanente o romperían el avance rápido.
-3. **Nunca `--squash` con base `staging` o `main`.** Un PR con esa base solo existe en un arreglo urgente (rama `fix/…` hacia `staging`), y va con `--merge`, a mano.
-4. Los PR de reconciliación `main` → `develop` y de arreglo urgente `staging` → `develop` **tampoco** se mezclan con esta skill: se mezclan a mano con `gh pr merge --merge`, sin `--delete-branch` y sin borrar la rama de origen, y se anota en `memory.md`.
+3. **Esta skill no mezcla PR con base `staging` o `main`.** Un PR con esa base solo existe en un arreglo urgente (rama `fix/…` hacia `staging`): se mezcla a mano con `gh pr merge --squash` (`staging` y `main` exigen historial lineal, así que un *merge commit* se rechazaría).
+4. El PR de reconciliación de un arreglo urgente (`staging` → `develop`, o `main` → `develop`) **tampoco** se mezcla con esta skill: se mezcla a mano con `gh pr merge --merge` (único caso en que `develop` admite un *merge commit*; así `develop` pasa a contener el commit del arreglo y el avance rápido `develop` → `staging` vuelve a ser posible), sin `--delete-branch` y sin borrar la rama de origen, y se anota en `memory.md`.
 
 ## Esperar
 
