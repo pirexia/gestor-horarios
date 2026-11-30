@@ -19,8 +19,6 @@
 
 Ver `PLAN-IMPLEMENTACION.md §0`. En 0.3: puertos PE + 10; el compose solo lleva infra hasta que existan los Containerfile.
 
-Ver `PLAN-IMPLEMENTACION.md §0`.
-
 ## Problemas abiertos
 
 - Hasta el paso 0.6 no hay protección de ramas en GitHub: el gancho `block-protected-branch.sh` es la única barrera, y solo en local.

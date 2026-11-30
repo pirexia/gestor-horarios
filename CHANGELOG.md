@@ -4,6 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+### Paso 0.3 · Entorno de desarrollo (2026-11-30)
+- `compose.yaml` con PostgreSQL 18, Redis 8 y Mailpit; red externa `horarios-net` y prefijo `horarios-`.
+- Puertos propios (PE + 10) en 127.0.0.1: 5442, 6389, 8035 y 1035.
+- `.env.example` y `SYSADMIN.md` (puesta en marcha, puertos, operación).
+- api, web, worker y simulador OIDC pasan a los pasos 0.4 y 0.5.
+
 ### Paso 0.2 · Configuración de Claude Code (2026-11-30)
 - `CLAUDE.md` v0.2.0 completo (12 KB).
 - `.claude/settings.json` con permisos y ganchos; `block-protected-branch.sh` con su test y `format-on-edit.sh`.
