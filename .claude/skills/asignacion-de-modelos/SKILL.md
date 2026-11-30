@@ -9,7 +9,7 @@ Esta skill es la fuente de la asignación; `.claude/agents/*.md` es la fuente de
 
 ## Reglas fijas
 
-1. Sesión principal en **Sonnet** (`.claude/settings.json`). Opus se activa a mano (`/model opus`) para especificación, arquitectura y planificación, y se vuelve a Sonnet al terminar.
+1. Sesión principal **siempre en Sonnet** (`.claude/settings.json`); no se cambia con `/model`. Opus entra solo a través de `architect` y `spec-writer`, lanzados por la sesión (que no decide por ellos: revisa lo que devuelven y lo somete al usuario).
 2. Los agentes declaran el modelo con alias (`haiku`, `sonnet`, `opus`), **nunca con un ID de versión**.
 3. `security-reviewer`, `db-reviewer`, `labor-reviewer` y `doc-reviewer` **nunca** bajan a Haiku.
 4. Un subagente no lanza subagentes: la cadena `implementer` → `traductor` → `verificador` → revisores la orquesta la sesión.
