@@ -24,6 +24,12 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U horarios -d horarios"
           --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: docker.io/library/redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       APP_ENV: local
       DB_CONNECTION: pgsql
@@ -32,6 +38,8 @@ jobs:
       DB_DATABASE: horarios
       DB_USERNAME: horarios
       DB_PASSWORD: ci-solo-para-tests
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "6379"
       CACHE_STORE: array
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
@@ -41,7 +49,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.4"
-          extensions: pdo_pgsql, pgsql, intl, mbstring, zip
+          extensions: pdo_pgsql, pgsql, intl, mbstring, zip, redis
           coverage: none
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
