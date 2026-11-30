@@ -14,7 +14,9 @@ networks:
 volumes:
   # PostgreSQL 18: el montaje es /var/lib/postgresql (PGDATA = 18/docker).
   postgres-data:
+    name: horarios-postgres-data
   redis-data:
+    name: horarios-redis-data
 
 services:
   postgres:

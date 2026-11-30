@@ -392,7 +392,7 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   **Pendiente de comprobar en una sesión nueva** (la configuración se carga al arrancar): `/agents`, la línea de estado y el panel `/paso-activo` (lista en `docs/SETUP-CLAUDE-CODE.md` §6).
 
 - [x] **0.3 · Entorno de desarrollo** [SONNET] · **completado el 2026-11-30**
-  Alcance real: `compose.yaml` con postgres 18, redis y mailpit (api, web, worker y simulador OIDC pasan a 0.4/0.5 junto a su Containerfile; puertos PE + 10 reservados en `SYSADMIN.md`). Plan original: `compose.yaml` (postgres 18, redis, api, web, mailpit, y worker en un perfil aparte), red externa propia (`horarios-net`) y prefijo `horarios-` en contenedores y volúmenes. Puertos propios que no chocan con PE, porque los dos corren a la vez (D-28), y un perfil reducido para no pasar del límite de memoria de `.wslconfig`. `SYSADMIN.md`.
+  Alcance real: `compose.yaml` con postgres 18, redis y mailpit (api y worker pasan al 0.4 y web al 0.5, junto a su Containerfile; el simulador OIDC nace en un paso por fijar antes del 1.4; `infra/lib/container-runtime.sh` pasa al 0.4; puertos PE + 10 reservados en `SYSADMIN.md`). Plan original: `compose.yaml` (postgres 18, redis, api, web, mailpit, y worker en un perfil aparte), red externa propia (`horarios-net`) y prefijo `horarios-` en contenedores y volúmenes. Puertos propios que no chocan con PE, porque los dos corren a la vez (D-28), y un perfil reducido para no pasar del límite de memoria de `.wslconfig`. `SYSADMIN.md`.
 
 - [ ] **0.4 · Esqueleto de la API** [SONNET]
   Laravel 13 en `apps/api`, `app/Modules/` con autodescubrimiento, `GET /api/health`, OpenAPI, Pest, Larastan y Pint. Containerfile multietapa.

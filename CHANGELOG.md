@@ -8,7 +8,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 - `compose.yaml` con PostgreSQL 18, Redis 8 y Mailpit; red externa `horarios-net` y prefijo `horarios-`.
 - Puertos propios (PE + 10) en 127.0.0.1: 5442, 6389, 8035 y 1035.
 - `.env.example` y `SYSADMIN.md` (puesta en marcha, puertos, operación).
-- api, web, worker y simulador OIDC pasan a los pasos 0.4 y 0.5.
+- api y worker pasan al 0.4 y web al 0.5; el simulador OIDC nace en un paso por fijar antes del 1.4.
+- Volúmenes con nombre fijo `horarios-postgres-data` y `horarios-redis-data` (D-28).
 
 ### Paso 0.2 · Configuración de Claude Code (2026-11-30)
 - `CLAUDE.md` v0.2.0 completo (12 KB).

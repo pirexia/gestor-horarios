@@ -29,15 +29,15 @@ Todos escuchan solo en `127.0.0.1`. Convención: puerto de PE + 10, para convivi
 | Mailpit (UI / SMTP) | `horarios-mailpit` | 8035 / 1035 | paso 0.3 |
 | API | `horarios-api` | 8010 | reservado, paso 0.4 |
 | Web (Vite) | `horarios-web` | 5183 | reservado, paso 0.5 |
-| Simulador OIDC | lo sirve la API | 8090 | reservado, paso 0.4 |
+| Simulador OIDC (D-32) | por decidir (patrón `_sso-simulator` de PE) | 8090 | puerto reservado; el paso en que nace se fija antes del 1.4 |
 
 Puertos de PE que no se deben usar: 5432, 6379, 8000, 5173, 3900, 9000.
 
 ## 4. Operación
 
-- **Red externa**: `horarios-net` no se destruye. **Prohibido `compose down` en servidores**; en desarrollo evítalo igualmente (borraría la red referenciada por otros servicios). Para parar: `podman compose stop`; para recrear uno: `podman compose up -d --no-deps <servicio>`.
+- **Red externa**: `horarios-net` no se destruye. **Prohibido `compose down` en servidores**; en desarrollo evítalo igualmente (tira toda la pila y, en servidores, la resolución de nombres; la red es externa y `compose` no la borra, pero la regla de `contenedores-y-red` se mantiene). Para parar: `podman compose stop`; para recrear uno: `podman compose up -d --no-deps <servicio>`.
 - **Conexión a la base de datos**: `podman exec -it horarios-postgres psql -U horarios -d horarios`.
-- **Reinicio desde cero** (solo desarrollo, destruye datos): `podman compose rm -sf && podman volume rm gestor-horarios_postgres-data gestor-horarios_redis-data`.
+- **Reinicio desde cero** (solo desarrollo, destruye datos): `podman compose rm -sf && podman volume rm horarios-postgres-data horarios-redis-data`.
 - **Perfiles**: por defecto PostgreSQL, Redis y Mailpit. El worker tendrá un perfil aparte (`--profile worker`) cuando exista (paso 0.4).
 
 ## 5. Pendiente

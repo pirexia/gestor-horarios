@@ -5,7 +5,7 @@
 ## Estado actual (2026-11-30)
 
 - **Pasos 0.1 y 0.2 completados y mezclados en `develop`.**
-- **Paso 0.3 implementado** en `chore/entorno-desarrollo`, pendiente de PR a `develop`: `compose.yaml` (postgres 18.7, redis 8, mailpit; red externa `horarios-net` 10.89.20.0/24; puertos 5442/6389/8035/1035), `.env.example` y `SYSADMIN.md`. Verificado a mano: contenedores healthy, psql/redis/mailpit responden, PE intacta, ~85 MB de RAM.
+- **Paso 0.3 implementado** en `chore/entorno-desarrollo`, pendiente de PR a `develop`: `compose.yaml` (postgres 18.7, redis 8, mailpit; red externa `horarios-net` 10.89.20.0/24; puertos 5442/6389/8035/1035), `.env.example` y `SYSADMIN.md`. Verificado a mano: contenedores healthy, psql/redis/mailpit responden, PE intacta, ~90 MB de RAM.
 
 ## Trabajo en curso
 
@@ -13,7 +13,7 @@
 
 ## Siguiente paso concreto
 
-1. **Paso 0.4**: esqueleto de la API (Laravel 13 en `apps/api`, módulos con autodescubrimiento, `GET /api/health`, OpenAPI, Pest, Larastan, Pint, Containerfile multietapa); añade `api`, `worker` y simulador OIDC al compose (puerto 8010/8090).
+1. **Paso 0.4**: esqueleto de la API (Laravel 13 en `apps/api`, módulos con autodescubrimiento, `GET /api/health`, OpenAPI, Pest, Larastan, Pint, Containerfile multietapa); añade `api` y `worker` al compose (puerto 8010). El simulador OIDC (puerto 8090 reservado) nace en un paso por fijar antes del 1.4.
 
 ## Decisiones recientes
 

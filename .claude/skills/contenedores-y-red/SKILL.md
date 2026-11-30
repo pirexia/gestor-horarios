@@ -120,4 +120,4 @@ Si alguna de las tres falla, la configuración está mal y no se despliega.
 
 ## Runtime de los guiones
 
-`podman` es el runtime de referencia. Los guiones de desarrollo y E2E invocan `"$CONTAINER_RUNTIME"` (`podman` por defecto) a través de una librería común (`infra/lib/container-runtime.sh`, se crea en el paso 0.3), para no escribir `podman` a mano en cada guion. Quadlet y producción no leen la variable.
+`podman` es el runtime de referencia. Los guiones de desarrollo y E2E invocan `"$CONTAINER_RUNTIME"` (`podman` por defecto) a través de una librería común (`infra/lib/container-runtime.sh`, se crea en el paso 0.4, con el primer guion que la use), para no escribir `podman` a mano en cada guion. Quadlet y producción no leen la variable.
