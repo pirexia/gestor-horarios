@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+### Corrección: base de datos de los tests (2026-11-30)
+- Los tests de la API usaban la base de desarrollo dentro del contenedor, no `horarios_test` (issue #17): `phpunit.xml` fuerza ahora `DB_DATABASE` también en `<server>` y un test lo vigila.
+
 ### Paso 0.6 · CI/CD (2026-11-30, pendiente de instalar Renovate)
 - Workflows `ci-api`, `ci-web`, `ci-e2e-real`, `dependency-scan` (Trivy) y `sast` (Semgrep CE y CodeQL), con acciones fijadas por SHA y permisos mínimos.
 - `renovate.json` (lunes antes de las 6:00 Europe/Madrid, sin automerge), `.trivyignore` con caducidad y `CODEOWNERS`.
