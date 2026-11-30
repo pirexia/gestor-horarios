@@ -1,0 +1,44 @@
+name: Error
+description: Algo no funciona como especifica el plan
+title: "[MOD] "
+labels: ["tipo:bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Repositorio público.** No pegues datos reales (personas, códigos de branch, cuadrantes, correos), secretos ni capturas con datos internos. Usa datos sintéticos (`@example.com`).
+        Si es una vulnerabilidad, no sigas: usa *private vulnerability reporting*.
+  - type: dropdown
+    id: severidad
+    attributes:
+      label: Severidad (CLAUDE.md §7)
+      options:
+        - "sev:crítica: fuga entre organizaciones, datos personales expuestos, pérdida de datos o incumplimiento legal"
+        - "sev:alta"
+        - "sev:media"
+        - "sev:baja"
+    validations:
+      required: true
+  - type: input
+    id: requisito
+    attributes:
+      label: Requisito o paso afectado
+      placeholder: "REQ-SCHED-004, INV-005 o paso 1.7"
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: "1. Con el rol Gestor de equipo…"
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué esperabas y qué ocurre
+    validations:
+      required: true
+  - type: input
+    id: entorno
+    attributes:
+      label: Entorno y versión
+      placeholder: "local / staging / producción · commit o versión"
