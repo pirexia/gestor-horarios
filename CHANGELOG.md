@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+### Paso 0.6 · CI/CD (2026-11-30, pendiente de instalar Renovate)
+- Workflows `ci-api`, `ci-web`, `ci-e2e-real`, `dependency-scan` (Trivy) y `sast` (Semgrep CE y CodeQL), con acciones fijadas por SHA y permisos mínimos.
+- `renovate.json` (lunes antes de las 6:00 Europe/Madrid, sin automerge), `.trivyignore` con caducidad y `CODEOWNERS`.
+- Protección de `develop` (PR y 7 checks requeridos) y de `staging` y `main` (7 checks, historial lineal, sin *force push*), también para administradores.
+- Cada check demostrado en rojo con un fallo deliberado (PR #10, cerrado sin mezclar).
+- Pendiente conocido: cobertura de Semgrep limitada (no marca `eval` con literal ni `$_GET` directo); `build-images`, `quadlet-lint` y Scorecard aplazados al despliegue.
+
 ### Paso 0.5 · Esqueleto del frontend (2026-11-30)
 - SPA en `apps/web`: Vue 3.5, TypeScript 6.0.3, Vite 8, Tailwind 4 y shadcn-vue (Reka UI) con un `Button` como patrón; versiones exactas fijadas en `package.json`.
 - `apiFetch` (cookie de sesión + `X-XSRF-TOKEN` en escrituras) con errores tipados `ApiError` y `NetworkError`; ESLint prohíbe `fetch` directo y `localStorage`/`sessionStorage`.
