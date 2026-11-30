@@ -392,7 +392,7 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   **Pendiente de comprobar en una sesión nueva** (la configuración se carga al arrancar): `/agents`, la línea de estado y el panel `/paso-activo` (lista en `docs/SETUP-CLAUDE-CODE.md` §6).
 
 - [x] **0.3 · Entorno de desarrollo** [SONNET] · **completado el 2026-11-30**
-  Alcance real: `compose.yaml` con postgres 18, redis y mailpit (api y worker pasan al 0.4 y web al 0.5, junto a su Containerfile; el simulador OIDC nace en un paso por fijar antes del 1.4; `infra/lib/container-runtime.sh` pasa al 0.4; puertos PE + 10 reservados en `SYSADMIN.md`). Plan original: `compose.yaml` (postgres 18, redis, api, web, mailpit, y worker en un perfil aparte), red externa propia (`horarios-net`) y prefijo `horarios-` en contenedores y volúmenes. Puertos propios que no chocan con PE, porque los dos corren a la vez (D-28), y un perfil reducido para no pasar del límite de memoria de `.wslconfig`. `SYSADMIN.md`.
+  Alcance real: `compose.yaml` con postgres 18, redis y mailpit (api y worker pasan al 0.4 y web al 0.5, junto a su Containerfile; el simulador OIDC nace en un paso por fijar antes del 1.4; `infra/lib/container-runtime.sh` pasa al 0.12, cuando haya despliegue (se pospuso al cerrar el 0.4); puertos PE + 10 reservados en `SYSADMIN.md`). Plan original: `compose.yaml` (postgres 18, redis, api, web, mailpit, y worker en un perfil aparte), red externa propia (`horarios-net`) y prefijo `horarios-` en contenedores y volúmenes. Puertos propios que no chocan con PE, porque los dos corren a la vez (D-28), y un perfil reducido para no pasar del límite de memoria de `.wslconfig`. `SYSADMIN.md`.
 
 - [~] **0.4 · Esqueleto de la API** [SONNET] · *implementado el 2026-11-30; pendiente de revisiones y PR*
   Laravel 13 en `apps/api`, `app/Modules/` con autodescubrimiento, `GET /api/health`, OpenAPI, Pest, Larastan y Pint. Containerfile multietapa.
@@ -405,7 +405,7 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   Los workflows de §10, Renovate (`renovate.json` primero, luego instalar la app) y Trivy. Activar CodeQL. Protección de ramas con checks requeridos. **Prueba de que cada check falla cuando debe** (norma de PE: un control no probado no cuenta).
 
 - [ ] **0.7 · Núcleo multi-organización** [OPUS + SONNET] ⚠️
-  `ADR-002`: aislamiento por `organization_id` (RLS + scope + caché + jobs), siguiendo `PE ADR-033` y adaptándolo. Tests de aislamiento sobre PostgreSQL real que fallen si una organización alcanza datos de otra.
+  `ADR-002`: aislamiento por `organization_id` (RLS + scope + caché + jobs), siguiendo `PE ADR-033` y adaptándolo. Tests de aislamiento sobre PostgreSQL real que fallen si una organización alcanza datos de otra. **A decidir aquí (hallazgo del `db-reviewer` del 0.4, sev:media)**: las tablas `jobs`, `job_batches` y `failed_jobs` no llevan `organization_id` ni RLS y su `payload` y `exception` pueden contener datos de una organización. Decidir: jobs solo con IDs y `organization_id`, middleware de job que fije la organización, roles sin `BYPASSRLS`, poda programada (`queue:prune-failed`, `queue:prune-batches`) y la excepción en `ARCHITECTURE.md` y en el RAT.
 
 - [ ] **0.8 · Modelo de datos núcleo** [OPUS + SONNET]
   `ADR-003`: `organizations`, `branches` (código, zona horaria y ubicación), `people`, `users`, `user_identities` (local y Entra), `roles`, `permissions`, `role_assignments` **con ámbito**, `modules`, `module_subscriptions` y `audit_logs` (solo anexar). Convenciones de tipos de `PE ADR-029`.

@@ -7,7 +7,13 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Tablas técnicas de plataforma del driver de colas `database` (D-28).
+     *
+     * Excepciones deliberadas, que no se copian a las tablas de negocio:
+     * - Sin `organization_id` ni RLS: el worker lee una sola cola de todas las
+     *   organizaciones. El aislamiento de los trabajos se decide en el paso 0.7.
+     * - Columnas `string` (varchar) y epoch `integer` con el contrato de Laravel;
+     *   no son fechas de negocio (INV-011).
      */
     public function up(): void
     {
@@ -41,14 +47,15 @@ return new class extends Migration
             $table->string('queue');
             $table->longText('payload');
             $table->longText('exception');
-            $table->timestamp('failed_at')->useCurrent();
+            $table->timestampTz('failed_at')->useCurrent();
 
             $table->index(['connection', 'queue', 'failed_at']);
         });
     }
 
     /**
-     * Reverse the migrations.
+     * Destructivo: borra también los trabajos pendientes y los fallidos. Antes
+     * de revertir hay que parar los workers y vaciar la cola.
      */
     public function down(): void
     {

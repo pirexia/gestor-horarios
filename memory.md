@@ -10,7 +10,7 @@
 
 ## Trabajo en curso
 
-**Paso 0.4** (rama `feature/API-esqueleto-api`, 2026-11-30): implementado y con 14/14 tests en verde, Pint y Larastan limpios, imagen `prod` comprobada y `laravel-boost` responde por `podman exec`. Falta: commit, revisiones (`db-reviewer` por la migración de `jobs`, `doc-precheck` + `doc-reviewer`), PR a `develop` y que el usuario reconecte el MCP (`/mcp`).
+**Paso 0.4** (rama `feature/API-esqueleto-api`, 2026-11-30): implementado y commiteado; 14/14 tests, Pint y Larastan limpios, imagen `prod` comprobada y `laravel-boost` responde por `podman exec`. `db-reviewer` hecho (corregido `failed_at` a `timestamptz`; el aislamiento de las colas queda para el 0.7). `doc-precheck` salió incompleto (Bash denegado a ese agente) y falta `doc-reviewer`. Falta: push y PR a `develop` (pendiente de confirmación del usuario) y que reconecte el MCP (`/mcp`). `ARCHITECTURE.md` lo exige el README pero no figura en el 0.11 del plan: asignarlo.
 
 ## Siguiente paso concreto
 
@@ -22,6 +22,7 @@ Ver `PLAN-IMPLEMENTACION.md §0`. En 0.4 (`ADR-001`): OpenAPI a mano, un Contain
 
 ## Problemas abiertos
 
+- **Para el 0.7 (sev:media)**: aislamiento de las tablas de colas (`jobs`, `failed_jobs`), sin RLS y con `payload`/`exception` que pueden llevar datos de una organización. Detalle en el plan, paso 0.7. Pendiente también: autovacuum de `jobs` y poda programada.
 - `apps/api/.env.example` es el del esqueleto de Laravel (valores de SQLite): hay que alinearlo con el compose. Los permisos de la sesión impiden leerlo y editarlo; lo hace el usuario o se amplía el permiso.
 
 - Hasta el paso 0.6 no hay protección de ramas en GitHub: el gancho `block-protected-branch.sh` es la única barrera, y solo en local.
