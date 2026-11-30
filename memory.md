@@ -10,17 +10,20 @@
 
 ## Trabajo en curso
 
-Ninguno. Siguiente: paso 0.4.
+**Paso 0.4** (rama `feature/API-esqueleto-api`, 2026-11-30): implementado y commiteado; 14/14 tests, Pint y Larastan limpios, imagen `prod` comprobada y `laravel-boost` responde por `podman exec`. `db-reviewer` hecho (corregido `failed_at` a `timestamptz`; el aislamiento de las colas queda para el 0.7). `doc-precheck` salió incompleto (Bash denegado a ese agente) y falta `doc-reviewer`. Falta: push y PR a `develop` (pendiente de confirmación del usuario) y que reconecte el MCP (`/mcp`). `ARCHITECTURE.md` queda asignado al 0.11.
 
 ## Siguiente paso concreto
 
-1. **Paso 0.4**: esqueleto de la API (Laravel 13 en `apps/api`, módulos con autodescubrimiento, `GET /api/health`, OpenAPI, Pest, Larastan, Pint, Containerfile multietapa); añade `api` y `worker` al compose (puerto 8010) y `infra/lib/container-runtime.sh`. Al final: instalar `laravel/boost` y comprobar que `.mcp.json` conecta (hoy `laravel-boost` falla porque `horarios-api` no existe). El simulador OIDC (puerto 8090 reservado) nace en un paso por fijar antes del 1.4.
+1. Cerrar el 0.4 (ver arriba). Después, **paso 0.5**: esqueleto del frontend (Vue 3 + TS + Vite en `apps/web`, con su Containerfile y el servicio `web` en el compose, puerto 5183).
 
 ## Decisiones recientes
 
-Ver `PLAN-IMPLEMENTACION.md §0`. En 0.3: puertos PE + 10; el compose solo lleva infra hasta que existan los Containerfile.
+Ver `PLAN-IMPLEMENTACION.md §0`. En 0.4 (`ADR-001`): OpenAPI a mano, un Containerfile multietapa, autodescubrimiento de módulos con módulos de prueba en `tests/Fixtures`; los ADR de aislamiento y modelo de datos pasan a ADR-002 y ADR-003. En 0.3: puertos PE + 10; el compose solo lleva infra hasta que existan los Containerfile.
 
 ## Problemas abiertos
+
+- **Para el 0.7 (sev:media)**: aislamiento de las tablas de colas (`jobs`, `failed_jobs`), sin RLS y con `payload`/`exception` que pueden llevar datos de una organización. Detalle en el plan, paso 0.7. Pendiente también: autovacuum de `jobs` y poda programada.
+- `apps/api/.env.example` es el del esqueleto de Laravel (valores de SQLite): hay que alinearlo con el compose. Los permisos de la sesión impiden leerlo y editarlo; lo hace el usuario o se amplía el permiso.
 
 - Hasta el paso 0.6 no hay protección de ramas en GitHub: el gancho `block-protected-branch.sh` es la única barrera, y solo en local.
 - Valores del XIX Convenio TIC y del perfil de Portugal pendientes de validación jurídica [PVJ].

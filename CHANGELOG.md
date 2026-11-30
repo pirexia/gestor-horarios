@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+### Paso 0.4 · Esqueleto de la API (2026-11-30)
+- Laravel 13 en `apps/api` con Pest 5, Larastan (nivel 6), Pint y Laravel Boost; sin el modelo `User` ni Vite del esqueleto.
+- `ModuleLoader` con `modules:cache` y `modules:clear` (parte de `optimize`); probado con módulos de `tests/Fixtures`.
+- `GET /api/health`: 200 `{"status":"ok"}` o 503 sin detalle (D-34).
+- OpenAPI a mano (`openapi.yaml` y `openapi/paths/`) y `OpenApiTest` que la mantiene sincronizada con las rutas.
+- `infra/containers/api/Containerfile` multietapa (`dev` y `prod`); `api` y `worker` (perfil `worker`) en el compose.
+- ADR-001 (estructura de la API). Los ADR de aislamiento y modelo de datos pasan a ADR-002 y ADR-003.
+- Base `horarios_test` forzada en `phpunit.xml` para no tocar la de desarrollo.
+
 ### Paso 0.3 · Entorno de desarrollo (2026-11-30)
 - `compose.yaml` con PostgreSQL 18, Redis 8 y Mailpit; red externa `horarios-net` y prefijo `horarios-`.
 - Puertos propios (PE + 10) en 127.0.0.1: 5442, 6389, 8035 y 1035.

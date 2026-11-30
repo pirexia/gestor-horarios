@@ -1,0 +1,14 @@
+openapi: 3.1.0
+info:
+  title: Gestor de Horarios API
+  version: 0.1.0
+  description: >
+    Contrato de la API REST. Se mantiene a mano, partido en `openapi/paths/*.yaml`
+    (una entrada por ruta). `OpenApiTest` comprueba que cada ruta de `/api`
+    aparece aquí y que cada ruta de aquí existe.
+servers:
+  - url: http://localhost:8010
+    description: Desarrollo local
+paths:
+  /api/health:
+    $ref: './openapi/paths/health.yaml'

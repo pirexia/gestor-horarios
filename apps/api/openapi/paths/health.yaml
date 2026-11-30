@@ -1,0 +1,32 @@
+get:
+  operationId: health
+  summary: Estado de la plataforma
+  description: >
+    Endpoint de plataforma, público a propósito (excepción explícita a INV-002).
+    Lo usan el healthcheck del contenedor y la monitorización (D-34). No expone
+    versiones ni el detalle por dependencia: ese va a los registros.
+  security: []
+  tags: [Plataforma]
+  responses:
+    '200':
+      description: PostgreSQL y Redis responden.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                const: ok
+    '503':
+      description: Falla PostgreSQL o Redis.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                const: unavailable

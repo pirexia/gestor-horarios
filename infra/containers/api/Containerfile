@@ -1,0 +1,72 @@
+# Multietapa: una única definición de imagen para desarrollo y producción.
+# La paridad entre entornos la garantiza este fichero, no compose.yaml ni
+# Quadlet por separado: una extensión de PHP que falte aquí falla en los dos
+# sitios a la vez, no en uno en silencio.
+#
+# Contexto de construcción: apps/api
+#
+#   base   → runtime + extensiones (compartida)
+#     ├─ dev   → + Composer; el código llega por bind mount (compose.yaml)
+#     └─ build → composer install --no-dev, código copiado
+#          └─ prod → FrankenPHP en modo clásico, sin Composer y sin privilegios
+
+FROM docker.io/dunglas/frankenphp:1-php8.4-bookworm AS base
+
+# install-php-extensions viene en la imagen de FrankenPHP y resuelve solo las
+# dependencias de compilación. No se purgan los paquetes -dev: un intento con
+# --auto-remove se llevó librerías necesarias en tiempo de ejecución (libpq,
+# libzip).
+RUN install-php-extensions pdo_pgsql pgsql zip intl mbstring redis opcache pcntl
+
+WORKDIR /var/www/html
+
+# ---------------------------------------------------------------------------
+FROM base AS dev
+
+# Composer para instalar dependencias dentro del contenedor (el host no
+# ejecuta PHP). El código vive en el bind mount, no en la imagen.
+COPY --from=docker.io/library/composer:2 /usr/bin/composer /usr/bin/composer
+
+EXPOSE 8000
+
+# --no-reload: sin él, `artisan serve` filtra las variables de entorno del
+# proceso hijo a una lista blanca fija y el hijo cae a leer .env, con valores
+# de host en vez del nombre de servicio del compose.
+CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
+
+# ---------------------------------------------------------------------------
+FROM base AS build
+
+COPY --from=docker.io/library/composer:2 /usr/bin/composer /usr/bin/composer
+
+COPY composer.json composer.lock ./
+RUN composer install \
+        --no-dev --no-scripts --no-interaction --prefer-dist \
+        --optimize-autoloader --no-progress
+
+COPY . .
+
+# post-autoload-dump ejecuta artisan package:discover, que necesita el código
+# de la aplicación ya presente: por eso el COPY . . va antes. Los secretos no
+# se hornean en la imagen: se inyectan en tiempo de ejecución.
+RUN composer dump-autoload --optimize --no-dev --no-interaction
+
+# ---------------------------------------------------------------------------
+FROM base AS prod
+
+COPY --from=build /var/www/html /var/www/html
+
+# storage/ y bootstrap/cache/ son los únicos directorios en los que Laravel
+# escribe en tiempo de ejecución. www-data es el usuario de FrankenPHP en esta
+# imagen base.
+RUN chown -R www-data:www-data storage bootstrap/cache
+
+# Sin HEALTHCHECK: podman lo ignora en formato OCI. El chequeo de salud lo
+# llevan compose.yaml y las unidades Quadlet (GET /api/health).
+EXPOSE 8000
+
+USER www-data
+
+# Modo clásico: una petición, un ciclo de vida completo de la aplicación. Sin
+# Octane ni modo worker.
+CMD ["frankenphp", "php-server", "--listen", ":8000", "--root", "/var/www/html/public"]

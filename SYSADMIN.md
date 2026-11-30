@@ -1,6 +1,6 @@
 # SYSADMIN — Entorno de desarrollo
 
-> Estado: paso 0.3. Cubre solo el entorno local (WSL2 + Podman). Staging y producción (Quadlet) llegan en los pasos 0.12 y 0.13.
+> Estado: paso 0.4. Cubre solo el entorno local (WSL2 + Podman). Staging y producción (Quadlet) llegan en los pasos 0.12 y 0.13.
 
 ## 1. Requisitos
 
@@ -27,7 +27,8 @@ Todos escuchan solo en `127.0.0.1`. Convención: puerto de PE + 10, para convivi
 | PostgreSQL 18 | `horarios-postgres` | 5442 | paso 0.3 |
 | Redis 8 | `horarios-redis` | 6389 | paso 0.3 |
 | Mailpit (UI / SMTP) | `horarios-mailpit` | 8035 / 1035 | paso 0.3 |
-| API | `horarios-api` | 8010 | reservado, paso 0.4 |
+| API | `horarios-api` | 8010 | paso 0.4 |
+| Worker de colas | `horarios-worker` | — | paso 0.4, perfil `worker` |
 | Web (Vite) | `horarios-web` | 5183 | reservado, paso 0.5 |
 | Simulador OIDC (D-32) | por decidir (patrón `_sso-simulator` de PE) | 8090 | puerto reservado; el paso en que nace se fija antes del 1.4 |
 
@@ -38,9 +39,14 @@ Puertos de PE que no se deben usar: 5432, 6379, 8000, 5173, 3900, 9000.
 - **Red externa**: `horarios-net` no se destruye. **Prohibido `compose down` en servidores**; en desarrollo evítalo igualmente (tira toda la pila y, en servidores, la resolución de nombres; la red es externa y `compose` no la borra, pero la regla de `contenedores-y-red` se mantiene). Para parar: `podman compose stop`; para recrear uno: `podman compose up -d --no-deps <servicio>`.
 - **Conexión a la base de datos**: `podman exec -it horarios-postgres psql -U horarios -d horarios`.
 - **Reinicio desde cero** (solo desarrollo, destruye datos): `podman compose rm -sf && podman volume rm horarios-postgres-data horarios-redis-data`.
-- **Perfiles**: por defecto PostgreSQL, Redis y Mailpit. El worker tendrá un perfil aparte (`--profile worker`) cuando exista (paso 0.4).
+- **Perfiles**: por defecto PostgreSQL, Redis, Mailpit y API. El worker de colas va en un perfil aparte: `podman compose --profile worker up -d worker`.
+- **Imagen de la API**: `infra/containers/api/Containerfile`, con destinos `dev` (el compose, con `apps/api` montado) y `prod`. Construir: `cd apps/api && podman build --target dev -t localhost/horarios-api:dev -f ../../infra/containers/api/Containerfile .` (ADR-001).
+- **Comandos de la API** (siempre dentro del contenedor): `podman exec horarios-api vendor/bin/pest`, `vendor/bin/pint --test`, `vendor/bin/phpstan analyse --memory-limit=1G`, `composer require …`.
+- **Base de datos de tests**: `horarios_test` (`podman exec horarios-postgres createdb -U horarios horarios_test`, una sola vez). `phpunit.xml` la fuerza para que ningún test toque la base de desarrollo.
+- **Comprobación**: `curl -s localhost:8010/api/health` devuelve `{"status":"ok"}`.
+- **Laravel Boost** (MCP de Claude Code): `.mcp.json` ejecuta `podman exec -i … horarios-api php artisan boost:mcp`; necesita el contenedor `horarios-api` en marcha. No ejecutes `boost:install`: escribe `CLAUDE.md` y `AGENTS.md` en `apps/api`.
 
 ## 5. Pendiente
 
-- Roles de PostgreSQL (propietario, aplicación) y RLS: ADR-001 y paso 0.7.
-- Containerfile de api y web: pasos 0.4 y 0.5.
+- Roles de PostgreSQL (propietario, aplicación) y RLS: ADR-002 y paso 0.7.
+- Containerfile de web: paso 0.5.

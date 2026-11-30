@@ -1,7 +1,7 @@
 name: gestor-horarios
 
-# Perfil por defecto (reducido): PostgreSQL, Redis y Mailpit.
-# api, web, worker y el simulador OIDC se añaden en los pasos 0.4 y 0.5, junto a sus Containerfile.
+# Perfil por defecto (reducido): PostgreSQL, Redis, Mailpit y API. El worker va en el perfil `worker`.
+# api y worker llegan con el paso 0.4; web, con el 0.5; el simulador OIDC, antes del 1.4.
 # Puertos propios en 127.0.0.1 (PE + 10), para convivir con plataforma-educativa (D-28). Ver SYSADMIN.md.
 # La red es externa y no se destruye con `compose down` (skill contenedores-y-red):
 #   podman network create --subnet 10.89.20.0/24 horarios-net
@@ -64,3 +64,63 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  # API (Laravel 13). Imagen de desarrollo: el código entra por bind mount.
+  # Los servicios no hablan por localhost sino por nombre de servicio.
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: ../../infra/containers/api/Containerfile
+      target: dev
+    image: localhost/horarios-api:dev
+    container_name: horarios-api
+    restart: unless-stopped
+    environment: &api-env
+      APP_ENV: local
+      APP_DEBUG: "true"
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_DATABASE: ${POSTGRES_DB:-horarios}
+      DB_USERNAME: ${POSTGRES_USER:-horarios}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      CACHE_STORE: redis
+      CACHE_PREFIX: horarios
+      QUEUE_CONNECTION: database
+      SESSION_DRIVER: redis
+      MAIL_MAILER: smtp
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+    volumes:
+      - ./apps/api:/var/www/html:Z
+    ports:
+      - "127.0.0.1:8010:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/api/health') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Worker de colas (driver `database`, D-28). Misma imagen que la API.
+  # Perfil aparte para no pasar del límite de memoria: `podman compose --profile worker up -d`.
+  worker:
+    profiles: [worker]
+    image: localhost/horarios-api:dev
+    container_name: horarios-worker
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "--tries=3", "--max-time=3600"]
+    environment: *api-env
+    volumes:
+      - ./apps/api:/var/www/html:Z
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy

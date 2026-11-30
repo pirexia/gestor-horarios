@@ -308,7 +308,7 @@ El XIX Convenio TIC (España) se carga en el perfil **desde su texto vigente**; 
 
 ---
 
-## 9. Stack definitivo (pendiente de verificar versiones en el paso 0.4)
+## 9. Stack definitivo (versiones del backend verificadas en el paso 0.4: Laravel 13.44, PHP 8.4, Pest 5.3, Larastan 3.15, Pint 1.32, PHPUnit 13.4; falta el frontend, paso 0.5)
 
 | Capa | Elección |
 |------|----------|
@@ -392,10 +392,11 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   **Pendiente de comprobar en una sesión nueva** (la configuración se carga al arrancar): `/agents`, la línea de estado y el panel `/paso-activo` (lista en `docs/SETUP-CLAUDE-CODE.md` §6).
 
 - [x] **0.3 · Entorno de desarrollo** [SONNET] · **completado el 2026-11-30**
-  Alcance real: `compose.yaml` con postgres 18, redis y mailpit (api y worker pasan al 0.4 y web al 0.5, junto a su Containerfile; el simulador OIDC nace en un paso por fijar antes del 1.4; `infra/lib/container-runtime.sh` pasa al 0.4; puertos PE + 10 reservados en `SYSADMIN.md`). Plan original: `compose.yaml` (postgres 18, redis, api, web, mailpit, y worker en un perfil aparte), red externa propia (`horarios-net`) y prefijo `horarios-` en contenedores y volúmenes. Puertos propios que no chocan con PE, porque los dos corren a la vez (D-28), y un perfil reducido para no pasar del límite de memoria de `.wslconfig`. `SYSADMIN.md`.
+  Alcance real: `compose.yaml` con postgres 18, redis y mailpit (api y worker pasan al 0.4 y web al 0.5, junto a su Containerfile; el simulador OIDC nace en un paso por fijar antes del 1.4; `infra/lib/container-runtime.sh` pasa al 0.12, cuando haya despliegue (se pospuso al cerrar el 0.4); puertos PE + 10 reservados en `SYSADMIN.md`). Plan original: `compose.yaml` (postgres 18, redis, api, web, mailpit, y worker en un perfil aparte), red externa propia (`horarios-net`) y prefijo `horarios-` en contenedores y volúmenes. Puertos propios que no chocan con PE, porque los dos corren a la vez (D-28), y un perfil reducido para no pasar del límite de memoria de `.wslconfig`. `SYSADMIN.md`.
 
-- [ ] **0.4 · Esqueleto de la API** [SONNET]
+- [~] **0.4 · Esqueleto de la API** [SONNET] · *implementado el 2026-11-30; pendiente de revisiones y PR*
   Laravel 13 en `apps/api`, `app/Modules/` con autodescubrimiento, `GET /api/health`, OpenAPI, Pest, Larastan y Pint. Containerfile multietapa.
+  Alcance real (`ADR-001`): OpenAPI **a mano** partido en `openapi/paths/*.yaml`, con `OpenApiTest` que cruza rutas y especificación; `infra/containers/api/Containerfile` con destinos `dev` y `prod`; `ModuleLoader` + `modules:cache`/`modules:clear` (enganchados a `optimize`) probados con módulos de `tests/Fixtures`; `GET /api/health` en `app/Http` (público a propósito, 503 sin detalle); `api` en el compose (8010) y `worker` en el perfil `worker`. Se quitaron del esqueleto el modelo `User` y sus migraciones (AUTH, paso 1.2), Vite, `web.php` y las guías de Boost. Pendiente de pasos posteriores: `php artisan optimize` en la imagen `prod` o su arranque (0.12 y 0.13), `infra/lib/container-runtime.sh` (se pospone a cuando haya despliegue, 0.12) y `make:module` (0.10).
 
 - [ ] **0.5 · Esqueleto del frontend** [SONNET]
   Vue 3 en `apps/web`, Tailwind y shadcn-vue, router, cliente de API con errores tipados, i18n con registro de idiomas ampliable (es-ES, en y pt-PT: D-18), Vitest y Playwright. Containerfile con nginx de estáticos.
@@ -404,10 +405,10 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   Los workflows de §10, Renovate (`renovate.json` primero, luego instalar la app) y Trivy. Activar CodeQL. Protección de ramas con checks requeridos. **Prueba de que cada check falla cuando debe** (norma de PE: un control no probado no cuenta).
 
 - [ ] **0.7 · Núcleo multi-organización** [OPUS + SONNET] ⚠️
-  `ADR-001`: aislamiento por `organization_id` (RLS + scope + caché + jobs), siguiendo `PE ADR-033` y adaptándolo. Tests de aislamiento sobre PostgreSQL real que fallen si una organización alcanza datos de otra.
+  `ADR-002`: aislamiento por `organization_id` (RLS + scope + caché + jobs), siguiendo `PE ADR-033` y adaptándolo. Tests de aislamiento sobre PostgreSQL real que fallen si una organización alcanza datos de otra. **A decidir aquí (hallazgo del `db-reviewer` del 0.4, sev:media)**: las tablas `jobs`, `job_batches` y `failed_jobs` no llevan `organization_id` ni RLS y su `payload` y `exception` pueden contener datos de una organización. Decidir: jobs solo con IDs y `organization_id`, middleware de job que fije la organización, roles sin `BYPASSRLS`, poda programada (`queue:prune-failed`, `queue:prune-batches`) y la excepción en `ARCHITECTURE.md` y en el RAT.
 
 - [ ] **0.8 · Modelo de datos núcleo** [OPUS + SONNET]
-  `ADR-002`: `organizations`, `branches` (código, zona horaria y ubicación), `people`, `users`, `user_identities` (local y Entra), `roles`, `permissions`, `role_assignments` **con ámbito**, `modules`, `module_subscriptions` y `audit_logs` (solo anexar). Convenciones de tipos de `PE ADR-029`.
+  `ADR-003`: `organizations`, `branches` (código, zona horaria y ubicación), `people`, `users`, `user_identities` (local y Entra), `roles`, `permissions`, `role_assignments` **con ámbito**, `modules`, `module_subscriptions` y `audit_logs` (solo anexar). Convenciones de tipos de `PE ADR-029`.
 
 - [ ] **0.9 · Auditoría e i18n transversales** [SONNET]
   Auditoría automática en el ciclo de vida del ORM, auditoría de lectura de datos sensibles y detección de literales sin traducir.
@@ -416,7 +417,7 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   `make:module` con *stubs* (*provider*, rutas, migración con RLS, test de aislamiento, test de registro e idioma) y reglas `arch()` (§6). Se adelanta respecto a PE porque la modularidad es un requisito.
 
 - [ ] **0.11 · Expediente de cumplimiento y documentación raíz** [OPUS]
-  `docs/cumplimiento/` (matriz de normas de §7, preguntas abiertas e índice de evidencias, **sin evidencias en Git**), `docs/security/isms/` (estructura de la CMDB), `SECURITY.md`, `PRIVACY.md` (RAT), `RUNBOOK.md`, `CONTRIBUTING.md`, `CHANGELOG.md` y plantilla `docs/modulos/_PLANTILLA/`.
+  `docs/cumplimiento/` (matriz de normas de §7, preguntas abiertas e índice de evidencias, **sin evidencias en Git**), `docs/security/isms/` (estructura de la CMDB), `ARCHITECTURE.md` (el README lo enlaza; recoge los ADR y la visión de módulos, capas y flujos), `SECURITY.md`, `PRIVACY.md` (RAT), `RUNBOOK.md`, `CONTRIBUTING.md`, `CHANGELOG.md` y plantilla `docs/modulos/_PLANTILLA/`.
 
 - [ ] **0.12 · Imágenes, Quadlet y secretos** [SONNET]
   Imágenes en GHCR, unidades Quadlet (`PE ADR-037`/`ADR-028`: red externa, `Wants=`+`After=` y ninguna IP escrita a mano), SBOM y firma.
