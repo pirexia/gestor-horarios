@@ -1,0 +1,33 @@
+name: ci-web
+on:
+  pull_request:
+  push:
+    branches: [develop, staging, main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-web-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  web:
+    name: Web (ESLint, i18n, vue-tsc, build, Vitest, E2E simulado)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run lint:i18n
+      - run: npm run build
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

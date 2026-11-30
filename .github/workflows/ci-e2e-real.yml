@@ -1,0 +1,74 @@
+name: ci-e2e-real
+on:
+  pull_request:
+  push:
+    branches: [develop, staging, main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-e2e-real-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  e2e-real:
+    name: E2E real (SPA + API real + PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: docker.io/library/postgres:18
+        env:
+          POSTGRES_DB: horarios
+          POSTGRES_USER: horarios
+          POSTGRES_PASSWORD: ci-solo-para-tests
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U horarios -d horarios"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      APP_ENV: local
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_DATABASE: horarios
+      DB_USERNAME: horarios
+      DB_PASSWORD: ci-solo-para-tests
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql, pgsql, intl, mbstring, zip
+          coverage: none
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: API real
+        working-directory: apps/api
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          php artisan migrate --force
+          nohup php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/health && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/api.log"; exit 1
+      - name: SPA
+        working-directory: apps/web
+        run: |
+          npm ci
+          API_PROXY_TARGET=http://127.0.0.1:8000 nohup npx vite --host 127.0.0.1 --port 5173 --strictPort > "$RUNNER_TEMP/web.log" 2>&1 &
+          npx playwright install --with-deps chromium
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/web.log"; exit 1
+      - name: Playwright real
+        working-directory: apps/web
+        env:
+          E2E_REAL: "1"
+          E2E_BASE_URL: http://127.0.0.1:5173
+        run: npm run test:e2e:real

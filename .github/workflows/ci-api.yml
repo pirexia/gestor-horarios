@@ -1,0 +1,46 @@
+name: ci-api
+on:
+  pull_request:
+  push:
+    branches: [develop, staging, main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-api-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  api:
+    name: API (Pint, Larastan, Pest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: docker.io/library/postgres:18
+        env:
+          POSTGRES_DB: horarios_test
+          POSTGRES_USER: horarios
+          POSTGRES_PASSWORD: ci-solo-para-tests
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U horarios -d horarios_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_USERNAME: horarios
+      DB_PASSWORD: ci-solo-para-tests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql, pgsql, intl, mbstring, zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: composer lint
+      - run: composer analyse
+      - run: composer test
