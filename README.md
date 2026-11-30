@@ -17,7 +17,7 @@ Aplicación web para planificar los **horarios del personal**, las **guardias de
 
 ## Stack
 
-Laravel 13 (PHP 8.4) · Vue 3 + TypeScript + Vite · Tailwind + shadcn-vue · PostgreSQL 18 (RLS) · Redis · Podman / Quadlet.
+Laravel 13 (PHP 8.4) · Vue 3 + TypeScript + Vite · Tailwind + shadcn-vue · PostgreSQL 19 (RLS) · Redis · Podman / Quadlet.
 
 ## Documentación
 

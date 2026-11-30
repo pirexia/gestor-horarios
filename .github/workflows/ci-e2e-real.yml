@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: docker.io/library/postgres:18
+        image: docker.io/library/postgres:19
         env:
           POSTGRES_DB: horarios
           POSTGRES_USER: horarios

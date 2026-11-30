@@ -24,7 +24,7 @@ Todos escuchan solo en `127.0.0.1`. Convención: puerto de PE + 10, para convivi
 
 | Servicio | Contenedor | Puerto host | Estado |
 |----------|------------|-------------|--------|
-| PostgreSQL 18 | `horarios-postgres` | 5442 | paso 0.3 |
+| PostgreSQL 19 | `horarios-postgres` | 5442 | paso 0.3 |
 | Redis 8 | `horarios-redis` | 6389 | paso 0.3 |
 | Mailpit (UI / SMTP) | `horarios-mailpit` | 8035 / 1035 | paso 0.3 |
 | API | `horarios-api` | 8010 | paso 0.4 |

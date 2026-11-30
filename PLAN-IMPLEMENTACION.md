@@ -1,6 +1,6 @@
 # PLAN-IMPLEMENTACION.md — Gestor de Horarios, Guardias y Equipos
 
-> **Versión 0.4.1 · BORRADOR** · 2026-11-30 (D-39 a D-42; sin preguntas abiertas)
+> **Versión 0.4.1 · BORRADOR** · 2026-11-30 (D-39 a D-43; sin preguntas abiertas)
 > Estado: **en construcción con el usuario**. Ningún paso empieza hasta que las preguntas abiertas que lo bloquean (§13) estén resueltas.
 > Marca de progreso: `[ ]` pendiente · `[~]` en curso · `[x]` terminado · `[?]` bloqueado por pregunta abierta.
 > Proyectos de referencia: `pirexia/plataforma-educativa` (stack, proceso, configuración de Claude Code, CI) y `pirexia/cmdb-enterprise-platform` (dominio de horarios `staff-schedule`, SSO con Microsoft, expediente ISMS).
@@ -53,6 +53,7 @@
 | D-40 | **13 agentes: los 12 de PE reescritos más `labor-reviewer`** (Sonnet) (2026-11-30). | Revisión obligatoria de cumplimiento laboral en todo cambio de SCHED, ONCALL, TELE, ABS o CAL. Nunca baja a Haiku. |
 | D-41 | **Skill propia `tiempo-y-turnos`** (2026-11-30). | Turnos que cruzan medianoche, cambios de hora, zonas IANA y fechas civiles, con una batería de casos de prueba obligatoria para todo cálculo de horas, descansos y festivos. |
 | D-42 | **Sesión principal siempre en Sonnet; Opus solo vía `architect` y `spec-writer`** (2026-11-30, `CLAUDE.md` v0.2.1). | Sustituye a «Opus a mano con `/model opus`»: el modelo lo fija cada agente y la sesión revisa lo que devuelven. |
+| D-43 | **PostgreSQL 19 en desarrollo y CI; producción se decide en el 0.12/0.13** (2026-11-30). | Sustituye a PostgreSQL 18 (GA de la 19: 2026-11-19). Aún no hay esquema ni datos, así que el coste es mínimo y el RLS de INV-001 se prueba desde el principio en la versión objetivo. Producción solo con 19.1 o posterior. Riesgo: versión x.0; se mitiga porque no hay datos reales y el CI la ejercita en cada PR. Verificado: Pest 15/15 con PostgreSQL 19.0 y `btree_gist`. |
 
 > **Aclaración sobre el término «tenant»:** lo que el usuario llamó «tenant = branch» queda así: el **tenant técnico** es la organización (por D-02) y la **branch** es la unidad de negocio que ve el usuario. En la interfaz se dice «delegación» o «branch», nunca «tenant».
 
@@ -85,7 +86,7 @@ Criterio: se adopta lo que ya está probado y es independiente del dominio educa
 | Backend | Laravel 13, PHP 8.4, API REST modular por bounded contexts (`app/Modules/*`) | **Se adopta** | Patrón de módulos con autodescubrimiento de `ServiceProvider` y tests de arquitectura ya probados (`ADR-056`). |
 | Frontend | Vue 3 + TypeScript + Vite, SPA | **Se adopta** | |
 | UI | Tailwind 4 + shadcn-vue (Reka UI) + TanStack Table | **Se adopta** | La planificación es una rejilla intensiva: TanStack Table y la vista de calendario propia (§6, `SCHED`). |
-| BD | PostgreSQL 18, RLS, `public_id` ULID, `TIMESTAMPTZ`, `text` | **Se adopta** | RLS por `organization_id` (D-02). |
+| BD | PostgreSQL 19, RLS, `public_id` ULID, `TIMESTAMPTZ`, `text` | **Se adopta** | RLS por `organization_id` (D-02). |
 | Caché | Redis con prefijo por tenant | **Se adopta** | |
 | Colas | *Driver* `database`, dos workers (Horizon elegido y no instalado) | **Se adopta** (D-28) | Notificaciones, recálculo de validaciones y sincronización con Entra van a colas (`INV-012`). |
 | Almacenamiento | API S3 (Garage en desarrollo y CI) | **No en la fase 1** (D-22) | Se incorpora cuando haya adjuntos. |
@@ -315,7 +316,7 @@ El XIX Convenio TIC (España) se carga en el perfil **desde su texto vigente**; 
 |------|----------|
 | API | Laravel 13 · PHP 8.4 · FrankenPHP (modo clásico) en la imagen de producción |
 | Web | Vue 3.5 · TypeScript · Vite · vue-router · vue-i18n · Tailwind 4 · shadcn-vue · TanStack Table · @vueuse |
-| BD | PostgreSQL 18 (RLS, `btree_gist` para impedir solapes de guardias con `EXCLUDE`) |
+| BD | PostgreSQL 19 (RLS, `btree_gist` para impedir solapes de guardias con `EXCLUDE`) |
 | Caché y colas | Redis 8 · colas `database` (dos workers) · planificador de Laravel |
 | Identidad | Sanctum SPA (cookie + CSRF) · `pragmarx/google2fa` + `uqr` (TOTP) · Entra ID OIDC (librería según `ADR`, paso 1.4) |
 | Tests | Pest 5 (paralelo y *shards*) · Larastan nivel 6 o superior · Pint · Vitest · Playwright (simulado y E2E real) · ESLint · vue-tsc · `lint:i18n` |

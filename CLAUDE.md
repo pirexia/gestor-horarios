@@ -27,7 +27,7 @@ Las decisiones se plantean **de una en una**, con opciones y la recomendada marc
 | Backend | Laravel 13 (PHP 8.4), API REST, monolito modular (`apps/api/app/Modules/*`) |
 | Frontend | Vue 3 + TypeScript + Vite, SPA (`apps/web`) |
 | UI | Tailwind 4 + shadcn-vue (Reka UI) + TanStack Table. **Prohibido mezclar librerías de componentes** |
-| BD | PostgreSQL 18, RLS por `organization_id` |
+| BD | PostgreSQL 19, RLS por `organization_id` |
 | Caché / colas | Redis con prefijo por organización · colas con el *driver* `database` (D-28) |
 | Tests | Pest, Larastan, Pint, Semgrep · Vitest, Playwright (simulado y E2E real), ESLint, vue-tsc |
 | Contenedores | Podman (`compose.yaml`) en WSL2 · Quadlet rootless en staging y producción · prefijo `horarios-` (convive con plataforma-educativa, D-28) |

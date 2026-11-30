@@ -12,7 +12,7 @@ networks:
     external: true
 
 volumes:
-  # PostgreSQL 18: el montaje es /var/lib/postgresql (PGDATA = 18/docker).
+  # PostgreSQL 19: el montaje es /var/lib/postgresql (PGDATA = 19/docker).
   postgres-data:
     name: horarios-postgres-data
   redis-data:
@@ -20,7 +20,7 @@ volumes:
 
 services:
   postgres:
-    image: docker.io/library/postgres:18
+    image: docker.io/library/postgres:19
     container_name: horarios-postgres
     restart: unless-stopped
     environment:
