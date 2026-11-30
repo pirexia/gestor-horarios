@@ -1,0 +1,9 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app
+        - routes
+    # Nivel 6 desde el principio (§9 del plan); el objetivo es el 8.
+    level: 6

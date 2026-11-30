@@ -12,4 +12,6 @@ Las decisiones **de producto** viven en `PLAN-IMPLEMENTACION.md` §0 (D-xx). Aqu
 
 | ADR | Título | Estado |
 |-----|--------|--------|
-| — | Todavía no hay ninguno | |
+| [ADR-001](ADR-001-estructura-de-la-api.md) | Estructura de la API: OpenAPI a mano, imagen multietapa y autodescubrimiento de módulos | ACEPTADA |
+
+Reservados por el plan: ADR-002 (aislamiento por organización, paso 0.7) y ADR-003 (modelo de datos núcleo, paso 0.8).
