@@ -2,9 +2,10 @@
 
 > Se actualiza tras cada hito y al cerrar cada sesión (`CLAUDE.md §2`).
 
-## Estado actual (2026-11-30)
+## Estado actual (cierre de sesión, 2026-12-01)
 
-- **Pasos 0.1 a 0.5 completados y mezclados en `develop`; el 0.6 también (PR #9, #11 y #12)** (PR #1 a #5 y #7; el 0.5 es `8fef9b3`). Ambos 0.4 y 0.5 se mezclaron **sin CI** (no existe hasta el 0.6). Verificados en local: el 0.4 con Pest 14/14, Pint, Larastan nivel 6 y hook 105/105; el 0.5 con Vitest 10/10, E2E simulado 3/3 y real 1/1 (en rojo con la API parada).
+- **Pasos 0.1 a 0.6 completados y mezclados en `develop`** (último: `1075067`, PR #22 de Renovate). Sin PR abiertos; el único issue abierto es el Dependency Dashboard #14. CI con 7 checks requeridos en `develop`, `staging` y `main`, todos probados en rojo (PR #10). Verificado al cierre: Pest 15/15 contra PostgreSQL 19.0 en el contenedor, CI en verde en cada PR.
+- **Plataforma**: Node 26 (LTS) en imagen, CI y `engines`; PostgreSQL 19 en desarrollo y CI (D-43; producción se decide en el 0.12/0.13 con 19.1+). Rama por defecto del repositorio: `develop`.
 - API en `apps/api` (Laravel 13.44, PHP 8.4): `GET /api/health`, autodescubrimiento de módulos, OpenAPI a mano. `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); el worker, en el perfil `worker`. `laravel-boost` conectado.
 - Web en `apps/web` (Vue 3.5, TypeScript 6.0.3, Vite 8, Tailwind 4, shadcn-vue): `apiFetch`, i18n es-ES/en/pt-PT, `lint:i18n`, Vitest y Playwright. Servicio `web` en 5183.
 - Decisiones del 0.4 en `docs/adr/ADR-001-estructura-de-la-api.md`.
@@ -19,11 +20,12 @@ Ninguno. Paso 0.6 cerrado el 2026-11-30: workflows (`a7d82b7`), protección de r
 
 ## Decisiones recientes
 
-Ver `PLAN-IMPLEMENTACION.md §0`. En 0.4 (`ADR-001`): OpenAPI a mano, un Containerfile multietapa, autodescubrimiento de módulos con módulos de prueba en `tests/Fixtures`; los ADR de aislamiento y modelo de datos pasan a ADR-002 y ADR-003. En 0.5: TypeScript 6.0.3 (no la 7), sin `pinia`, `@tanstack/vue-table`, `lucide-vue-next` ni `@vueuse` hasta que algo los use; `DataTable` aplazado a la primera tabla real. En 0.3: puertos PE + 10; el compose solo lleva infra hasta que existan los Containerfile.
+En 0.6: **D-42** (sesión siempre en Sonnet; Opus solo vía `architect` y `spec-writer`), **D-43** (PostgreSQL 19 en desarrollo y CI) y **D-44** (arreglo urgente: `develop` admite *merge commit*; `staging` y `main` lineales). Ver `PLAN-IMPLEMENTACION.md §0`. En 0.4 (`ADR-001`): OpenAPI a mano, un Containerfile multietapa, autodescubrimiento de módulos con módulos de prueba en `tests/Fixtures`; los ADR de aislamiento y modelo de datos pasan a ADR-002 y ADR-003. En 0.5: TypeScript 6.0.3 (no la 7), sin `pinia`, `@tanstack/vue-table`, `lucide-vue-next` ni `@vueuse` hasta que algo los use; `DataTable` aplazado a la primera tabla real. En 0.3: puertos PE + 10; el compose solo lleva infra hasta que existan los Containerfile.
 
 ## Problemas abiertos
 
-- **Renovate**: TypeScript 7 bloqueado (`allowedVersions <7` en `renovate.json`); **quitar la regla** cuando la 7.1 sea estable y `typescript-eslint` y `vue-tsc` declaren soporte. Pendiente: aviso «Config Migration Needed» del Dashboard #14.
+- **Renovate**: TypeScript 7 bloqueado (`allowedVersions <7` en `renovate.json`); **quitar la regla** cuando la 7.1 sea estable y `typescript-eslint` y `vue-tsc` declaren soporte.
+- **Entorno local**: tras recrear el volumen de PostgreSQL hay que crear a mano `horarios_test` (los tests la exigen desde el #17); automatizarlo con un script de inicialización en el compose (sev:baja).
 - **Semgrep**: cobertura limitada (plan, paso 0.6). `.env.example` sigue con valores de SQLite. Sin verificar en vivo: avance rápido a `staging`/`main` con checks requeridos.
 - `README.md` dice «Todavía no hay código ejecutable» (sev:baja; al cierre de la fase 0).
 
