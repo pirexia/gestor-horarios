@@ -308,7 +308,7 @@ El XIX Convenio TIC (España) se carga en el perfil **desde su texto vigente**; 
 
 ---
 
-## 9. Stack definitivo (versiones del backend verificadas en el paso 0.4: Laravel 13.44, PHP 8.4, Pest 5.3, Larastan 3.15, Pint 1.32, PHPUnit 13.4; falta el frontend, paso 0.5)
+## 9. Stack definitivo (versiones del backend verificadas en el paso 0.4: Laravel 13.44, PHP 8.4, Pest 5.3, Larastan 3.15, Pint 1.32, PHPUnit 13.4; frontend verificado en el paso 0.5: Vue 3.5.46, TypeScript 6.0.3, Vite 8.4, Tailwind 4.3.5, Vitest 5.1, Playwright 1.65)
 
 | Capa | Elección |
 |------|----------|
@@ -398,8 +398,9 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   Laravel 13 en `apps/api`, `app/Modules/` con autodescubrimiento, `GET /api/health`, OpenAPI, Pest, Larastan y Pint. Containerfile multietapa.
   Alcance real (`ADR-001`): OpenAPI **a mano** partido en `openapi/paths/*.yaml`, con `OpenApiTest` que cruza rutas y especificación; `infra/containers/api/Containerfile` con destinos `dev` y `prod`; `ModuleLoader` + `modules:cache`/`modules:clear` (enganchados a `optimize`) probados con módulos de `tests/Fixtures`; `GET /api/health` en `app/Http` (público a propósito, 503 sin detalle); `api` en el compose (8010) y `worker` en el perfil `worker`. Se quitaron del esqueleto el modelo `User` y sus migraciones (AUTH, paso 1.2), Vite, `web.php` y las guías de Boost. Pendiente de pasos posteriores: `php artisan optimize` en la imagen `prod` o su arranque (0.12 y 0.13), `infra/lib/container-runtime.sh` (se pospone a cuando haya despliegue, 0.12) y `make:module` (0.10).
 
-- [ ] **0.5 · Esqueleto del frontend** [SONNET]
+- [x] **0.5 · Esqueleto del frontend** [SONNET] · **completado el 2026-11-30** (sin CI: aún no existe hasta el 0.6)
   Vue 3 en `apps/web`, Tailwind y shadcn-vue, router, cliente de API con errores tipados, i18n con registro de idiomas ampliable (es-ES, en y pt-PT: D-18), Vitest y Playwright. Containerfile con nginx de estáticos.
+  Alcance real: versiones exactas (Vue 3.5.46, TypeScript **6.0.3** porque `typescript-eslint` 8.74 no admite la 7, Vite 8.4, Tailwind 4.3.5, Reka UI 2.12, TanStack Table 9.3.1, vue-i18n 11.4.24); **sin pinia** hasta que haya estado compartido (AUTH, fase 1). `apiFetch` + `ApiError`/`NetworkError`; ESLint prohíbe `fetch` directo y `localStorage`. `lint:i18n` propio. E2E `simulado` (3) y `real` (1, demostrado en rojo con la API parada). `Containerfile` con `dev`/`build`/`prod` y servicio `web` (5183). **Aplazado**: `DataTable` de TanStack (se escribe con la primera tabla real, para no inventar su API), CSP definitiva y enrutado de `/api` en prod (0.12). Riesgo registrado: 5 avisos moderados de `npm audit` en herramientas de test.
 
 - [ ] **0.6 · CI/CD** [SONNET]
   Los workflows de §10, Renovate (`renovate.json` primero, luego instalar la app) y Trivy. Activar CodeQL. Protección de ramas con checks requeridos. **Prueba de que cada check falla cuando debe** (norma de PE: un control no probado no cuenta).

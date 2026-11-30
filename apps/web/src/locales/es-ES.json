@@ -1,0 +1,21 @@
+{
+  "app": { "title": "Gestor de Horarios" },
+  "common": {
+    "language": "Idioma",
+    "retry": "Reintentar",
+    "loading": "Cargando…"
+  },
+  "health": {
+    "title": "Estado del servicio",
+    "ok": "La API responde correctamente.",
+    "checking": "Comprobando la API…",
+    "down": "La API no responde.",
+    "check": "Comprobar de nuevo"
+  },
+  "errors": {
+    "network": "No se pudo conectar con el servidor.",
+    "unknown": "Se ha producido un error inesperado.",
+    "rateLimited": "Demasiadas peticiones. Inténtalo de nuevo en {seconds} s."
+  },
+  "notFound": { "title": "Página no encontrada", "back": "Volver al inicio" }
+}

@@ -29,7 +29,7 @@ Todos escuchan solo en `127.0.0.1`. Convención: puerto de PE + 10, para convivi
 | Mailpit (UI / SMTP) | `horarios-mailpit` | 8035 / 1035 | paso 0.3 |
 | API | `horarios-api` | 8010 | paso 0.4 |
 | Worker de colas | `horarios-worker` | — | paso 0.4, perfil `worker` |
-| Web (Vite) | `horarios-web` | 5183 | reservado, paso 0.5 |
+| Web (Vite) | `horarios-web` | 5183 | paso 0.5 |
 | Simulador OIDC (D-32) | por decidir (patrón `_sso-simulator` de PE) | 8090 | puerto reservado; el paso en que nace se fija antes del 1.4 |
 
 Puertos de PE que no se deben usar: 5432, 6379, 8000, 5173, 3900, 9000.
@@ -43,10 +43,12 @@ Puertos de PE que no se deben usar: 5432, 6379, 8000, 5173, 3900, 9000.
 - **Imagen de la API**: `infra/containers/api/Containerfile`, con destinos `dev` (el compose, con `apps/api` montado) y `prod`. Construir: `cd apps/api && podman build --target dev -t localhost/horarios-api:dev -f ../../infra/containers/api/Containerfile .` (ADR-001).
 - **Comandos de la API** (siempre dentro del contenedor): `podman exec horarios-api vendor/bin/pest`, `vendor/bin/pint --test`, `vendor/bin/phpstan analyse --memory-limit=1G`, `composer require …`.
 - **Base de datos de tests**: `horarios_test` (`podman exec horarios-postgres createdb -U horarios horarios_test`, una sola vez). `phpunit.xml` la fuerza para que ningún test toque la base de desarrollo.
-- **Comprobación**: `curl -s localhost:8010/api/health` devuelve `{"status":"ok"}`.
+- **Imagen de la web**: `infra/containers/web/Containerfile`, con destinos `dev` (Vite en el compose, con `apps/web` montado y `/api` reenviado a la API), `build` y `prod` (nginx). Construir `prod`: `podman build --target prod -f infra/containers/web/Containerfile apps/web`.
+- **Comandos de la web** (en el host hay Node; no hay PHP): desde `apps/web`, `npm run typecheck`, `lint`, `lint:i18n`, `test`, `test:e2e` (API simulada) y `E2E_REAL=1 npm run test:e2e:real` (contra el compose, `http://127.0.0.1:5183`).
+- **Comprobación**: `curl -s localhost:8010/api/health` devuelve `{"status":"ok"}`; la misma respuesta a través de la web en `localhost:5183/api/health`.
 - **Laravel Boost** (MCP de Claude Code): `.mcp.json` ejecuta `podman exec -i … horarios-api php artisan boost:mcp`; necesita el contenedor `horarios-api` en marcha. No ejecutes `boost:install`: escribe `CLAUDE.md` y `AGENTS.md` en `apps/api`.
 
 ## 5. Pendiente
 
 - Roles de PostgreSQL (propietario, aplicación) y RLS: ADR-002 y paso 0.7.
-- Containerfile de web: paso 0.5.
+- Despliegue de la web: la imagen `prod` (nginx sin privilegios, solo estáticos) existe desde el 0.5; su unidad Quadlet, la CSP estricta y el enrutado de `/api` llegan con el 0.12.

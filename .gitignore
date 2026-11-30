@@ -84,3 +84,4 @@ seed/salida/
 .claude/worktrees/
 .playwright-mcp/
 # .mcp.json SÍ se versiona: usa ${VARIABLE}, nunca el valor de un token.
+apps/web/playwright-report/

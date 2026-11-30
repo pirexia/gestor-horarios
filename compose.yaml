@@ -1,6 +1,6 @@
 name: gestor-horarios
 
-# Perfil por defecto (reducido): PostgreSQL, Redis, Mailpit y API. El worker va en el perfil `worker`.
+# Perfil por defecto (reducido): PostgreSQL, Redis, Mailpit, API y web. El worker va en el perfil `worker`.
 # api y worker llegan con el paso 0.4; web, con el 0.5; el simulador OIDC, antes del 1.4.
 # Puertos propios en 127.0.0.1 (PE + 10), para convivir con plataforma-educativa (D-28). Ver SYSADMIN.md.
 # La red es externa y no se destruye con `compose down` (skill contenedores-y-red):
@@ -123,4 +123,26 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+
+  # SPA (Vue 3 + Vite). Imagen de desarrollo: el código entra por bind mount y las
+  # dependencias viven en un volumen anónimo para no pisar las del host.
+  # El proxy de Vite reenvía /api a la API por nombre de servicio.
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: ../../infra/containers/web/Containerfile
+      target: dev
+    image: localhost/horarios-web:dev
+    container_name: horarios-web
+    restart: unless-stopped
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    volumes:
+      - ./apps/web:/app:Z
+      - /app/node_modules
+    ports:
+      - "127.0.0.1:5183:5173"
+    depends_on:
+      api:
         condition: service_healthy
