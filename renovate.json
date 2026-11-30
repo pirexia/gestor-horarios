@@ -1,0 +1,14 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "timezone": "Europe/Madrid",
+  "schedule": ["before 6am on monday"],
+  "automerge": false,
+  "labels": ["tipo:dependencias"],
+  "dependencyDashboard": true,
+  "vulnerabilityAlerts": { "schedule": ["at any time"], "labels": ["tipo:dependencias", "sev:alta"] },
+  "packageRules": [
+    { "matchUpdateTypes": ["minor", "patch", "digest"], "groupName": "menores y parches", "groupSlug": "minor-patch" },
+    { "matchUpdateTypes": ["major"], "groupName": null }
+  ]
+}
