@@ -25,7 +25,7 @@ Todo se versiona **salvo** `.claude/settings.local.json` (personal) y `.claude/w
 
 | Gancho | Cuándo | Qué hace |
 |--------|--------|----------|
-| `block-protected-branch.sh` | Antes de cada orden `Bash` | Bloquea commit y push en `main`, `staging` y `develop`, los push forzados y todo destino protegido que no sea una promoción `<sha>:refs/heads/<rama>`. Es la única barrera hasta que GitHub proteja las ramas (paso 0.6). |
+| `block-protected-branch.sh` | Antes de cada orden `Bash` | Bloquea commit y push en `main`, `staging` y `develop`, los push forzados y todo destino protegido que no sea una promoción `<sha>:refs/heads/<rama>`. Es la segunda barrera: GitHub protege las ramas desde el paso 0.6. |
 | `format-on-edit.sh` | Tras cada `Edit`/`Write` | Pint en `horarios-api` para PHP y `eslint --fix` para la web. Sin contenedor o sin `node_modules` no hace nada (hasta los pasos 0.4 y 0.5). |
 
 Prueba del primero: `.claude/hooks/test-block-protected-branch.sh` (debe terminar con todos los casos correctos). Requiere `jq`.
