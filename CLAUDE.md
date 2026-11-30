@@ -1,6 +1,6 @@
 # CLAUDE.md — Normas de trabajo del proyecto
 
-> **Versión 0.2.0** · 2026-11-30 · Solo reglas estables; el detalle vive en `.claude/skills/` y `.claude/agents/`.
+> **Versión 0.2.1** · 2026-11-30 · Solo reglas estables; el detalle vive en `.claude/skills/` y `.claude/agents/`.
 > Proyecto: **Gestor de Horarios** (horarios, guardias, teletrabajo, ausencias y equipos; multi-organización).
 > Fuente de verdad: `PLAN-IMPLEMENTACION.md` (decisiones D-xx en §0, módulos en §6, normas laborales en §7, invariantes en §8, pasos en §12). Estado: `memory.md`.
 
@@ -108,7 +108,7 @@ El issue lleva: descripción, cómo reproducirlo, ficheros, severidad, requisito
 
 Asignación: skill `asignacion-de-modelos`. Ahorro de cuota, tramos y revisiones: skill `ahorro-de-cuota`. Reglas que rigen aunque no se carguen:
 
-- Sesión principal en **Sonnet**; Opus a mano (`/model opus`) para especificación, arquitectura y planificación. Agentes con alias (`haiku`, `sonnet`, `opus`), nunca con ID de versión.
+- Sesión principal **siempre en Sonnet**: no se cambia de modelo con `/model`. Opus entra solo a través de los agentes `architect` y `spec-writer` (especificación, arquitectura y planificación), que la sesión lanza y cuyo resultado revisa. Cada agente lleva su modelo fijado con alias (`haiku`, `sonnet`, `opus`), nunca con ID de versión.
 - **13 agentes** (D-40): `architect` y `spec-writer` (Opus); `implementer`, `test-writer`, `security-reviewer`, `db-reviewer`, `labor-reviewer` y `doc-reviewer` (Sonnet); `explorer`, `verificador`, `traductor`, `doc-precheck` y `janitor` (Haiku). Los revisores nunca bajan a Haiku. Sin Codex (D-19).
 - **Un subagente no lanza subagentes**: la cadena `implementer` → `traductor` → `verificador` → revisores la orquesta la sesión.
 - **Revisiones obligatorias**, una vez al final del paso, sobre el diff: `security-reviewer` en pasos críticos, `db-reviewer` con migraciones, **`labor-reviewer` en SCHED, ONCALL, TELE, ABS o CAL**, y `doc-precheck` + `doc-reviewer` al cerrar paso.

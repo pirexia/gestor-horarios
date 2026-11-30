@@ -372,7 +372,7 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
 
 ## 12. Fases y pasos
 
-> Cada paso cabe en una o dos sesiones, termina con el repositorio compilable y los tests en verde, y actualiza `memory.md`. Notación: **[OPUS]** especificación y arquitectura · **[SONNET]** implementación · **[HAIKU]** mecánico. ⚠️ = paso crítico (revisión de seguridad obligatoria).
+> Cada paso cabe en una o dos sesiones, termina con el repositorio compilable y los tests en verde, y actualiza `memory.md`. Notación: **[OPUS]** especificación y arquitectura, mediante los agentes `architect` y `spec-writer` (la sesión sigue en Sonnet) · **[SONNET]** implementación · **[HAIKU]** mecánico. ⚠️ = paso crítico (revisión de seguridad obligatoria).
 
 ### FASE 0 · Cimientos
 
