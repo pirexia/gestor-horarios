@@ -9,6 +9,11 @@
   "vulnerabilityAlerts": { "schedule": ["at any time"], "labels": ["tipo:dependencias", "sev:alta"] },
   "packageRules": [
     { "matchUpdateTypes": ["minor", "patch", "digest"], "groupName": "menores y parches", "groupSlug": "minor-patch" },
-    { "matchUpdateTypes": ["major"], "groupName": null }
+    { "matchUpdateTypes": ["major"], "groupName": null },
+    {
+      "description": "TypeScript 7 sin API programática: typescript-eslint (peer <6.1.0) y vue-tsc no lo soportan. Quitar al salir la 7.1 estable con soporte de ambos (memory.md).",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    }
   ]
 }
