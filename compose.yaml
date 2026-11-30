@@ -1,0 +1,66 @@
+name: gestor-horarios
+
+# Perfil por defecto (reducido): PostgreSQL, Redis y Mailpit.
+# api, web, worker y el simulador OIDC se añaden en los pasos 0.4 y 0.5, junto a sus Containerfile.
+# Puertos propios en 127.0.0.1 (PE + 10), para convivir con plataforma-educativa (D-28). Ver SYSADMIN.md.
+# La red es externa y no se destruye con `compose down` (skill contenedores-y-red):
+#   podman network create --subnet 10.89.20.0/24 horarios-net
+
+networks:
+  default:
+    name: horarios-net
+    external: true
+
+volumes:
+  # PostgreSQL 18: el montaje es /var/lib/postgresql (PGDATA = 18/docker).
+  postgres-data:
+    name: horarios-postgres-data
+  redis-data:
+    name: horarios-redis-data
+
+services:
+  postgres:
+    image: docker.io/library/postgres:18
+    container_name: horarios-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-horarios}
+      POSTGRES_USER: ${POSTGRES_USER:-horarios}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql:Z
+    ports:
+      - "127.0.0.1:5442:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-horarios} -d ${POSTGRES_DB:-horarios}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: docker.io/library/redis:8-alpine
+    container_name: horarios-redis
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data:Z
+    ports:
+      - "127.0.0.1:6389:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Correo de desarrollo: nunca se envía nada fuera. UI en 8035, SMTP en 1035.
+  mailpit:
+    image: docker.io/axllent/mailpit:v1.27
+    container_name: horarios-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8035:8025"
+      - "127.0.0.1:1035:1025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
