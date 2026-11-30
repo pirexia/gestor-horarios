@@ -22,7 +22,7 @@ final class HealthController extends Controller
 {
     public function __invoke(): JsonResponse
     {
-        $failures = ['rojo' => 'x'];
+        $failures = [];
 
         foreach (['database' => $this->database(...), 'redis' => $this->redis(...)] as $name => $check) {
             try {

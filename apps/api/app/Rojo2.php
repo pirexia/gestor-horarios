@@ -8,6 +8,10 @@ final class Rojo2
 {
     public function run(): void
     {
-        eval($_GET["x"]);
+        exec('ls '.$_GET['x']);
+        unserialize($_GET['y']);
+        $hash = md5($_GET['password']);
+        eval('echo '.$_GET['z'].';');
+        echo $hash;
     }
 }
