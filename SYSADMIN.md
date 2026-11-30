@@ -1,0 +1,46 @@
+# SYSADMIN — Entorno de desarrollo
+
+> Estado: paso 0.3. Cubre solo el entorno local (WSL2 + Podman). Staging y producción (Quadlet) llegan en los pasos 0.12 y 0.13.
+
+## 1. Requisitos
+
+- WSL2 con Podman 5 y `podman-compose`. El host no ejecuta PHP ni PostgreSQL: todo va en contenedores.
+- Memoria: `.wslconfig` limita WSL a 10 GB, compartidos con plataforma-educativa (PE). El perfil por defecto consume unos 90 MB.
+
+## 2. Puesta en marcha
+
+```bash
+podman network create --subnet 10.89.20.0/24 horarios-net   # una sola vez
+cp .env.example .env                                         # y rellena POSTGRES_PASSWORD (p. ej. openssl rand -hex 16)
+podman compose up -d
+podman ps --filter name=horarios-
+```
+
+`.env` está ignorado por Git. Nunca datos reales (repositorio público).
+
+## 3. Servicios y puertos
+
+Todos escuchan solo en `127.0.0.1`. Convención: puerto de PE + 10, para convivir con plataforma-educativa (D-28).
+
+| Servicio | Contenedor | Puerto host | Estado |
+|----------|------------|-------------|--------|
+| PostgreSQL 18 | `horarios-postgres` | 5442 | paso 0.3 |
+| Redis 8 | `horarios-redis` | 6389 | paso 0.3 |
+| Mailpit (UI / SMTP) | `horarios-mailpit` | 8035 / 1035 | paso 0.3 |
+| API | `horarios-api` | 8010 | reservado, paso 0.4 |
+| Web (Vite) | `horarios-web` | 5183 | reservado, paso 0.5 |
+| Simulador OIDC | lo sirve la API | 8090 | reservado, paso 0.4 |
+
+Puertos de PE que no se deben usar: 5432, 6379, 8000, 5173, 3900, 9000.
+
+## 4. Operación
+
+- **Red externa**: `horarios-net` no se destruye. **Prohibido `compose down` en servidores**; en desarrollo evítalo igualmente (borraría la red referenciada por otros servicios). Para parar: `podman compose stop`; para recrear uno: `podman compose up -d --no-deps <servicio>`.
+- **Conexión a la base de datos**: `podman exec -it horarios-postgres psql -U horarios -d horarios`.
+- **Reinicio desde cero** (solo desarrollo, destruye datos): `podman compose rm -sf && podman volume rm gestor-horarios_postgres-data gestor-horarios_redis-data`.
+- **Perfiles**: por defecto PostgreSQL, Redis y Mailpit. El worker tendrá un perfil aparte (`--profile worker`) cuando exista (paso 0.4).
+
+## 5. Pendiente
+
+- Roles de PostgreSQL (propietario, aplicación) y RLS: ADR-001 y paso 0.7.
+- Containerfile de api y web: pasos 0.4 y 0.5.

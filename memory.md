@@ -4,19 +4,20 @@
 
 ## Estado actual (2026-11-30)
 
-- **Paso 0.1 completado** (repositorio, ramas, escaneos de seguridad, etiquetas, plantillas).
-- **Paso 0.2 completado** en la rama `chore/configuracion-claude-code`, pendiente de PR a `develop`: CLAUDE.md v0.2.0, settings, ganchos, 13 agentes, 22 skills, plugins, MCP, plantillas de módulo y documentación de apoyo.
+- **Pasos 0.1 y 0.2 completados y mezclados en `develop`.**
+- **Paso 0.3 implementado** en `chore/entorno-desarrollo`, pendiente de PR a `develop`: `compose.yaml` (postgres 18.7, redis 8, mailpit; red externa `horarios-net` 10.89.20.0/24; puertos 5442/6389/8035/1035), `.env.example` y `SYSADMIN.md`. Verificado a mano: contenedores healthy, psql/redis/mailpit responden, PE intacta, ~85 MB de RAM.
 
 ## Trabajo en curso
 
-**Paso 0.2** — rama `chore/configuracion-claude-code`. Verificado: test del gancho 105/105, JSON válidos, frontmatter de agentes y skills correcto, sin secretos. Falta: PR a `develop` (squash) y la comprobación en sesión nueva de `docs/SETUP-CLAUDE-CODE.md` §6.
+**Paso 0.3** — falta PR a `develop` (squash) y la comprobación en sesión nueva de `docs/SETUP-CLAUDE-CODE.md` §6 (pendiente del 0.2).
 
 ## Siguiente paso concreto
 
-1. **Abrir una sesión nueva** (para que carguen settings, ganchos, agentes y plugins) y repasar la lista de `docs/SETUP-CLAUDE-CODE.md` §6.
-2. **Paso 0.3**: entorno de desarrollo (`compose.yaml` con postgres 18, redis, api, web, mailpit, simulador OIDC y worker; red `horarios-net`; puertos que no choquen con plataforma-educativa; `SYSADMIN.md`), con las preguntas de una en una.
+1. **Paso 0.4**: esqueleto de la API (Laravel 13 en `apps/api`, módulos con autodescubrimiento, `GET /api/health`, OpenAPI, Pest, Larastan, Pint, Containerfile multietapa); añade `api`, `worker` y simulador OIDC al compose (puerto 8010/8090).
 
 ## Decisiones recientes
+
+Ver `PLAN-IMPLEMENTACION.md §0`. En 0.3: puertos PE + 10; el compose solo lleva infra hasta que existan los Containerfile.
 
 Ver `PLAN-IMPLEMENTACION.md §0`.
 
