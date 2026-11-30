@@ -4,6 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+### Node 26 (2026-11-30)
+- Node 26 (LTS desde el 28 de octubre de 2026) en el Containerfile web (antes 24), en `ci-web` y `ci-e2e-real` (antes 22) y en `engines` (≥26): una sola versión en desarrollo, CI e imagen.
+
+### Corrección: base de datos de los tests (2026-11-30)
+- Los tests de la API usaban la base de desarrollo dentro del contenedor, no `horarios_test` (issue #17): `phpunit.xml` fuerza ahora `DB_DATABASE` también en `<server>` y un test lo vigila.
+
 ### Paso 0.6 · CI/CD (2026-11-30)
 - Workflows `ci-api`, `ci-web`, `ci-e2e-real`, `dependency-scan` (Trivy) y `sast` (Semgrep CE y CodeQL), con acciones fijadas por SHA y permisos mínimos.
 - `renovate.json` (lunes antes de las 6:00 Europe/Madrid, sin automerge), `.trivyignore` con caducidad y `CODEOWNERS`.
