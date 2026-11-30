@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+### Renovate: TypeScript 7 bloqueado (2026-11-30)
+- `renovate.json` no propone TypeScript ≥7 hasta que `typescript-eslint` y `vue-tsc` lo soporten (API programática en la 7.1).
+
 ### Flujo de arreglo urgente (2026-11-30, D-44)
 - `develop` deja de exigir historial lineal para admitir el *merge commit* de la reconciliación `staging` → `develop`; `staging` y `main` lo mantienen. `CLAUDE.md` §3, `pr-check` y `espera-ci` describen el flujo.
 
