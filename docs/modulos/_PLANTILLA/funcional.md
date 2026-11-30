@@ -1,0 +1,46 @@
+# <MOD> · <Nombre del módulo> · Funcional
+
+| Campo | Valor |
+|-------|-------|
+| Código | `<MOD>` |
+| Fase | 1 / 2 / 3 (§6 del plan) |
+| Depende de | Códigos de módulo (`depends_on`) |
+| Esencial | `true` solo si el producto no funciona sin él (un esencial no depende de uno no esencial) |
+| Estado | PROPUESTO / APROBADO / EN CURSO / IMPLEMENTADO / VERIFICADO |
+| **Clasificación del paso** | **crítico / ordinario** (criterios en `.claude/agents/spec-writer.md`; la duda es crítico) |
+| Revisores obligatorios | `security-reviewer` (si crítico) · `db-reviewer` (si hay migraciones) · `labor-reviewer` (si SCHED, ONCALL, TELE, ABS o CAL) · `doc-reviewer` |
+
+## Alcance
+Qué entra y, sobre todo, **qué no entra**.
+
+## Roles implicados
+De los 8 predefinidos (§5 del plan) y qué hace cada uno aquí.
+
+## Flujos principales
+Un apartado por flujo, con pasos numerados.
+
+## Reglas de negocio
+Numeradas (`RN-<MOD>-NN`) y verificables. Las laborales citan su fuente y su perfil de país, o se marcan [PVJ].
+
+## Tiempo (skill `tiempo-y-turnos`)
+Qué es fecha civil, qué es instante y qué es hora de pared; zona que manda; a qué fecha pertenece un turno que cruza medianoche; qué ocurre en el cambio de hora. Si el módulo no maneja tiempo, «no aplica».
+
+## Casos límite y errores
+
+## Interacción con otros módulos
+Eventos que emite y consume, e interfaces públicas que usa. Nunca dependencias directas de código (`INV-007`).
+
+## Comportamiento con el módulo desactivado
+Qué desaparece de la interfaz y qué responde la API.
+
+## Interfaz (`shell.ts`)
+Rutas con `meta.permissions`, entradas de navegación y bloques del panel.
+
+## Criterios de aceptación
+- `REQ-<MOD>-NNN` — *Dado* … *cuando* … *entonces* …
+- **Ámbito**: con el permiso solo sobre su equipo o branch, el listado solo muestra lo suyo y el detalle de un recurso ajeno responde como si no existiera.
+- **Aislamiento** (`INV-001`): con dos organizaciones equivalentes, ningún endpoint devuelve, modifica ni cuenta datos de la otra.
+- **E2E real** que cubre el flujo principal y falla con la función rota.
+
+## Preguntas abiertas
+Sin resolver por cuenta propia.

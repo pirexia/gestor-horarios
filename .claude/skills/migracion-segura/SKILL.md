@@ -1,0 +1,40 @@
+---
+name: migracion-segura
+description: Cómo escribir migraciones de base de datos compatibles con despliegue sin interrupción. Úsala siempre que se cree o modifique una migración, o al revisar cambios de esquema.
+---
+
+# Migraciones sin interrupción
+
+Durante un despliegue conviven la versión anterior y la nueva. El esquema debe funcionar con **ambas**.
+
+## Patrón expand/contract
+
+| Entrega | Acción |
+|---------|--------|
+| 1 · Expand | Añadir lo nuevo, opcional y con valor por defecto. Rellenar en segundo plano. |
+| 2 · Migrate | Desplegar el código que escribe y lee en lo nuevo. Doble escritura si hace falta. |
+| 3 · Contract | Cuando ninguna versión viva usa lo antiguo, eliminarlo. |
+
+**Nunca** renombres o elimines una columna en la misma entrega en que el código deja de usarla.
+
+## Prohibido
+
+- Columna `NOT NULL` sin valor por defecto sobre una tabla con datos.
+- Crear índices bloqueando la tabla: `CREATE INDEX CONCURRENTLY` (fuera de transacción).
+- Cambiar el tipo de una columna con datos sin columna intermedia.
+- Recorrer millones de filas dentro del despliegue: va a un job.
+- Migraciones irreversibles sin aprobación explícita documentada.
+- Ampliar o corregir un `CHECK` o un `EXCLUDE` con `ADD CONSTRAINT` a secas sobre una tabla con filas: bloquea la tabla mientras valida. Usa `NOT VALID` + `VALIDATE CONSTRAINT` (ver `references/check-not-valid.md`). Un `EXCLUDE` no admite `NOT VALID`: en tabla con datos, comprueba antes con una consulta que no hay solapes y hazlo en una ventana acordada.
+
+## Obligatorio en toda tabla de negocio
+
+- `organization_id` con índice compuesto que encabece las consultas frecuentes, y **política RLS** en la misma migración.
+- `created_at`, `updated_at` y, donde la especificación lo pida, `deleted_at`, `created_by`, `updated_by`.
+- Claves foráneas y restricciones en la base de datos.
+- Tipos: instantes `TIMESTAMPTZ`; fechas civiles `date`; zona horaria IANA en `text`; importes en céntimos enteros; duraciones en minutos enteros (skill `tiempo-y-turnos`).
+- `public_id` ULID en toda entidad expuesta.
+- Tablas de alto crecimiento (asignaciones diarias de cuadrante, asignaciones de guardia, auditoría, notificaciones): índice por `(organization_id, fecha)` y particionado por año si el volumen lo justifica (3000 personas × 365 días ≈ 1,1 M filas/año solo de cuadrante).
+
+## Datos de referencia
+
+Los catálogos sin `organization_id` (países, zonas horarias, festivos nacionales importados) se cargan con *seeders* idempotentes o jobs, nunca con `INSERT` dentro de la migración, salvo valores fijos del propio esquema (estados, tipos cerrados).

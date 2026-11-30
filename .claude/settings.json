@@ -1,0 +1,107 @@
+{
+  "$comment": "Configuración compartida del proyecto (repositorio PÚBLICO). Lo personal va en settings.local.json, que está en .gitignore. Contenedores con prefijo horarios- (D-28). Sin Codex (D-19).",
+  "model": "sonnet",
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git add:*)",
+      "Bash(git checkout:*)",
+      "Bash(git switch:*)",
+      "Bash(git fetch:*)",
+      "Bash(git branch:*)",
+      "Bash(podman exec -w /var/www/html horarios-api composer test:*)",
+      "Bash(podman exec -w /var/www/html horarios-api php artisan test:*)",
+      "Bash(podman exec -w /var/www/html horarios-api vendor/bin/pest:*)",
+      "Bash(podman exec -w /var/www/html horarios-api vendor/bin/pint:*)",
+      "Bash(podman exec -w /var/www/html horarios-api vendor/bin/phpstan:*)",
+      "Bash(npm run test:*)",
+      "Bash(npm run lint:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run typecheck:*)",
+      "Bash(podman ps:*)",
+      "Bash(podman images:*)",
+      "Bash(podman compose ps:*)",
+      "Bash(podman compose logs:*)",
+      "Bash(podman logs:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(gh run list:*)",
+      "Bash(gh run view:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh issue view:*)",
+      "Bash(.claude/hooks/test-block-protected-branch.sh)",
+      "Bash(systemctl --user status:*)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git filter-branch:*)",
+      "Bash(php artisan migrate:fresh:*)",
+      "Bash(php artisan db:wipe:*)",
+      "Bash(podman volume rm:*)",
+      "Bash(podman system reset:*)",
+      "Bash(gh repo delete:*)",
+      "Bash(gh repo edit --visibility:*)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./apps/*/.env)",
+      "Read(./apps/*/.env.*)",
+      "Read(./**/secrets/**)",
+      "Read(./**/datos-reales/**)",
+      "Read(./**/*.real.csv)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(./**/*.p12)",
+      "Read(./**/*.pfx)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(git merge:*)",
+      "Bash(git rebase:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh api -X:*)",
+      "Bash(gh api --method:*)",
+      "Bash(gh label:*)",
+      "Bash(gh release:*)",
+      "Bash(podman exec -w /var/www/html horarios-api php artisan migrate:*)",
+      "Bash(podman compose down:*)",
+      "Bash(podman network rm:*)",
+      "Bash(podman system prune:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/block-protected-branch.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format-on-edit.sh",
+            "timeout": 90
+          }
+        ]
+      }
+    ]
+  },
+  "worktree": {
+    "baseRef": "head"
+  }
+}
