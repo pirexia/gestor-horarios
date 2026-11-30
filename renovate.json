@@ -5,7 +5,9 @@
   "schedule": ["before 6am on monday"],
   "automerge": false,
   "labels": ["tipo:dependencias"],
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "vulnerabilityAlerts": { "schedule": ["at any time"], "labels": ["tipo:dependencias", "sev:alta"] },
   "packageRules": [
     { "matchUpdateTypes": ["minor", "patch", "digest"], "groupName": "menores y parches", "groupSlug": "minor-patch" },
