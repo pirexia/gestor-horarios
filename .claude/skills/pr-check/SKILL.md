@@ -12,7 +12,7 @@ Ordena en una pasada reglas que viven en `CLAUDE.md`; no las sustituye. Si algo 
 1. `git branch --show-current`: **no** `develop`, `staging` ni `main`; nombre `feature/<MOD>-…`, `fix/<MOD>-…`, `chore/…` o `docs/…`.
 2. `git status --short` vacío. Si no, para y dilo.
 3. `git fetch -q && git log --oneline origin/develop..HEAD`: commits del PR.
-4. **La base es siempre `develop`.** Única excepción: arreglo urgente desde `staging` (PR a `staging` con *merge commit* y después `staging` → `develop`). Nunca un PR de trabajo a `main`.
+4. **La base es siempre `develop`.** Única excepción: arreglo urgente desde `staging` (rama `fix/…`, PR a `staging` mezclado con *squash* a mano y después PR `staging` → `develop` con *merge commit*, el único que `develop` admite). Nunca un PR de trabajo a `main`.
 
 ## 2. Commits y ficheros
 

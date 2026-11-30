@@ -7,6 +7,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 ### Renovate: TypeScript 7 bloqueado (2026-11-30)
 - `renovate.json` no propone TypeScript ≥7 hasta que `typescript-eslint` y `vue-tsc` lo soporten (API programática en la 7.1).
 
+### Flujo de arreglo urgente (2026-11-30, D-44)
+- `develop` deja de exigir historial lineal para admitir el *merge commit* de la reconciliación `staging` → `develop`; `staging` y `main` lo mantienen. `CLAUDE.md` §3, `pr-check` y `espera-ci` describen el flujo.
+
 ### PostgreSQL 19 (2026-11-30, D-43)
 - `compose.yaml`, `ci-api` y `ci-e2e-real` pasan de PostgreSQL 18 a 19; la documentación (`CLAUDE.md` §1, plan §9, `README.md` y `SYSADMIN.md`) lo refleja. Producción se decide en el 0.12/0.13.
 - Para el entorno local hay que recrear el volumen `horarios-postgres-data`: PostgreSQL 19 no abre los datos de la 18.

@@ -23,7 +23,6 @@ Ver `PLAN-IMPLEMENTACION.md §0`. En 0.4 (`ADR-001`): OpenAPI a mano, un Contain
 
 ## Problemas abiertos
 
-- **Flujo de arreglo urgente** (sev:media): `pr-check` y `espera-ci` prevén *merge commit* a `staging` y reconciliación a `develop`, pero las tres ramas exigen historial lineal. Pendiente de decidir el flujo.
 - **Renovate**: TypeScript 7 bloqueado (`allowedVersions <7` en `renovate.json`); **quitar la regla** cuando la 7.1 sea estable y `typescript-eslint` y `vue-tsc` declaren soporte. Pendiente: aviso «Config Migration Needed» del Dashboard #14.
 - **Semgrep**: cobertura limitada (plan, paso 0.6). `.env.example` sigue con valores de SQLite. Sin verificar en vivo: avance rápido a `staging`/`main` con checks requeridos.
 - `README.md` dice «Todavía no hay código ejecutable» (sev:baja; al cierre de la fase 0).
