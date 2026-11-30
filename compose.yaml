@@ -1,6 +1,6 @@
 name: gestor-horarios
 
-# Perfil por defecto (reducido): PostgreSQL, Redis y Mailpit.
+# Perfil por defecto (reducido): PostgreSQL, Redis, Mailpit y API. El worker va en el perfil `worker`.
 # api y worker llegan con el paso 0.4; web, con el 0.5; el simulador OIDC, antes del 1.4.
 # Puertos propios en 127.0.0.1 (PE + 10), para convivir con plataforma-educativa (D-28). Ver SYSADMIN.md.
 # La red es externa y no se destruye con `compose down` (skill contenedores-y-red):
