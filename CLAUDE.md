@@ -58,6 +58,7 @@ Las decisiones se plantean **de una en una**, con opciones y la recomendada marc
 - **Nunca commitees directamente en `main`, `staging` ni `develop`** (salvo el commit inicial del paso 0.1). El gancho de bloqueo llega en el paso 0.2.
 - Formato: `tipo(ámbito): descripción [REQ-<MOD>-NNN | #issue | paso X.Y]`.
 - Revisa `.gitignore` antes de cada commit.
+- Etiquetas: **solo** la lista cerrada del repositorio (`sev:*`, `tipo:*`, `mod:*`, `requiere-adr` y `bloqueado`). No se crean etiquetas nuevas sin una decisión; el ID `REQ-xxx` va en el título, nunca como etiqueta.
 
 ---
 

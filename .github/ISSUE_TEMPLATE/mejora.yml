@@ -1,0 +1,35 @@
+name: Mejora
+description: Funcionalidad nueva o ampliación de una existente
+title: "[MOD] "
+labels: ["tipo:mejora"]
+body:
+  - type: markdown
+    attributes:
+      value: "**Repositorio público.** Sin datos reales ni información interna de la empresa."
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qué problema resuelve y para qué rol
+      placeholder: "Como Coordinador de guardias necesito… para…"
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Propuesta
+  - type: textarea
+    id: aceptacion
+    attributes:
+      label: Criterios de aceptación
+      placeholder: "- [ ] …"
+    validations:
+      required: true
+  - type: checkboxes
+    id: impacto
+    attributes:
+      label: Impacto (marca lo que aplique)
+      options:
+        - label: Trata datos personales nuevos o con otra finalidad (revisar PRIVACY.md y RAT)
+        - label: Afecta a normas laborales (Convenio TIC o Código do Trabalho)
+        - label: Cambia permisos, roles o el aislamiento entre organizaciones
+        - label: Requiere un ADR

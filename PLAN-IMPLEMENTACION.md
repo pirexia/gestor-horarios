@@ -366,14 +366,14 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
 
 > Objetivo: repositorio, proceso, entorno y esqueleto multi-organización funcionando y verificados por tests.
 
-- [ ] **0.1 · Repositorio en GitHub** [HAIKU, con confirmación del usuario en cada acción externa]
-  1. Verificar los permisos del token de `gh` (crear el repositorio y administrarlo).
-  2. `git init` en `/home/amatias/proyectos/gestor-horarios`, `.gitignore` (el de PE adaptado), `LICENSE` propietaria (D-27), `README.md`, `CLAUDE.md` v0, `memory.md`, este plan.
-  3. `gh repo create pirexia/gestor-horarios --public`, primer commit en `main` y ramas `develop` y `staging`.
-  4. Activar Dependabot alerts y security updates, secret scanning con push protection, private vulnerability reporting y CodeQL. Instalar Renovate.
-  5. Protección de ramas (se completa en 0.6, cuando existan los checks).
-  6. Etiquetas de issues (severidades de PE §5 y módulos) y plantillas de issue y de PR.
-  **Salida**: repositorio público vacío pero protegido, sin ningún secreto.
+- [x] **0.1 · Repositorio en GitHub** [HAIKU, con confirmación del usuario en cada acción externa] · **completado el 2026-11-30**
+  1. ✅ Token de `gh` verificado (Administration sobre el repositorio).
+  2. ✅ `.gitignore`, `LICENSE` propietaria (D-27, D-38), `README.md`, `CLAUDE.md` v0, `memory.md` y este plan en el commit inicial de `main`.
+  3. ✅ `pirexia/gestor-horarios` público (creado por el usuario en la web), ramas `main`, `develop` y `staging`.
+  4. ✅ Dependabot alerts y security updates, secret scanning con push protection y private vulnerability reporting. **CodeQL e instalación de Renovate pasan al 0.6**: sin código, CodeQL falla por no detectar lenguajes, y Renovate sin `renovate.json` abre un PR de bienvenida con su configuración por defecto.
+  5. Protección de ramas: en el 0.6, cuando existan los checks.
+  6. ✅ 33 etiquetas en una lista cerrada (`sev:*`, `tipo:*`, `mod:*`, `requiere-adr` y `bloqueado`), sin las de GitHub por defecto ni etiquetas por requisito. Plantillas de issue (error y mejora; sin issues en blanco; las vulnerabilidades van a private vulnerability reporting) y de PR.
+  **Salida**: repositorio público con escaneo de secretos y de dependencias, sin ningún secreto. **Pendiente del usuario**: restringir el token a los repositorios necesarios (ahora tiene acceso a todos).
 
 - [ ] **0.2 · Configuración de Claude Code** [OPUS]
   `CLAUDE.md` reescrito (§2.2), `.claude/settings.json` (permisos *allow*/*deny*/*ask* de PE adaptados a los nombres de contenedor nuevos), ganchos `block-protected-branch.sh` y `format-on-edit.sh` con sus tests, los 12 agentes reescritos, las skills adaptadas y las tres nuevas (`reglas-laborales`, `entra-id`, `planificacion`), `.mcp.json` (`laravel-boost`, `playwright`), plugins `paso-activo` y `linea-estado` y `.worktreeinclude`. Sin Codex (D-19). Guía `docs/SETUP-CLAUDE-CODE.md`.
@@ -388,7 +388,7 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   Vue 3 en `apps/web`, Tailwind y shadcn-vue, router, cliente de API con errores tipados, i18n con registro de idiomas ampliable (es-ES, en y pt-PT: D-18), Vitest y Playwright. Containerfile con nginx de estáticos.
 
 - [ ] **0.6 · CI/CD** [SONNET]
-  Los workflows de §10, Renovate y Trivy. Protección de ramas con checks requeridos. **Prueba de que cada check falla cuando debe** (norma de PE: un control no probado no cuenta).
+  Los workflows de §10, Renovate (`renovate.json` primero, luego instalar la app) y Trivy. Activar CodeQL. Protección de ramas con checks requeridos. **Prueba de que cada check falla cuando debe** (norma de PE: un control no probado no cuenta).
 
 - [ ] **0.7 · Núcleo multi-organización** [OPUS + SONNET] ⚠️
   `ADR-001`: aislamiento por `organization_id` (RLS + scope + caché + jobs), siguiendo `PE ADR-033` y adaptándolo. Tests de aislamiento sobre PostgreSQL real que fallen si una organización alcanza datos de otra.
