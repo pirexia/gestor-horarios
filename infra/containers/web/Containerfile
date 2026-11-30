@@ -6,7 +6,7 @@
 #     └─ build → vite build
 #          └─ prod → nginx sin privilegios sirviendo solo estáticos
 
-FROM docker.io/library/node:24-bookworm-slim AS deps
+FROM docker.io/library/node:26-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
