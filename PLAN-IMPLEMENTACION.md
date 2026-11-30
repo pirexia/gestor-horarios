@@ -84,7 +84,7 @@ Criterio: se adopta lo que ya está probado y es independiente del dominio educa
 | Backend | Laravel 13, PHP 8.4, API REST modular por bounded contexts (`app/Modules/*`) | **Se adopta** | Patrón de módulos con autodescubrimiento de `ServiceProvider` y tests de arquitectura ya probados (`ADR-056`). |
 | Frontend | Vue 3 + TypeScript + Vite, SPA | **Se adopta** | |
 | UI | Tailwind 4 + shadcn-vue (Reka UI) + TanStack Table | **Se adopta** | La planificación es una rejilla intensiva: TanStack Table y la vista de calendario propia (§6, `SCHED`). |
-| BD | PostgreSQL 18, RLS, `public_id` ULID, `TIMESTAMPTZ`, `text` | **Se adopta** | RLS por `organization_id` (D-02). |
+| BD | PostgreSQL 19, RLS, `public_id` ULID, `TIMESTAMPTZ`, `text` | **Se adopta** | RLS por `organization_id` (D-02). |
 | Caché | Redis con prefijo por tenant | **Se adopta** | |
 | Colas | *Driver* `database`, dos workers (Horizon elegido y no instalado) | **Se adopta** (D-28) | Notificaciones, recálculo de validaciones y sincronización con Entra van a colas (`INV-012`). |
 | Almacenamiento | API S3 (Garage en desarrollo y CI) | **No en la fase 1** (D-22) | Se incorpora cuando haya adjuntos. |
@@ -314,7 +314,7 @@ El XIX Convenio TIC (España) se carga en el perfil **desde su texto vigente**; 
 |------|----------|
 | API | Laravel 13 · PHP 8.4 · FrankenPHP (modo clásico) en la imagen de producción |
 | Web | Vue 3.5 · TypeScript · Vite · vue-router · vue-i18n · Tailwind 4 · shadcn-vue · TanStack Table · @vueuse |
-| BD | PostgreSQL 18 (RLS, `btree_gist` para impedir solapes de guardias con `EXCLUDE`) |
+| BD | PostgreSQL 19 (RLS, `btree_gist` para impedir solapes de guardias con `EXCLUDE`) |
 | Caché y colas | Redis 8 · colas `database` (dos workers) · planificador de Laravel |
 | Identidad | Sanctum SPA (cookie + CSRF) · `pragmarx/google2fa` + `uqr` (TOTP) · Entra ID OIDC (librería según `ADR`, paso 1.4) |
 | Tests | Pest 5 (paralelo y *shards*) · Larastan nivel 6 o superior · Pint · Vitest · Playwright (simulado y E2E real) · ESLint · vue-tsc · `lint:i18n` |

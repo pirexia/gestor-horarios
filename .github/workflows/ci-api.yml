@@ -18,7 +18,7 @@ jobs:
         working-directory: apps/api
     services:
       postgres:
-        image: docker.io/library/postgres:18
+        image: docker.io/library/postgres:19
         env:
           POSTGRES_DB: horarios_test
           POSTGRES_USER: horarios
