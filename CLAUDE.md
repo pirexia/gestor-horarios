@@ -123,6 +123,7 @@ Asignación: skill `asignacion-de-modelos`. Ahorro de cuota, tramos y revisiones
 README · ARCHITECTURE · SYSADMIN · SECURITY · PRIVACY · RUNBOOK · CHANGELOG · CONTRIBUTING
 docs/modulos/<MOD>/{funcional,datos,api,permisos,operacion}.md   (plantilla en docs/modulos/_PLANTILLA/)
 docs/adr/ADR-NNN-titulo.md    (inmutables; desde ADR-001; las de PE se citan, no se copian)
+docs/specs/<paso>-<nombre>.md (especificación de pasos transversales sin módulo propio)
 docs/manual-usuario/<rol>.md · docs/cumplimiento/ · docs/metricas-agentes.md
 ```
 
