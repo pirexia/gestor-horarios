@@ -13,8 +13,8 @@ return new class extends Migration
     public function up(): void
     {
         OrganizationSchema::create('probe_parents', function (Blueprint $table) {
-            $table->char('public_id', 26)->unique();
-            $table->string('code');
+            $table->text('public_id')->unique();
+            $table->text('code');
             $table->text('secret_note');   // valor centinela sintético: se busca en payloads, excepciones y respuestas
             $table->timestampTz('created_at')->useCurrent();
             $table->timestampTz('updated_at')->useCurrent();
@@ -24,7 +24,7 @@ return new class extends Migration
 
         OrganizationSchema::create('probe_children', function (Blueprint $table) {
             OrganizationSchema::foreign($table, 'parent_id', 'probe_parents');
-            $table->string('label');
+            $table->text('label');
             $table->timestampTz('created_at')->useCurrent();
             $table->timestampTz('updated_at')->useCurrent();
         });

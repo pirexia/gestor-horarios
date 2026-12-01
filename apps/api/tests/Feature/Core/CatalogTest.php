@@ -25,11 +25,13 @@ function badOrgTable(string $name, string $defect): void
     }
     $using = $defect === 'or_null' ? "({$predicate}) or app.current_organization_id() is null" : $predicate;
     $check = match ($defect) {
+        'no_check' => null,
         'or_null_check' => "({$predicate}) or app.current_organization_id() is null",
         'check_true' => 'true',
         default => $predicate,
     };
-    DB::statement("create policy organization_isolation on {$name} using ({$using}) with check ({$check})");
+    $withCheck = $check === null ? '' : " with check ({$check})";
+    DB::statement("create policy organization_isolation on {$name} using ({$using}){$withCheck}");
 }
 
 it('REQ-CORE-008 · cada tabla con organization_id del esquema migrado tiene ENABLE, FORCE y la política con el predicado exacto', function () {
@@ -49,7 +51,7 @@ it('REQ-CORE-008 · el detector del catálogo rechaza una tabla sin RLS, sin FOR
         badOrgTable('bad_table', $defect);
         expect(RlsCatalog::violations('pgsql_owner', ['bad_table'])['rls'])->not->toBe([]);
     });
-})->with(['no_rls', 'no_force', 'or_null', 'or_null_check', 'check_true']);
+})->with(['no_rls', 'no_force', 'or_null', 'or_null_check', 'check_true', 'no_check']);
 
 it('REQ-CORE-033 · cada tabla de organización tiene UNIQUE (organization_id, id) y toda FK entre ellas es compuesta', function () {
     $violations = RlsCatalog::violations();
@@ -80,6 +82,15 @@ it('REQ-CORE-034 · toda tabla es de organización o figura en el registro de co
             [$table],
         )->n)->toBe(0);
     }
+});
+
+it('REQ-CORE-034 · el registro de tablas compartidas es exactamente el aprobado (ampliarlo exige aprobación del usuario)', function () {
+    expect(config('organizations.shared_tables'))->toBe([
+        'migrations' => 'framework',
+        'jobs' => 'framework',
+        'job_batches' => 'framework',
+        'failed_jobs' => 'framework',
+    ])->and(config('organizations.security_definer_functions'))->toBe([]);
 });
 
 it('REQ-CORE-034 · el detector rechaza una tabla que no es de organización ni está registrada, y una compartida con organization_id', function () {

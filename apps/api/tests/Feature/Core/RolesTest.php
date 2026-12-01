@@ -1,9 +1,12 @@
 <?php
 
 use App\Support\Database\PlatformConnectionForbidden;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
+use Tests\Fixtures\Http\TouchesPlatformConnection;
 use Tests\Support\ProbeData;
 
 // Paso 0.7 · Roles de PostgreSQL (INV-001, INV-015). Spec §11.4.
@@ -26,6 +29,9 @@ it('REQ-CORE-007 · horarios_app no es superusuario ni tiene BYPASSRLS, CREATERO
         ->and($app->rolreplication)->toBeFalse();
 
     expect(DB::selectOne("select count(*) as n from pg_class where relowner = 'horarios_app'::regrole")->n)->toBe(0);
+
+    // No es miembro de ningún rol (ni hereda privilegios de otro, p. ej. pg_write_all_data).
+    expect(DB::selectOne("select count(*) as n from pg_auth_members where member = 'horarios_app'::regrole")->n)->toBe(0);
 
     foreach (['TRUNCATE', 'REFERENCES', 'TRIGGER'] as $privilege) {
         $offenders = DB::select(
@@ -129,4 +135,59 @@ it('REQ-CORE-032 · resolver la conexión de plataforma durante una petición HT
 
     // Terminada la petición, vuelve a poder resolverse en consola.
     expect(DB::connection('pgsql_platform')->selectOne('select current_user as u')->u)->toBe('horarios_platform');
+});
+
+it('REQ-CORE-029 y REQ-CORE-031 · DB_URL solo alimenta la conexión por defecto; owner y platform no tienen url', function () {
+    expect(config('database.connections.pgsql_owner.url'))->toBeNull()
+        ->and(config('database.connections.pgsql_platform.url'))->toBeNull();
+});
+
+it('REQ-CORE-044 · failed_jobs solo admite INSERT a horarios_app; platform conserva el DML; app no lee, actualiza ni borra', function () {
+    $privileges = fn (string $role, string $table): array => array_values(array_filter(
+        ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'],
+        fn (string $p): bool => DB::selectOne('select has_table_privilege(?, ?, ?) as ok', [$role, $table, $p])->ok,
+    ));
+
+    expect($privileges('horarios_app', 'failed_jobs'))->toBe(['INSERT'])
+        ->and($privileges('horarios_platform', 'failed_jobs'))->toBe(['SELECT', 'INSERT', 'UPDATE', 'DELETE'])
+        // jobs y job_batches: DML completo para app (el worker reserva, borra y actualiza lotes), nunca TRUNCATE.
+        ->and($privileges('horarios_app', 'jobs'))->toBe(['SELECT', 'INSERT', 'UPDATE', 'DELETE'])
+        ->and($privileges('horarios_app', 'job_batches'))->toBe(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+
+    // La secuencia de failed_jobs: sin ella el INSERT de app no funcionaría.
+    expect(DB::selectOne("select has_sequence_privilege('horarios_app', 'failed_jobs_id_seq', 'USAGE') as ok")->ok)->toBeTrue();
+
+    // En ejecución: leer failed_jobs como horarios_app se rechaza (42501) y insertar funciona.
+    $state = fn (Closure $q) => (function () use ($q) {
+        try {
+            DB::transaction($q);
+        } catch (QueryException $e) {
+            return $e->errorInfo[0];
+        }
+
+        return 'ok';
+    })();
+    expect($state(fn () => DB::select('select * from failed_jobs')))->toBe('42501')
+        ->and($state(fn () => DB::update("update failed_jobs set queue = 'x'")))->toBe('42501')
+        ->and($state(fn () => DB::delete('delete from failed_jobs')))->toBe('42501')
+        ->and($state(fn () => DB::insert("insert into failed_jobs (uuid, connection, queue, payload, exception) values ('00000000-0000-0000-0000-000000000001', 'database', 'default', '{}', 'sintético')")))->toBe('ok');
+});
+
+it('REQ-CORE-007 · ni horarios_app ni horarios_platform escriben en la tabla migrations', function () {
+    foreach (['horarios_app', 'horarios_platform'] as $role) {
+        foreach (['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] as $privilege) {
+            expect(DB::selectOne('select has_table_privilege(?, ?, ?) as ok', [$role, 'migrations', $privilege])->ok)
+                ->toBeFalse("{$role} no debe tener {$privilege} sobre migrations");
+        }
+    }
+});
+
+it('REQ-CORE-032 · un middleware global que usa la conexión de plataforma antes del enrutador también lanza la excepción', function () {
+    $this->app->make(Kernel::class)->prependMiddleware(TouchesPlatformConnection::class);
+
+    // Sin ninguna ruta coincidente: el middleware global corre igualmente antes del enrutador.
+    Exceptions::fake();
+    $this->get('/__sonda/no-existe');
+    Exceptions::assertReported(PlatformConnectionForbidden::class);
+    expect(array_key_exists('pgsql_platform', DB::getConnections()))->toBeFalse();
 });

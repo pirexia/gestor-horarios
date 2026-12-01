@@ -4,10 +4,12 @@ use Illuminate\Support\Str;
 use Pdo\Mysql;
 
 // Tres roles de PostgreSQL con credenciales propias (ADR-002 D1, REQ-CORE-029 a 031).
+// `DB_URL` solo alimenta la conexión por defecto: en owner y platform es `null`, porque una URL pisaría usuario y
+// contraseña y las dos conexiones privilegiadas acabarían usando las credenciales de la aplicación.
 // `pgsql` (por defecto) es horarios_app; las otras dos solo existen por nombre y nunca son la conexión por defecto.
-$pgsql = static fn (string $usernameKey, string $passwordKey, string $username): array => [
+$pgsql = static fn (string $usernameKey, string $passwordKey, string $username, ?string $url = null): array => [
     'driver' => 'pgsql',
-    'url' => env('DB_URL'),
+    'url' => $url,
     'host' => env('DB_HOST', '127.0.0.1'),
     'port' => env('DB_PORT', '5432'),
     'database' => env('DB_DATABASE', 'laravel'),
@@ -102,7 +104,7 @@ return [
         ],
 
         // horarios_app: API, worker y toda la suite de tests. Sin superusuario ni BYPASSRLS.
-        'pgsql' => $pgsql('DB_USERNAME', 'DB_PASSWORD', 'horarios_app'),
+        'pgsql' => $pgsql('DB_USERNAME', 'DB_PASSWORD', 'horarios_app', env('DB_URL')),
 
         // horarios_owner: solo migraciones (`php artisan migrate --database=pgsql_owner`).
         'pgsql_owner' => $pgsql('DB_OWNER_USERNAME', 'DB_OWNER_PASSWORD', 'horarios_owner'),
