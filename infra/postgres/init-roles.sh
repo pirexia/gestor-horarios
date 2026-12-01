@@ -10,13 +10,25 @@
 #
 # Entrada (variables de entorno, nunca en Git):
 #   HORARIOS_OWNER_PASSWORD, HORARIOS_APP_PASSWORD, HORARIOS_PLATFORM_PASSWORD   obligatorias
-#   HORARIOS_DATABASES   bases a preparar, separadas por espacios (por defecto: $POSTGRES_DB y horarios_test)
+#   HORARIOS_DATABASES   bases a preparar, separadas por espacios. Si no se fija: $POSTGRES_DB y horarios_test.
+#                        Si se fija, solo esas (horarios_test solo se crea si figura en la lista).
+#   HORARIOS_CI          cualquier valor: admite contraseñas de menos de 16 caracteres (solo CI, con valores sintéticos)
 #   PGHOST, PGPORT, PGUSER, PGPASSWORD   conexión del superusuario (en la imagen: socket y $POSTGRES_USER)
 set -euo pipefail
 
 : "${HORARIOS_OWNER_PASSWORD:?falta HORARIOS_OWNER_PASSWORD}"
 : "${HORARIOS_APP_PASSWORD:?falta HORARIOS_APP_PASSWORD}"
 : "${HORARIOS_PLATFORM_PASSWORD:?falta HORARIOS_PLATFORM_PASSWORD}"
+
+if [ -z "${HORARIOS_CI:-}" ]; then
+    for name in HORARIOS_OWNER_PASSWORD HORARIOS_APP_PASSWORD HORARIOS_PLATFORM_PASSWORD; do
+        value="${!name}"
+        if [ "${#value}" -lt 16 ]; then
+            echo "init-roles.sh: ${name} debe tener al menos 16 caracteres (p. ej. openssl rand -hex 16)." >&2
+            exit 1
+        fi
+    done
+fi
 
 export PGUSER="${PGUSER:-${POSTGRES_USER:-postgres}}"
 export PGOPTIONS="-c client_min_messages=warning"
@@ -69,7 +81,8 @@ GRANT USAGE ON SCHEMA app TO horarios_app, horarios_platform;
 GRANT USAGE ON SCHEMA public TO horarios_app, horarios_platform;
 
 -- Privilegios por defecto sobre tablas y secuencias creadas por horarios_owner.
--- Nunca TRUNCATE (se salta RLS), REFERENCES ni TRIGGER. Las tablas de colas se recortan después (REQ-CORE-044).
+-- Nunca TRUNCATE (se salta RLS), REFERENCES ni TRIGGER. Lo que se recorta tabla a tabla (`migrations`,
+-- `failed_jobs`) lo hace la migración 2026_12_01_000001, porque las tablas aún no existen aquí.
 ALTER DEFAULT PRIVILEGES FOR ROLE horarios_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO horarios_app, horarios_platform;
 ALTER DEFAULT PRIVILEGES FOR ROLE horarios_owner IN SCHEMA public

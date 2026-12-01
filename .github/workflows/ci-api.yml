@@ -57,6 +57,7 @@ jobs:
           PGUSER: horarios
           PGPASSWORD: ci-solo-para-tests
           HORARIOS_DATABASES: horarios_test
+          HORARIOS_CI: "1"
           HORARIOS_OWNER_PASSWORD: ci-owner-solo-para-tests
           HORARIOS_APP_PASSWORD: ci-app-solo-para-tests
           HORARIOS_PLATFORM_PASSWORD: ci-platform-solo-para-tests
