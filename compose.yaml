@@ -27,8 +27,15 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-horarios}
       POSTGRES_USER: ${POSTGRES_USER:-horarios}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
+      # Contraseñas de los tres roles de la aplicación (ADR-002 D1). Solo las lee el script de inicialización.
+      HORARIOS_OWNER_PASSWORD: ${HORARIOS_OWNER_PASSWORD:?falta HORARIOS_OWNER_PASSWORD en .env}
+      HORARIOS_APP_PASSWORD: ${HORARIOS_APP_PASSWORD:?falta HORARIOS_APP_PASSWORD en .env}
+      HORARIOS_PLATFORM_PASSWORD: ${HORARIOS_PLATFORM_PASSWORD:?falta HORARIOS_PLATFORM_PASSWORD en .env}
     volumes:
       - postgres-data:/var/lib/postgresql:Z
+      # Crea los roles, el esquema `app` y `horarios_test` al inicializar un volumen NUEVO.
+      # En un volumen existente no se reaplica solo: SYSADMIN.md §5.
+      - ./infra/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro,Z
     ports:
       - "127.0.0.1:5442:5432"
     healthcheck:
@@ -82,8 +89,15 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_DATABASE: ${POSTGRES_DB:-horarios}
-      DB_USERNAME: ${POSTGRES_USER:-horarios}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
+      # Conexión por defecto: horarios_app (sin superusuario ni BYPASSRLS; ADR-002 D1).
+      DB_USERNAME: horarios_app
+      DB_PASSWORD: ${HORARIOS_APP_PASSWORD:?falta HORARIOS_APP_PASSWORD en .env}
+      # Solo desarrollo: migraciones (`migrate --database=pgsql_owner`) y comandos de plataforma (`pgsql_platform`).
+      # En producción el contenedor de la API no recibe estos secretos (paso 0.12).
+      DB_OWNER_USERNAME: horarios_owner
+      DB_OWNER_PASSWORD: ${HORARIOS_OWNER_PASSWORD:?falta HORARIOS_OWNER_PASSWORD en .env}
+      DB_PLATFORM_USERNAME: horarios_platform
+      DB_PLATFORM_PASSWORD: ${HORARIOS_PLATFORM_PASSWORD:?falta HORARIOS_PLATFORM_PASSWORD en .env}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       CACHE_STORE: redis

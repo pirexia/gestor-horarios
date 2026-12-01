@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Roles de PostgreSQL, esquema `app` y función de contexto de organización (ADR-002 §2 y §3, paso 0.7).
+#
+# Un solo script para todos los sitios donde nace una base de datos:
+#   - compose.yaml: la imagen lo ejecuta una sola vez al crear el volumen (/docker-entrypoint-initdb.d).
+#   - CI: paso explícito de ci-api.yml (los servicios no montan ficheros antes del checkout).
+#   - Un volumen ya existente: se aplica a mano (SYSADMIN.md §5). Es idempotente.
+#
+# Debe ejecutarlo un superusuario (el de arranque de la imagen). Ningún proceso de la aplicación lo es.
+#
+# Entrada (variables de entorno, nunca en Git):
+#   HORARIOS_OWNER_PASSWORD, HORARIOS_APP_PASSWORD, HORARIOS_PLATFORM_PASSWORD   obligatorias
+#   HORARIOS_DATABASES   bases a preparar, separadas por espacios (por defecto: $POSTGRES_DB y horarios_test)
+#   PGHOST, PGPORT, PGUSER, PGPASSWORD   conexión del superusuario (en la imagen: socket y $POSTGRES_USER)
+set -euo pipefail
+
+: "${HORARIOS_OWNER_PASSWORD:?falta HORARIOS_OWNER_PASSWORD}"
+: "${HORARIOS_APP_PASSWORD:?falta HORARIOS_APP_PASSWORD}"
+: "${HORARIOS_PLATFORM_PASSWORD:?falta HORARIOS_PLATFORM_PASSWORD}"
+
+export PGUSER="${PGUSER:-${POSTGRES_USER:-postgres}}"
+export PGOPTIONS="-c client_min_messages=warning"
+databases="${HORARIOS_DATABASES:-${POSTGRES_DB:-horarios} horarios_test}"
+
+psql_run() {
+    psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 "$@"
+}
+
+# 1. Roles (del clúster). Los atributos se reafirman en cada ejecución.
+psql_run -d postgres <<'SQL'
+\getenv owner_pw HORARIOS_OWNER_PASSWORD
+\getenv app_pw HORARIOS_APP_PASSWORD
+\getenv platform_pw HORARIOS_PLATFORM_PASSWORD
+
+SELECT format('CREATE ROLE %I', r) FROM unnest(ARRAY['horarios_owner', 'horarios_app', 'horarios_platform']) AS r
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r) \gexec
+
+-- horarios_owner: solo migraciones. Sin SUPERUSER ni BYPASSRLS: FORCE RLS también le alcanza.
+SELECT format('ALTER ROLE horarios_owner LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L', :'owner_pw') \gexec
+-- horarios_app: API, worker y toda la suite de tests.
+SELECT format('ALTER ROLE horarios_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L', :'app_pw') \gexec
+-- horarios_platform: solo comandos, tareas y jobs de plataforma; nunca una petición HTTP.
+SELECT format('ALTER ROLE horarios_platform LOGIN NOSUPERUSER BYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L', :'platform_pw') \gexec
+SQL
+
+# 2. Cada base de datos: propietario, acceso, esquema `app`, función y privilegios por defecto.
+for db in $databases; do
+    psql_run -d postgres -v db="$db" <<'SQL'
+SELECT format('CREATE DATABASE %I OWNER horarios_owner', :'db')
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db') \gexec
+SELECT format('ALTER DATABASE %I OWNER TO horarios_owner', :'db') \gexec
+-- Sin PUBLIC: ni CONNECT ni TEMPORARY para quien no sea uno de los tres roles.
+SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'db') \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO horarios_app, horarios_platform', :'db') \gexec
+SQL
+
+    psql_run -d "$db" <<'SQL'
+-- El esquema y la función son propiedad de horarios_owner (REQ-CORE-030).
+SET ROLE horarios_owner;
+CREATE SCHEMA IF NOT EXISTS app;
+
+-- Sin contexto (variable nunca fijada, fuera de la transacción o limpiada) devuelve NULL: ninguna fila.
+CREATE OR REPLACE FUNCTION app.current_organization_id() RETURNS bigint
+    LANGUAGE sql STABLE PARALLEL SAFE
+AS $$ SELECT nullif(current_setting('app.organization_id', true), '')::bigint $$;
+RESET ROLE;
+
+GRANT USAGE ON SCHEMA app TO horarios_app, horarios_platform;
+GRANT USAGE ON SCHEMA public TO horarios_app, horarios_platform;
+
+-- Privilegios por defecto sobre tablas y secuencias creadas por horarios_owner.
+-- Nunca TRUNCATE (se salta RLS), REFERENCES ni TRIGGER. Las tablas de colas se recortan después (REQ-CORE-044).
+ALTER DEFAULT PRIVILEGES FOR ROLE horarios_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO horarios_app, horarios_platform;
+ALTER DEFAULT PRIVILEGES FOR ROLE horarios_owner IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO horarios_app, horarios_platform;
+SQL
+done
