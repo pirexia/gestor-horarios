@@ -3,6 +3,23 @@
 use Illuminate\Support\Str;
 use Pdo\Mysql;
 
+// Tres roles de PostgreSQL con credenciales propias (ADR-002 D1, REQ-CORE-029 a 031).
+// `pgsql` (por defecto) es horarios_app; las otras dos solo existen por nombre y nunca son la conexión por defecto.
+$pgsql = static fn (string $usernameKey, string $passwordKey, string $username): array => [
+    'driver' => 'pgsql',
+    'url' => env('DB_URL'),
+    'host' => env('DB_HOST', '127.0.0.1'),
+    'port' => env('DB_PORT', '5432'),
+    'database' => env('DB_DATABASE', 'laravel'),
+    'username' => env($usernameKey, $username),
+    'password' => env($passwordKey, ''),
+    'charset' => env('DB_CHARSET', 'utf8'),
+    'prefix' => '',
+    'prefix_indexes' => true,
+    'search_path' => 'public',
+    'sslmode' => env('DB_SSLMODE', 'prefer'),
+];
+
 return [
 
     /*
@@ -84,20 +101,15 @@ return [
             ]) : [],
         ],
 
-        'pgsql' => [
-            'driver' => 'pgsql',
-            'url' => env('DB_URL'),
-            'host' => env('DB_HOST', '127.0.0.1'),
-            'port' => env('DB_PORT', '5432'),
-            'database' => env('DB_DATABASE', 'laravel'),
-            'username' => env('DB_USERNAME', 'root'),
-            'password' => env('DB_PASSWORD', ''),
-            'charset' => env('DB_CHARSET', 'utf8'),
-            'prefix' => '',
-            'prefix_indexes' => true,
-            'search_path' => 'public',
-            'sslmode' => env('DB_SSLMODE', 'prefer'),
-        ],
+        // horarios_app: API, worker y toda la suite de tests. Sin superusuario ni BYPASSRLS.
+        'pgsql' => $pgsql('DB_USERNAME', 'DB_PASSWORD', 'horarios_app'),
+
+        // horarios_owner: solo migraciones (`php artisan migrate --database=pgsql_owner`).
+        'pgsql_owner' => $pgsql('DB_OWNER_USERNAME', 'DB_OWNER_PASSWORD', 'horarios_owner'),
+
+        // horarios_platform (BYPASSRLS): solo comandos, tareas y jobs de plataforma; nunca una petición HTTP.
+        // La guarda de `PlatformConnectionGuard` impide resolverla mientras se atiende una petición (REQ-CORE-032).
+        'pgsql_platform' => $pgsql('DB_PLATFORM_USERNAME', 'DB_PLATFORM_PASSWORD', 'horarios_platform'),
 
         'sqlsrv' => [
             'driver' => 'sqlsrv',

@@ -29,6 +29,11 @@
         <env name="DB_CONNECTION" value="pgsql" force="true"/>
         <env name="DB_DATABASE" value="horarios_test" force="true"/>
         <server name="DB_DATABASE" value="horarios_test" force="true"/>
+        <!-- Toda la suite corre como horarios_app (sin superusuario ni BYPASSRLS; ADR-002 D1, REQ-CORE-029). Con un
+             superusuario, un test de RLS daría verde aunque las políticas no existieran. La contraseña viene del
+             entorno (DB_PASSWORD); las migraciones usan la conexión pgsql_owner (DB_OWNER_*). -->
+        <env name="DB_USERNAME" value="horarios_app" force="true"/>
+        <server name="DB_USERNAME" value="horarios_app" force="true"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync" force="true"/>
