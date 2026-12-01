@@ -41,9 +41,9 @@ Puertos de PE que no se deben usar: 5432, 6379, 8000, 5173, 3900, 9000.
 - **Reinicio desde cero** (solo desarrollo, destruye datos): `podman compose rm -sf && podman volume rm horarios-postgres-data horarios-redis-data`.
 - **Perfiles**: por defecto PostgreSQL, Redis, Mailpit y API. El worker de colas va en un perfil aparte: `podman compose --profile worker up -d worker`.
 - **Imagen de la API**: `infra/containers/api/Containerfile`, con destinos `dev` (el compose, con `apps/api` montado) y `prod`. Construir: `cd apps/api && podman build --target dev -t localhost/horarios-api:dev -f ../../infra/containers/api/Containerfile .` (ADR-001).
-- **Comandos de la API** (siempre dentro del contenedor): `podman exec horarios-api vendor/bin/pest`, `vendor/bin/pint --test`, `vendor/bin/phpstan analyse --memory-limit=1G`, `composer require …`.
+- **Comandos de la API** (siempre dentro del contenedor): `podman exec horarios-api vendor/bin/pint --test`, `vendor/bin/phpstan analyse --memory-limit=1G`, `composer require …`. **Suite y migraciones** van por el servicio `tools` (§5), que es el único con las credenciales de `horarios_owner` y `horarios_platform`: `podman compose run --rm tools vendor/bin/pest`.
 - **Base de datos de tests**: `horarios_test`. La crea el script de inicialización de roles (§5), ya no a mano. `phpunit.xml` la fuerza, y fuerza también el usuario `horarios_app`, para que ningún test toque la base de desarrollo ni corra con permisos de más.
-- **Migraciones**: `podman exec horarios-api php artisan migrate --database=pgsql_owner`. Con la conexión por defecto (`horarios_app`) fallan a propósito: no tiene `CREATE`.
+- **Migraciones**: `podman compose run --rm tools php artisan migrate --database=pgsql_owner`. Con la conexión por defecto (`horarios_app`) fallan a propósito: no tiene `CREATE`.
 - **Variable de la web**: `API_PROXY_TARGET` (por defecto `http://api:8000`) fija a dónde reenvía Vite `/api`; el compose la define. El servicio `web` no tiene `healthcheck`: es solo de desarrollo.
 - **Imagen de la web**: `infra/containers/web/Containerfile`, con destinos `dev` (Vite en el compose, con `apps/web` montado y `/api` reenviado a la API), `build` y `prod` (nginx). Construir `dev`: `podman compose build web`. Construir `prod`: `podman build --target prod -f infra/containers/web/Containerfile apps/web`.
 - **Comandos de la web** (en el host hay Node; no hay PHP): desde `apps/web`, `npm run typecheck`, `lint`, `lint:i18n`, `test`, `test:e2e` (API simulada) y `E2E_REAL=1 npm run test:e2e:real` (contra el compose, `http://127.0.0.1:5183`).
@@ -62,7 +62,19 @@ La aplicación no se conecta nunca como el superusuario de la imagen: un superus
 
 Los crea `infra/postgres/init-roles.sh`, que además crea las bases (`$POSTGRES_DB` y `horarios_test`) con `horarios_owner` como propietario, el esquema `app`, la función `app.current_organization_id()` y los privilegios por defecto sobre tablas y secuencias. Es **idempotente**: se puede ejecutar las veces que haga falta y reafirma los atributos y las contraseñas.
 
-**Variables** (en `.env`, nunca en Git): `HORARIOS_OWNER_PASSWORD`, `HORARIOS_APP_PASSWORD` y `HORARIOS_PLATFORM_PASSWORD`. El compose las pasa a la imagen de PostgreSQL y a la API (`DB_PASSWORD`, `DB_OWNER_PASSWORD`, `DB_PLATFORM_PASSWORD`). En desarrollo la API recibe también las credenciales de `owner` y `platform`; en producción no (paso 0.12: las migraciones corren en una unidad de un solo uso con el secreto de `horarios_owner`).
+**Variables** (en `.env`, nunca en Git): `HORARIOS_OWNER_PASSWORD`, `HORARIOS_APP_PASSWORD` y `HORARIOS_PLATFORM_PASSWORD`, de **al menos 16 caracteres** (el script se niega a menos; p. ej. `openssl rand -hex 16`). Solo en CI se admiten más cortas, con `HORARIOS_CI=1` y valores sintéticos.
+
+**Quién recibe qué credencial** (compose):
+
+| Contenedor | `DB_USERNAME` | `DB_OWNER_*` | `DB_PLATFORM_*` |
+|------------|---------------|--------------|-----------------|
+| `postgres` | — (las tres contraseñas, solo para el script) | — | — |
+| `api` y `worker` | `horarios_app` | no | no (el worker las recibirá cuando exista el primer job de plataforma) |
+| `tools` (perfil `tools`: migraciones y suite) | `horarios_app` | sí | sí |
+
+En producción las migraciones corren en una unidad de un solo uso con el secreto de `horarios_owner` (paso 0.12). Un test de contenido (`tests/Unit/CredentialIsolationTest.php`) falla si `app/`, `routes/` o `bootstrap/` mencionan `PDO(`, `DB::build`, `connectUsing`, `pgsql_platform`, `DB_PLATFORM_` o `DB_OWNER_` fuera de `App\Support\Database`; `DB_URL` solo alimenta la conexión por defecto.
+
+**Privilegios** (script + migración `2026_12_01_000001`): `horarios_app` y `horarios_platform` tienen `SELECT, INSERT, UPDATE, DELETE` por defecto en las tablas nuevas del propietario, y nunca `TRUNCATE`, `REFERENCES` ni `TRIGGER`. Recortes: ninguno de los dos escribe en `migrations`; en `failed_jobs`, `horarios_app` solo `INSERT` (el worker registra el fallo) y `horarios_platform` conserva el DML para la poda. `jobs` y `job_batches` se revisan en el tramo de colas.
 
 ### Volumen nuevo
 
@@ -75,10 +87,10 @@ Un volumen ya inicializado **no** reaplica el script. Con las tres variables en 
 ```bash
 podman compose up -d --no-deps postgres      # recrea el contenedor (el volumen se conserva) para que reciba las variables
 podman exec horarios-postgres bash /docker-entrypoint-initdb.d/10-roles.sh
-podman compose up -d --no-deps api           # la API pasa a `horarios_app`
+podman compose up -d --no-deps api           # la API pasa a `horarios_app` (y sin credenciales de owner ni platform)
 ```
 
-Las tablas que ya creó el superusuario (las de colas del paso 0.4) **siguen siendo suyas**: `horarios_app` no puede leerlas, y `REQ-CORE-030` exige que todas sean de `horarios_owner`. En desarrollo, sin datos que conservar, se recrean: `podman exec horarios-api php artisan migrate:fresh --database=pgsql_owner` (destruye los datos de la base de desarrollo). En un entorno con datos, `ALTER TABLE … OWNER TO horarios_owner` por cada tabla y secuencia, y los `GRANT` de las tablas de colas del 0.7 (REQ-CORE-044), se hacen con una migración, no a mano.
+Las tablas que ya creó el superusuario (las de colas del paso 0.4) **siguen siendo suyas**: `horarios_app` no puede leerlas, y `REQ-CORE-030` exige que todas sean de `horarios_owner`. En desarrollo, sin datos que conservar, se recrean: `podman compose run --rm tools php artisan migrate:fresh --database=pgsql_owner` (destruye los datos de la base de desarrollo). En un entorno con datos, `ALTER TABLE … OWNER TO horarios_owner` por cada tabla y secuencia, y la migración de privilegios, se hacen con una migración, no a mano.
 
 En CI el mismo script se ejecuta como paso explícito de `ci-api.yml` (los servicios no montan ficheros antes del *checkout*) con contraseñas sintéticas.
 
@@ -86,11 +98,11 @@ En CI el mismo script se ejecuta como paso explícito de `ci-api.yml` (los servi
 
 ```bash
 podman exec horarios-postgres psql -U horarios -d horarios -c "select rolname, rolsuper, rolbypassrls from pg_roles where rolname like 'horarios_%'"
-podman exec horarios-api vendor/bin/pest tests/Feature/Core   # REQ-CORE-007, 029 a 032: atributos, propietarios y conexión por defecto
+podman compose run --rm tools vendor/bin/pest tests/Feature/Core   # atributos, propietarios, privilegios y conexión por defecto
 ```
 
 ## 6. Pendiente
 
-- Privilegios recortados de las tablas de colas (`failed_jobs` solo `INSERT`), contexto de organización, scope, middleware, colas y caché: tramos siguientes del paso 0.7.
+- Privilegios de `jobs` y `job_batches`, contexto de organización, scope, middleware, colas y caché: tramos siguientes del paso 0.7.
 - Roles y secretos en Quadlet (staging y producción): paso 0.12.
 - Despliegue de la web: la imagen `prod` (nginx sin privilegios, solo estáticos) existe desde el 0.5; su unidad Quadlet, la CSP estricta y el enrutado de `/api` llegan con el 0.12.
