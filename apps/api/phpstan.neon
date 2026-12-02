@@ -7,3 +7,9 @@ parameters:
         - routes
     # Nivel 6 desde el principio (§9 del plan); el objetivo es el 8.
     level: 6
+    ignoreErrors:
+        # El trait de los comandos de organización lo usan los comandos de los módulos (1.x) y el comando de prueba de
+        # tests/Fixtures (fuera de `paths`). Aún no hay ninguno en app/.
+        -
+            identifier: trait.unused
+            path: app/Support/Console/RunsInOrganization.php

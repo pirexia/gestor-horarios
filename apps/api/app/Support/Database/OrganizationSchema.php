@@ -26,6 +26,9 @@ final class OrganizationSchema
     /** Predicado exacto de ADR-002 §3. */
     public const PREDICATE = 'organization_id = app.current_organization_id()';
 
+    /** Predicado de la raíz (`organizations`, ADR-002 §3): su propia fila es la organización en curso. */
+    public const ROOT_PREDICATE = 'id = app.current_organization_id()';
+
     /**
      * Crea una tabla de organización. El callback añade el resto de columnas, índices y claves foráneas
      * (estas últimas con {@see self::foreign()}).
@@ -47,6 +50,23 @@ final class OrganizationSchema
     }
 
     /**
+     * Crea la tabla raíz de organizaciones (sin `organization_id`: la fila ES la organización), con RLS forzada y la
+     * política propia de ADR-002 §3 (`USING (id = app.current_organization_id())`). El alta y el listado van por
+     * `horarios_platform`. Es una tabla compartida del registro de `config/organizations.php`.
+     *
+     * @param  Closure(Blueprint): void  $columns
+     */
+    public static function createRoot(string $table, Closure $columns): void
+    {
+        DB::connection()->getSchemaBuilder()->create($table, static function (Blueprint $blueprint) use ($columns): void {
+            $blueprint->id();
+            $columns($blueprint);
+        });
+
+        self::enableRls($table, self::ROOT_PREDICATE);
+    }
+
+    /**
      * Clave foránea compuesta `(organization_id, <columna>) → <padre> (organization_id, id)` (ADR-002 §4):
      * una FK simple permitiría apuntar a una fila de otra organización, porque RLS no protege la integridad
      * referencial.
@@ -63,13 +83,12 @@ final class OrganizationSchema
      * Habilita y fuerza RLS con la política única de organización. También para cada partición de una tabla
      * de organización: una partición no hereda la política para el acceso directo (ADR-002 §3).
      */
-    public static function enableRls(string $table): void
+    public static function enableRls(string $table, string $predicate = self::PREDICATE): void
     {
         $connection = DB::connection();
         $connection->getSchemaBuilder(); // inicializa la gramática de esquema si aún no lo está
         $wrapped = $connection->getSchemaGrammar()->wrapTable($table);
         $policy = self::POLICY;
-        $predicate = self::PREDICATE;
 
         DB::statement("ALTER TABLE {$wrapped} ENABLE ROW LEVEL SECURITY");
         DB::statement("ALTER TABLE {$wrapped} FORCE ROW LEVEL SECURITY");

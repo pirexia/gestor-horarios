@@ -85,7 +85,8 @@ it('REQ-CORE-034 · toda tabla es de organización o figura en el registro de co
 });
 
 it('REQ-CORE-034 · el registro de tablas compartidas es exactamente el aprobado (ampliarlo exige aprobación del usuario)', function () {
-    expect(config('organizations.shared_tables'))->toBe([
+    // La raíz de sonda (`fixture`, DEC-23) solo la registra el TestCase base; no forma parte del registro aprobado.
+    expect(array_filter(config('organizations.shared_tables'), fn (string $category) => $category !== 'fixture'))->toBe([
         'migrations' => 'framework',
         'jobs' => 'framework',
         'job_batches' => 'framework',

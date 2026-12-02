@@ -19,10 +19,21 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>
+        <!-- Como DB_DATABASE (issue #17): el compose inyecta APP_ENV=local, CACHE_STORE=redis y CACHE_PREFIX en el entorno
+             real y Laravel lee $_SERVER antes que $_ENV. Sin estas líneas la suite correría como `local` (y las rutas de
+             prueba, solo de `testing`, no existirían) y con la caché Redis de desarrollo. -->
+        <server name="APP_ENV" value="testing" force="true"/>
+        <server name="CACHE_STORE" value="array" force="true"/>
+        <server name="CACHE_PREFIX" value="horarios" force="true"/>
+        <server name="REDIS_CACHE_DB" value="15" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array" force="true"/>
+        <!-- Prefijo global de la caché (D-28). Los tests de caché de organización (REQ-CORE-016, 047) usan Redis real:
+             se activa el almacén `redis` dentro del propio test, y su base queda aislada (15) para poder vaciarla. -->
+        <env name="CACHE_PREFIX" value="horarios" force="true"/>
+        <env name="REDIS_CACHE_DB" value="15" force="true"/>
         <!-- Base de datos propia de los tests. Hay que forzarla en <env> Y en <server>: el compose inyecta
              DB_DATABASE=horarios en el entorno real, Laravel lee $_SERVER antes que $_ENV y `force` en <env>
              no toca $_SERVER (issue #17). Sin esto, un RefreshDatabase vaciaría la base de desarrollo. -->
