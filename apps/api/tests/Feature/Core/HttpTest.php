@@ -1,7 +1,9 @@
 <?php
 
+use App\Support\Organization\RequestOrganizationResolver;
 use Symfony\Component\Process\Process;
 use Tests\Fixtures\Http\TestingOrganizationState;
+use Tests\Fixtures\Http\TestingRequestOrganizationResolver;
 use Tests\Support\ProbeData;
 
 // Paso 0.7 · Rutas de prueba y middleware HTTP con resolutor de prueba (INV-001, INV-015). Spec §11.9.
@@ -72,27 +74,23 @@ function testingRoutesIn(string $environment): array
     $process = new Process(
         [PHP_BINARY, 'artisan', 'route:list', '--json', '--path=_testing', '--env='.$environment],
         base_path(),
-        ['APP_ENV' => $environment],
+        ['APP_ENV' => $environment, 'CACHE_STORE' => 'database'],
     );
     $process->mustRun();
 
     return array_column(json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR), 'uri');
 }
 
-it('REQ-CORE-050 · las rutas de prueba existen en testing y no existen en ningún otro entorno', function (string $environment) {
-    expect(testingRoutesIn('testing'))->not->toBe([])   // control positivo: el listado sabe verlas
+it('REQ-CORE-050 · las rutas de prueba existen en la suite y no existen en ningún entorno de la aplicación, testing incluido', function (string $environment) {
+    expect(collect(app('router')->getRoutes()->getRoutes())->map->uri()->contains('api/_testing/probe-parents'))->toBeTrue() // control positivo: la suite las ve
         ->and(testingRoutesIn($environment))->toBe([]);
-})->with(['production', 'local', 'staging']);
+})->with(['testing', 'production', 'local', 'staging']);
 
-it('REQ-CORE-050 · el resolutor de prueba solo se registra con APP_ENV=testing', function () {
+it('REQ-CORE-050 · el resolutor de prueba solo lo registra la suite: la aplicación sola usa el que deniega en todos los entornos', function (string $environment) {
     $script = 'echo get_class(app(App\\Support\\Organization\\RequestOrganizationResolver::class));';
-    $resolverIn = function (string $environment) use ($script): string {
-        $process = new Process([PHP_BINARY, 'artisan', 'tinker', '--execute='.$script, '--env='.$environment], base_path(), ['APP_ENV' => $environment]);
-        $process->mustRun();
+    $process = new Process([PHP_BINARY, 'artisan', 'tinker', '--execute='.$script, '--env='.$environment], base_path(), ['APP_ENV' => $environment, 'CACHE_STORE' => 'database']);
+    $process->mustRun();
 
-        return trim($process->getOutput());
-    };
-
-    expect($resolverIn('testing'))->toContain('TestingRequestOrganizationResolver')
-        ->and($resolverIn('production'))->toContain('DenyingRequestOrganizationResolver');
-});
+    expect(app(RequestOrganizationResolver::class))->toBeInstanceOf(TestingRequestOrganizationResolver::class)
+        ->and(trim($process->getOutput()))->toContain('DenyingRequestOrganizationResolver');
+})->with(['testing', 'production']);

@@ -14,7 +14,7 @@ use Illuminate\Database\QueryException;
  *
  * Una sola operación, `runFor()`, fija las dos cosas: la variable `app.organization_id` de PostgreSQL con ámbito de
  * TRANSACCIÓN (`set_config(…, true)`, equivalente a SET LOCAL, con parámetro ligado) y el prefijo de la caché
- * (`{global}:o{id}:`, `{global}:platform:` sin contexto). Al salir restaura AMBAS de forma explícita, también si el
+ * (`{global}:o{id}:`, `{global}:platform:` sin contexto; lo resuelve cada operación de caché, DEC-26). Al salir restaura la variable de forma explícita, también si el
  * bloque lanza y en anidamiento: un SET LOCAL dentro de un punto de guardado liberado sigue vigente hasta que acaba
  * la transacción exterior (caso de los tests con RefreshDatabase y de un `runFor()` anidado).
  *
@@ -35,7 +35,6 @@ final class OrganizationContext
     {
         $prefix = rtrim((string) $this->app['config']->get('cache.prefix'), ':');
         $this->globalCachePrefix = $prefix === '' ? 'horarios' : $prefix;
-        $this->applyCachePrefix();
     }
 
     /**
@@ -53,19 +52,20 @@ final class OrganizationContext
         $connection = $this->app['db']->connection();
         $previous = $this->current;
         $nested = $connection->transactionLevel() > 0;
-        $previousSetting = $nested ? $this->readSetting($connection) : null;
+        $previousSetting = null;
 
         try {
+            // Dentro del try: si la lectura falla, el contexto en memoria se restaura igualmente (db#8).
+            $previousSetting = $nested ? $this->readSetting($connection) : null;
+
             return $connection->transaction(function () use ($connection, $organizationId, $callback): mixed {
                 $this->current = $organizationId;
-                $this->applyCachePrefix();
                 $this->writeSetting($connection, (string) $organizationId);
 
                 return $callback();
             });
         } finally {
             $this->current = $previous;
-            $this->applyCachePrefix();
 
             if ($nested) {
                 // Fuera de una transacción exterior no hay nada que restaurar: el valor murió con la transacción.
@@ -91,29 +91,13 @@ final class OrganizationContext
 
     /**
      * Prefijo de caché vigente, con el separador final: Laravel concatena el prefijo y la clave tal cual, así que la
-     * clave física es `{global}:o{id}:{clave}` (o `{global}:platform:{clave}` sin contexto).
+     * clave física es `{global}:o{id}:{clave}` (o `{global}:platform:{clave}` sin contexto). Los almacenes `redis` y
+     * `database` ({@see Cache\OrganizationCacheDrivers}) lo consultan en CADA operación, también en los bloqueos, de
+     * modo que un repositorio retenido por un servicio sigue al contexto vigente (DEC-26).
      */
     public function cachePrefix(): string
     {
         return $this->globalCachePrefix.':'.($this->current === null ? self::PLATFORM_SEGMENT : 'o'.$this->current).':';
-    }
-
-    /**
-     * Los almacenes de caché guardan su prefijo al resolverse (ADR-002 §8): al cambiar de organización se
-     * descartan los ya resueltos, y también el repositorio por defecto (`cache.store`) que usan los bloqueos.
-     */
-    private function applyCachePrefix(): void
-    {
-        $prefix = $this->cachePrefix();
-        $config = $this->app['config'];
-
-        if ($config->get('cache.prefix') === $prefix) {
-            return;
-        }
-
-        $config->set('cache.prefix', $prefix);
-        $this->app['cache']->forgetDriver(array_keys((array) $config->get('cache.stores')));
-        $this->app->forgetInstance('cache.store');
     }
 
     private function readSetting(Connection $connection): ?string

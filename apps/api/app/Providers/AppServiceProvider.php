@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Support\Database\PlatformConnectionGuard;
+use App\Support\Organization\Cache\OrganizationCacheDrivers;
+use App\Support\Organization\Cache\OrganizationCacheGuard;
 use App\Support\Organization\DenyingRequestOrganizationResolver;
 use App\Support\Organization\OrganizationContext;
 use App\Support\Organization\RequestOrganizationResolver;
+use Illuminate\Cache\CacheManager;
 use Illuminate\Support\ServiceProvider;
-use Tests\Fixtures\Http\TestingOrganizationState;
-use Tests\Fixtures\Http\TestingRequestOrganizationResolver;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,14 +23,15 @@ class AppServiceProvider extends ServiceProvider
         // Contexto de organización (ADR-002 §6.1): un único servicio por proceso, sin organización al arrancar.
         $this->app->singleton(OrganizationContext::class);
 
-        // Resolutor HTTP (DEC-06, DEC-24): hasta el 1.2 no identifica a nadie. El de prueba toma la organización de un
-        // estado del servidor, nunca de la petición, y SOLO existe con APP_ENV=testing (REQ-CORE-050, 052).
-        $this->app->bind(RequestOrganizationResolver::class, DenyingRequestOrganizationResolver::class);
+        // Almacenes `redis` y `database` con prefijo por operación (ADR-002 §8, DEC-26).
+        $this->app->afterResolving('cache', static function (CacheManager $manager): void {
+            OrganizationCacheDrivers::register($manager);
+        });
 
-        if ($this->app->environment('testing')) {
-            $this->app->singleton(TestingOrganizationState::class);
-            $this->app->bind(RequestOrganizationResolver::class, TestingRequestOrganizationResolver::class);
-        }
+        // Resolutor HTTP (DEC-06, DEC-24): hasta el 1.2 no identifica a nadie. El de prueba toma la organización de un
+        // estado del servidor, nunca de la petición, y lo registra solo la suite de tests, de modo que
+        // nada de `app/` lo conoce ni existe en ningún entorno de la aplicación (REQ-CORE-050, 052).
+        $this->app->bind(RequestOrganizationResolver::class, DenyingRequestOrganizationResolver::class);
     }
 
     public function boot(): void
@@ -37,12 +39,10 @@ class AppServiceProvider extends ServiceProvider
         // `php artisan optimize` (despliegue) guarda en caché la lista de módulos.
         $this->optimizes(optimize: 'modules:cache', clear: 'modules:clear');
 
-        // Fija el prefijo de caché `platform:` desde el arranque (sin contexto, ADR-002 §8).
-        $this->app->make(OrganizationContext::class);
+        // Solo `redis` y `database` aíslan la caché por organización (DEC-26); falla en cerrado al arrancar.
+        OrganizationCacheGuard::assert($this->app['config'], $this->app->environment());
 
-        // Rutas de prueba del aislamiento: solo en `testing` (REQ-CORE-050, DEC-17).
-        if ($this->app->environment('testing')) {
-            $this->loadRoutesFrom(base_path('routes/testing.php'));
-        }
+        // Sin contexto la caché usa el prefijo `platform:` desde el arranque (ADR-002 §8).
+        $this->app->make(OrganizationContext::class);
     }
 }
