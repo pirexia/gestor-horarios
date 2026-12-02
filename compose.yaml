@@ -135,8 +135,8 @@ services:
 
   # Herramientas de desarrollo (perfil `tools`): migraciones y suite de tests. Es el ÚNICO contenedor con las
   # credenciales de horarios_owner y horarios_platform; la API y el worker no las reciben (ADR-002 D1).
-  #   podman compose run --rm tools php artisan migrate --database=pgsql_owner
-  #   podman compose run --rm tools vendor/bin/pest
+  #   podman compose --profile tools run --rm tools php artisan migrate --database=pgsql_owner
+  #   podman compose --profile tools run --rm tools vendor/bin/pest
   tools:
     profiles: [tools]
     image: localhost/horarios-api:dev
