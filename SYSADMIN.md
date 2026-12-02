@@ -110,8 +110,19 @@ podman exec horarios-postgres psql -U horarios -d horarios -c "select rolname, r
 podman compose --profile tools run --rm tools vendor/bin/pest tests/Feature/Core   # atributos, propietarios, privilegios y conexión por defecto
 ```
 
+### Redis en los tests (paso 0.7, tramo 2)
+
+Los tests de caché y bloqueos de organización (REQ-CORE-016, 017 y 047) usan el **Redis real** del compose (`horarios-redis`) y escriben **solo en la base 15** (`REDIS_CACHE_DB=15` en `phpunit.xml`), que vacían antes y después de cada test; la caché de desarrollo (base 1) no se toca. En CI, el servicio `redis` de `ci-api.yml` ya lo cubre. `phpunit.xml` fija además `APP_ENV`, `CACHE_STORE` y `CACHE_PREFIX` en `<server>` porque el compose los inyecta en el entorno real y Laravel lee `$_SERVER` antes que `$_ENV`.
+
+Los tests de `tests/Feature/CoreCommitted/**` (transacciones reales, `TRUNCATE`, RLS desactivada en las tablas de sonda) **no admiten paralelismo sobre una base compartida**: ni `--parallel`, ni dos suites a la vez, ni apuntar a la base de desarrollo. Exigen la base dedicada `horarios_test` y un solo proceso; la conexión del propietario fija `lock_timeout = 5s` para que una colisión falle pronto. Antes de vaciar Redis, el test comprueba que la conexión de caché apunta a la base 15 y borra a mano las claves de bloqueo (que viven en la conexión `default`, no en la 15).
+
+### Caché de organización: drivers admitidos y límites (paso 0.7, DEC-26)
+
+- Solo los almacenes de caché `redis` y `database` aíslan por organización: su prefijo (`{global}:o{id}:` o `{global}:platform:`) se resuelve **en cada operación**, incluidos los bloqueos, así que un servicio que retenga un repositorio (limitador de tasa, inyección en el constructor) sigue al contexto vigente. La aplicación **no arranca** si `cache.default` o `cache.limiter` apuntan a otro driver (`array`, `file`, `memcached`, `failover`…); solo `APP_ENV=testing` admite además `array`. En despliegue: `CACHE_STORE=redis` (o `database`); también en el E2E real de CI.
+- **Sesiones y limitador de tasa (paso 1.2)**: no deben resolverse con un contexto cambiante en curso ni usar un cliente Redis propio (`ThrottleRequestsWithRedis` salta el almacén): la clave del limitador incluye la organización o el identificador previo a autenticar, y la sesión usa un almacén aparte del de organización.
+
 ## 6. Pendiente
 
-- Privilegios de `jobs` y `job_batches`, contexto de organización, scope, middleware, colas y caché: tramos siguientes del paso 0.7.
+- Privilegios de `jobs` y `job_batches`, colas (contrato, gancho del *worker*, saneado de `exception`, poda y purga) y E2E real de aislamiento: tramo 3 del paso 0.7. El contexto de organización, el scope, el middleware HTTP, la caché con prefijo y los comandos `--organization` ya están (tramo 2).
 - Roles y secretos en Quadlet (staging y producción): paso 0.12.
 - Despliegue de la web: la imagen `prod` (nginx sin privilegios, solo estáticos) existe desde el 0.5; su unidad Quadlet, la CSP estricta y el enrutado de `/api` llegan con el 0.12.

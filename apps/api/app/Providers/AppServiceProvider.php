@@ -5,6 +5,14 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Support\Database\PlatformConnectionGuard;
+use App\Support\Organization\Cache\OrganizationCacheDrivers;
+use App\Support\Organization\Cache\OrganizationCacheGuard;
+use App\Support\Organization\DenyingOrganizationResolver;
+use App\Support\Organization\DenyingRequestOrganizationResolver;
+use App\Support\Organization\OrganizationContext;
+use App\Support\Organization\OrganizationResolver;
+use App\Support\Organization\RequestOrganizationResolver;
+use Illuminate\Cache\CacheManager;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -13,11 +21,33 @@ class AppServiceProvider extends ServiceProvider
     {
         // Conexión de plataforma (BYPASSRLS) prohibida durante una petición HTTP (ADR-002 §2, REQ-CORE-032).
         PlatformConnectionGuard::register($this->app);
+
+        // Contexto de organización (ADR-002 §6.1): un único servicio por proceso, sin organización al arrancar.
+        $this->app->singleton(OrganizationContext::class);
+
+        // Traducción de public_id a ID interno: hasta el 0.8 deniega con un error tipado (la suite registra la sonda, DEC-23).
+        $this->app->bind(OrganizationResolver::class, DenyingOrganizationResolver::class);
+
+        // Almacenes `redis` y `database` con prefijo por operación (ADR-002 §8, DEC-26).
+        $this->app->afterResolving('cache', static function (CacheManager $manager): void {
+            OrganizationCacheDrivers::register($manager);
+        });
+
+        // Resolutor HTTP (DEC-06, DEC-24): hasta el 1.2 no identifica a nadie. El de prueba toma la organización de un
+        // estado del servidor, nunca de la petición, y lo registra solo la suite de tests, de modo que
+        // nada de `app/` lo conoce ni existe en ningún entorno de la aplicación (REQ-CORE-050, 052).
+        $this->app->bind(RequestOrganizationResolver::class, DenyingRequestOrganizationResolver::class);
     }
 
     public function boot(): void
     {
         // `php artisan optimize` (despliegue) guarda en caché la lista de módulos.
         $this->optimizes(optimize: 'modules:cache', clear: 'modules:clear');
+
+        // Solo `redis` y `database` aíslan la caché por organización (DEC-26); falla en cerrado al arrancar.
+        OrganizationCacheGuard::assert($this->app['config'], $this->app->environment());
+
+        // Sin contexto la caché usa el prefijo `platform:` desde el arranque (ADR-002 §8).
+        $this->app->make(OrganizationContext::class);
     }
 }

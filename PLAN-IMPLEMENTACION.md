@@ -1,6 +1,6 @@
 # PLAN-IMPLEMENTACION.md — Gestor de Horarios, Guardias y Equipos
 
-> **Versión 0.4.1 · BORRADOR** · 2026-11-30 (D-39 a D-47; sin preguntas abiertas)
+> **Versión 0.4.1 · BORRADOR** · 2026-11-30 (D-39 a D-48; sin preguntas abiertas)
 > Estado: **en construcción con el usuario**. Ningún paso empieza hasta que las preguntas abiertas que lo bloquean (§13) estén resueltas.
 > Marca de progreso: `[ ]` pendiente · `[~]` en curso · `[x]` terminado · `[?]` bloqueado por pregunta abierta.
 > Proyectos de referencia: `pirexia/plataforma-educativa` (stack, proceso, configuración de Claude Code, CI) y `pirexia/cmdb-enterprise-platform` (dominio de horarios `staff-schedule`, SSO con Microsoft, expediente ISMS).
@@ -58,6 +58,7 @@
 | D-45 | **Aislamiento: RLS barrera primaria, scope secundaria; tres roles de base de datos y contexto por transacción** (2026-12-01, `ADR-002`). | `horarios_owner` (solo migraciones), `horarios_app` (API, worker y toda la suite de tests; sin superusuario ni `BYPASSRLS`) y `horarios_platform` (`BYPASSRLS`, solo comandos y tareas de plataforma, nunca HTTP); `FORCE RLS`; organización fijada con `SET LOCAL` por transacción; sin contexto, el ORM lanza error tipado y la RLS devuelve cero filas. El usuario eligió `SET LOCAL` frente a la variable de sesión que recomendaba el `architect`: riesgo de transacciones largas en jobs con SMTP o Teams (ADR-002, «Riesgos de D2»). |
 | D-46 | **Colas: tablas compartidas sin RLS con privilegios recortados, contrato obligatorio de jobs y un job por organización** (2026-12-01, `ADR-002`). | Payload solo con IDs y `organization_id`; jobs de plataforma en lista cerrada vigilada por test `arch()`; `failed_jobs.exception` saneada, retención de 7 días y purga por organización; el planificador despacha un job por organización que corre con `horarios_app`. Autovacuum de `jobs` [A MEDIR]. |
 | D-47 | **Login con una sola URL: función `SECURITY DEFINER` acotada que devuelve solo el ID de la organización** (2026-12-01, `ADR-002`). | Si un correo puede estar en dos organizaciones se decide en el ADR-003. `--organization` de los comandos recibe el `public_id` (ULID). Los tests de aislamiento van en el job «API (Pint, Larastan, Pest)», sin cambiar los checks requeridos. El 0.7 lleva su E2E real con rutas solo del entorno `testing` (INV-015 sin excepción). |
+| D-48 | **`organization_id` lleva FK a la tabla raíz con `ON DELETE RESTRICT`; el prefijo de caché se resuelve por operación** (2026-12-02, revisión del tramo 2 del paso 0.7; spec `0.7` DEC-25 y DEC-26). | `ADR-002` no se modifica (los ADR son inmutables): el ADR-003 (modelo de datos núcleo, paso 0.8) **debe formalizar** DEC-25 y citar DEC-26 como mecanismo de su §8. Hasta entonces la fuente es la especificación del 0.7. |
 
 > **Aclaración sobre el término «tenant»:** lo que el usuario llamó «tenant = branch» queda así: el **tenant técnico** es la organización (por D-02) y la **branch** es la unidad de negocio que ve el usuario. En la interfaz se dice «delegación» o «branch», nunca «tenant».
 

@@ -24,6 +24,10 @@ description: Usa esta skill al escribir, modificar o revisar código de backend 
 6. **Datos compartidos de catálogo** (festivos nacionales de Nager.Date, zonas horarias, países) viven en tablas sin `organization_id`, de solo lectura para las organizaciones. Los festivos locales y los cargados por CSV son de la organización.
 7. **Redis y colas**: claves con prefijo de organización; ninguna caché compartida que mezcle datos de dos organizaciones.
 
+8. **El modelo no es la única barrera, y no todas las operaciones pasan por el scope** (paso 0.7). `insert`/`upsert`/`update` masivos y `DB::table()` se saltan los eventos y el scope: los para RLS (`WITH CHECK`), y hay test con RLS activa que lo prueba. Las operaciones sobre una **instancia** (`save`, `update`, `delete`, `increment`, `fresh`, `refresh`) tampoco pasan por el scope: el modelo base las controla por evento y con el predicado de `newModelQuery()`. `organization_id` e `id` van en `$hidden`. Fuera de `app/Support`, prohibidos `withoutGlobalScope(s)`, `newQueryWithoutScope(s)`, `DB::table/select/statement/unprepared`, `*Raw` y las conexiones `pgsql_platform`/`pgsql_owner` (lista blanca explícita en el test de arquitectura).
+9. **Caché**: el prefijo se resuelve por operación (también en repositorios retenidos); solo `redis` y `database` están admitidos. Sesión y limitador no se resuelven con contexto cambiante (1.2).
+10. **`organization_id` referencia la raíz con `ON DELETE RESTRICT`** (DEC-25) y toda FK compuesta lleva su índice hijo `(organization_id, columna)`: lo hace `OrganizationSchema`.
+
 ## Qué revisar en cada cambio
 
 - ¿Alguna consulta usa el constructor sin pasar por el modelo base? ¿`whereRaw`, SQL nativo o vistas que se salten el scope?

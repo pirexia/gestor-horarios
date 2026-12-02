@@ -19,7 +19,8 @@ function apiRoutes(): array
 
     foreach (RouteFacade::getRoutes() as $route) {
         /** @var Route $route */
-        if (! str_starts_with($route->uri(), 'api/')) {
+        // Las rutas de prueba del aislamiento (`api/_testing/**`, solo en `testing`, REQ-CORE-050) no son API del producto.
+        if (! str_starts_with($route->uri(), 'api/') || str_starts_with($route->uri(), 'api/_testing/')) {
             continue;
         }
 
