@@ -57,6 +57,7 @@ it('REQ-CORE-002 · todo modelo de organización extiende el modelo base (T-17)'
     expect($models)->not->toBe([]);   // no es un verde vacío: las sondas existen
     foreach ($models as $model) {
         expect(is_subclass_of($model, OrganizationModel::class))->toBeTrue("{$model} debe extender OrganizationModel");
+        expect((new $model)->getHidden())->toContain('id', 'organization_id');   // sec#6: nunca se serializan
     }
 });
 

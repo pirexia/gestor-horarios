@@ -16,6 +16,7 @@ return new class extends Migration
             $table->text('public_id')->unique();
             $table->text('code');
             $table->text('secret_note');   // valor centinela sintético: se busca en payloads, excepciones y respuestas
+            $table->integer('visits')->default(0);   // para `increment()` de instancia
             $table->timestampTz('created_at')->useCurrent();
             $table->timestampTz('updated_at')->useCurrent();
 

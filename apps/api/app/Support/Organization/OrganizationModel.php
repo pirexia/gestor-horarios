@@ -12,4 +12,12 @@ use Illuminate\Database\Eloquent\Model;
 abstract class OrganizationModel extends Model
 {
     use BelongsToOrganization;
+
+    /**
+     * El identificador interno y la organización no se serializan nunca (la API usa `public_id`). Un modelo que
+     * declare su propio `$hidden` debe conservar estos dos (lo comprueba el test de arquitectura).
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['id', 'organization_id'];
 }
