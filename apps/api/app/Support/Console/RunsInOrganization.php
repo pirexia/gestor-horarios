@@ -6,6 +6,7 @@ namespace App\Support\Console;
 
 use App\Support\Organization\OrganizationContext;
 use App\Support\Organization\OrganizationResolver;
+use App\Support\Organization\OrganizationResolverUnavailable;
 use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
@@ -39,7 +40,13 @@ trait RunsInOrganization
             return self::FAILURE;
         }
 
-        $organizationId = app(OrganizationResolver::class)->resolve($publicId);
+        try {
+            $organizationId = app(OrganizationResolver::class)->resolve($publicId);
+        } catch (OrganizationResolverUnavailable $e) {
+            $this->components->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         if ($organizationId === null) {
             $this->components->error(__('organizations.console.not_found'));

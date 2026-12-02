@@ -1,7 +1,10 @@
 <?php
 
+use App\Support\Organization\DenyingOrganizationResolver;
+use App\Support\Organization\OrganizationResolver;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\Process\Process;
 use Tests\Fixtures\Console\ProbeOrganizationCommand;
 use Tests\Support\ProbeData;
 
@@ -67,3 +70,27 @@ it('REQ-CORE-049 · con el public_id de A el comando solo lee y escribe filas de
     inOrganization(CO_B, fn () => expect(DB::table('probe_parents')->where('code', 'ESCRITA-POR-CLI')->count())->toBe(0)
         ->and(DB::table('probe_parents')->count())->toBe(3));
 });
+
+it('REQ-CORE-048 · sin resolutor real (la aplicación sola) el comando falla limpio con mensaje claro, sin leer ni escribir', function () {
+    app()->bind(OrganizationResolver::class, DenyingOrganizationResolver::class);   // lo que registra la aplicación fuera de la suite
+
+    [$exit, $output, $touched] = runProbeCommand(['--organization' => ProbeData::organizationPublicId(CO_A), '--write' => 'NO-DEBE-EXISTIR']);
+
+    expect($exit)->not->toBe(0)
+        ->and($touched)->toBe([])
+        ->and($output)->toContain(__('organizations.console.resolver_unavailable'))
+        ->and($output)->not->toContain('Illuminate\\Contracts')->not->toContain('BindingResolutionException');
+    inOrganization(CO_A, fn () => expect(DB::table('probe_parents')->where('code', 'NO-DEBE-EXISTIR')->count())->toBe(0));
+});
+
+it('REQ-CORE-048 · la aplicación sola (sin la suite) resuelve el resolutor que deniega, con error tipado y mensaje en cada idioma', function (string $environment) {
+    $script = 'echo get_class(app(App\\Support\\Organization\\OrganizationResolver::class)); try { app(App\\Support\\Organization\\OrganizationResolver::class)->resolve("01K00000000000000000009999"); } catch (Throwable $e) { echo "|".get_class($e); }';
+    $process = new Process([PHP_BINARY, 'artisan', 'tinker', '--execute='.$script, '--env='.$environment], base_path(), ['APP_ENV' => $environment, 'CACHE_STORE' => 'database']);
+    $process->mustRun();
+
+    expect(trim($process->getOutput()))->toBe('App\\Support\\Organization\\DenyingOrganizationResolver|App\\Support\\Organization\\OrganizationResolverUnavailable');
+
+    foreach (['es', 'en', 'pt_PT'] as $locale) {
+        expect(__('organizations.console.resolver_unavailable', [], $locale))->not->toBe('organizations.console.resolver_unavailable');
+    }
+})->with(['production', 'local']);

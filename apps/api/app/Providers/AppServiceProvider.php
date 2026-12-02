@@ -7,8 +7,10 @@ namespace App\Providers;
 use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Organization\Cache\OrganizationCacheDrivers;
 use App\Support\Organization\Cache\OrganizationCacheGuard;
+use App\Support\Organization\DenyingOrganizationResolver;
 use App\Support\Organization\DenyingRequestOrganizationResolver;
 use App\Support\Organization\OrganizationContext;
+use App\Support\Organization\OrganizationResolver;
 use App\Support\Organization\RequestOrganizationResolver;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +24,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Contexto de organización (ADR-002 §6.1): un único servicio por proceso, sin organización al arrancar.
         $this->app->singleton(OrganizationContext::class);
+
+        // Traducción de public_id a ID interno: hasta el 0.8 deniega con un error tipado (la suite registra la sonda, DEC-23).
+        $this->app->bind(OrganizationResolver::class, DenyingOrganizationResolver::class);
 
         // Almacenes `redis` y `database` con prefijo por operación (ADR-002 §8, DEC-26).
         $this->app->afterResolving('cache', static function (CacheManager $manager): void {
