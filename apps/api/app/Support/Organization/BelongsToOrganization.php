@@ -63,7 +63,7 @@ trait BelongsToOrganization
      */
     public function newModelQuery()
     {
-        return parent::newModelQuery()->where(
+        return parent::newModelQuery()->where( // @phpstan-ignore return.type (el genérico de Builder<static> no se propaga por parent)
             $this->qualifyColumn(OrganizationScope::COLUMN),
             '=',
             app(OrganizationContext::class)->organizationId(),

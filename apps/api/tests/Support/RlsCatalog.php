@@ -22,7 +22,7 @@ final class RlsCatalog
 
     /**
      * @param  list<string>|null  $only  Si se indica, solo estas tablas (REQ-CORE-035: la sonda creada con el ayudante).
-     * @return array{rls: list<string>, partitions: list<string>, unique: list<string>, foreign_keys: list<string>, shared: list<string>, views: list<string>, security_definer: list<string>}
+     * @return array{rls: list<string>, partitions: list<string>, unique: list<string>, foreign_keys: list<string>, organization_fk: list<string>, fk_index: list<string>, shared: list<string>, views: list<string>, security_definer: list<string>}
      */
     public static function violations(?string $connection = null, ?array $only = null): array
     {
@@ -30,7 +30,7 @@ final class RlsCatalog
         $sharedTables = array_keys((array) config('organizations.shared_tables'));
         $allowedDefiners = (array) config('organizations.security_definer_functions');
 
-        $result = ['rls' => [], 'partitions' => [], 'unique' => [], 'foreign_keys' => [], 'shared' => [], 'views' => [], 'security_definer' => []];
+        $result = ['rls' => [], 'partitions' => [], 'unique' => [], 'foreign_keys' => [], 'organization_fk' => [], 'fk_index' => [], 'shared' => [], 'views' => [], 'security_definer' => []];
 
         /** @var array<int, object{oid: int, relname: string, relkind: string, relispartition: bool, relrowsecurity: bool, relforcerowsecurity: bool, org_attnum: int|null, id_attnum: int|null}> $tables */
         $tables = [];
@@ -111,6 +111,19 @@ final class RlsCatalog
             if ($unique === [] || $table->id_attnum === null) {
                 $result['unique'][] = "{$name}: sin UNIQUE (organization_id, id)";
             }
+
+            // DEC-25: `organization_id` referencia la tabla raíz (una sin `organization_id`) con ON DELETE RESTRICT.
+            $rootFk = $db->select(<<<'SQL'
+                select con.confdeltype, ref.relname,
+                       exists (select 1 from pg_attribute r where r.attrelid = ref.oid and r.attname = 'organization_id' and not r.attisdropped) as ref_is_org,
+                       (select a.attnum from pg_attribute a where a.attrelid = ref.oid and a.attname = 'id')::int as ref_id
+                from pg_constraint con join pg_class ref on ref.oid = con.confrelid
+                where con.conrelid = ? and con.contype = 'f' and con.conkey::text = ?
+                SQL, [$oid, '{'.$table->org_attnum.'}']);
+            $validRoot = array_filter($rootFk, fn ($fk) => $fk->confdeltype === 'r' && ! $fk->ref_is_org);
+            if ($validRoot === []) {
+                $result['organization_fk'][] = "{$name}: organization_id debe referenciar la tabla raíz con ON DELETE RESTRICT (DEC-25)";
+            }
         }
 
         // FK entre tablas de organización: deben ser compuestas con organization_id en la misma posición.
@@ -139,6 +152,26 @@ final class RlsCatalog
             }
             if (! $ok) {
                 $result['foreign_keys'][] = "{$child->relname}.{$fk->conname}: FK hacia {$parent->relname} sin organization_id (debe ser compuesta)";
+
+                continue;
+            }
+
+            // db#1: toda FK compuesta necesita un índice del lado hijo cuyas primeras columnas sean las de la FK, en su orden.
+            if (count($childKey) > 1) {
+                $covering = $db->select(
+                    'select indkey::text as indkey from pg_index where indrelid = ? and indpred is null and indexprs is null',
+                    [$fk->child],
+                );
+                $covered = false;
+                foreach ($covering as $index) {
+                    $columns = array_map('intval', explode(' ', trim((string) $index->indkey)));
+                    if (array_slice($columns, 0, count($childKey)) === $childKey) {
+                        $covered = true;
+                    }
+                }
+                if (! $covered) {
+                    $result['fk_index'][] = "{$child->relname}.{$fk->conname}: la FK compuesta no tiene un índice hijo que empiece por sus columnas";
+                }
             }
         }
 

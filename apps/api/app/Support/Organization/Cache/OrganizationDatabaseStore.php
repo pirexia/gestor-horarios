@@ -12,7 +12,10 @@ final class OrganizationDatabaseStore extends DatabaseStore
 {
     /** @var string */
     protected $prefix {
+        // @phpstan-ignore propertyGetHook.noRead (virtual: lo dicta el contexto, el valor heredado no se lee)
         get => app(OrganizationContext::class)->cachePrefix();
-        set => null;
+        set { // @phpstan-ignore propertySetHook.noAssign
+            // El prefijo lo dicta el contexto en cada operación; el que fija el constructor del almacén se ignora.
+        }
     }
 }

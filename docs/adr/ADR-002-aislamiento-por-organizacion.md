@@ -299,3 +299,14 @@ Las skills `aislamiento-organizacion` («Scope global más RLS como segunda barr
 - **`Context` de Laravel** para transportar la organización: no se ha verificado en Laravel 13 cómo se limpia entre trabajos en un *worker* de larga vida; `createPayloadUsing` es explícito y está probado en PE.
 - **Una cola por organización**: no aísla nada que no aísle el *payload* y multiplica la configuración de *workers*.
 - **Base de datos o esquema por organización**: descartado por D-02.
+
+## Enmiendas
+
+Las ADR son inmutables; los cambios posteriores se registran aquí con fecha y no alteran el texto de arriba.
+
+### Enmienda de 2026-12-02 (revisión del tramo 2 del paso 0.7; decisiones DEC-25 y DEC-26 de la especificación)
+
+- **§4 y §5 · FK de `organization_id` a la raíz (DEC-25, decisión del usuario)**: `organization_id` de toda tabla de organización lleva una clave foránea a la tabla raíz de organizaciones con `ON DELETE RESTRICT`. El ayudante de migración recibe la raíz como parámetro (`OrganizationSchema::create($table, $rootTable, $columns)`); la raíz se crea antes que las hijas. Motivo: sin ella, un contexto inexistente escribe filas huérfanas y borrar una organización con datos no falla. La comprobación de una FK salta RLS, por lo que la raíz no necesita política adicional. El coste es una FK y su índice (`UNIQUE (organization_id, id)` ya existe) por tabla.
+- **§4 · índice del lado hijo**: el ayudante `foreign()` crea también el índice `(organization_id, <columna>)` en la tabla hija (PostgreSQL no lo crea solo; sin él, borrar o actualizar el padre recorre la hija entera); se puede omitir solo si otro índice ya empieza por esas columnas, y el test de catálogo lo exige.
+- **§8 · prefijo de caché por operación (DEC-26)**: el efecto que fija este ADR (prefijo `o{id}:` con contexto, `platform:` sin él, también para bloqueos) se mantiene; cambia el mecanismo. En lugar de descartar los almacenes resueltos con `Cache::forgetDriver()` al cambiar de organización, los almacenes `redis` y `database` resuelven el prefijo en **cada operación** desde el contexto vigente, de modo que un repositorio retenido por un servicio (limitador de tasa, inyección en constructor) no usa un prefijo obsoleto. Solo estos dos drivers están admitidos; la aplicación no arranca con otro (salvo `array` en `testing`).
+- **§5 · modelo base**: las operaciones sobre una instancia cargada (`save`, `update`, `delete`, `increment`, `fresh`, `refresh`) no pasan por el scope global; el modelo base comprueba el `organization_id` original contra el contexto en `updating`/`deleting` y añade el predicado de organización a todas sus consultas (`newModelQuery()`). `id` y `organization_id` quedan en `$hidden`. La regla T-17 se amplía a todo `app/` salvo `app/Support` y prohíbe, además de `withoutGlobalScope(s)` y `pgsql_platform`, `newQueryWithoutScope(s)`, `DB::table/select/statement/unprepared`, las consultas `*Raw` y `pgsql_owner`, con lista blanca explícita.

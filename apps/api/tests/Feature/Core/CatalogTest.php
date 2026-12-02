@@ -12,10 +12,15 @@ use Tests\Support\RlsCatalog;
 // en tablas malas creadas a propósito como horarios_owner dentro de una transacción que se revierte.
 
 /** Crea una tabla de organización "a mano" (sin el ayudante) con el defecto que se indique. */
-function badOrgTable(string $name, string $defect): void
+function badOrgTable(string $name, string $defect, string $rootFk = 'restrict'): void
 {
     $predicate = 'organization_id = app.current_organization_id()';
-    DB::statement("create table {$name} (id bigint generated always as identity primary key, organization_id bigint not null default app.current_organization_id(), unique (organization_id, id))");
+    $reference = match ($rootFk) {
+        'restrict' => ' references probe_organizations (id) on delete restrict',
+        'cascade' => ' references probe_organizations (id) on delete cascade',
+        default => '',   // 'none': sin la clave foránea de DEC-25
+    };
+    DB::statement("create table {$name} (id bigint generated always as identity primary key, organization_id bigint not null default app.current_organization_id(){$reference}, unique (organization_id, id))");
     if ($defect === 'no_rls') {
         return;
     }
@@ -56,6 +61,56 @@ it('REQ-CORE-008 · el detector del catálogo rechaza una tabla sin RLS, sin FOR
 it('REQ-CORE-033 · cada tabla de organización tiene UNIQUE (organization_id, id) y toda FK entre ellas es compuesta', function () {
     $violations = RlsCatalog::violations();
     expect($violations['unique'])->toBe([])->and($violations['foreign_keys'])->toBe([]);
+});
+
+it('REQ-CORE-033 · DEC-25: toda tabla de organización referencia la tabla raíz con ON DELETE RESTRICT', function () {
+    expect(RlsCatalog::violations()['organization_fk'])->toBe([]);
+});
+
+it('REQ-CORE-033 · el detector de DEC-25 rechaza una tabla sin la FK de organización, con ON DELETE CASCADE o que apunta a otra tabla de organización', function () {
+    ProbeData::ownerSandbox(function () {
+        badOrgTable('no_root_fk', 'ok', 'none');
+        badOrgTable('cascade_root_fk', 'ok', 'cascade');
+        badOrgTable('good_root_fk', 'ok');
+
+        $violations = RlsCatalog::violations('pgsql_owner', ['no_root_fk', 'cascade_root_fk', 'good_root_fk'])['organization_fk'];
+        expect($violations)->toHaveCount(2)
+            ->and(implode(' ', $violations))->toContain('no_root_fk')->toContain('cascade_root_fk')->not->toContain('good_root_fk');
+
+        // Apuntar a OTRA tabla de organización (que a su vez lleva organization_id) no es una raíz.
+        DB::statement('create table to_org_table (id bigint generated always as identity primary key, organization_id bigint not null default app.current_organization_id() references good_root_fk (id) on delete restrict, unique (organization_id, id))');
+        expect(RlsCatalog::violations('pgsql_owner', ['to_org_table'])['organization_fk'])->toHaveCount(1);
+    });
+});
+
+it('REQ-CORE-033 · db#1: toda FK compuesta del esquema migrado tiene un índice hijo que empieza por (organization_id, columna)', function () {
+    expect(RlsCatalog::violations()['fk_index'])->toBe([]);
+
+    $indexes = DB::selectOne(
+        "select pg_get_indexdef(i.indexrelid) as def from pg_index i where i.indrelid = 'probe_children'::regclass and not i.indisunique and not i.indisprimary",
+    );
+    expect($indexes->def)->toContain('(organization_id, parent_id)');   // no es un verde vacío
+});
+
+it('REQ-CORE-033 · el detector de índices de FK rechaza una FK compuesta sin índice hijo y acepta la del ayudante, con o sin índice propio cubriente', function () {
+    ProbeData::ownerSandbox(function () {
+        badOrgTable('idx_parent', 'ok');
+        DB::statement('create table idx_child (id bigint generated always as identity primary key, organization_id bigint not null default app.current_organization_id() references probe_organizations (id) on delete restrict, parent_id bigint not null, unique (organization_id, id), foreign key (organization_id, parent_id) references idx_parent (organization_id, id))');
+        expect(RlsCatalog::violations('pgsql_owner', ['idx_child'])['fk_index'])->toHaveCount(1);
+
+        DB::statement('create index idx_child_cover on idx_child (organization_id, parent_id, id)');   // cubriente: empieza por las columnas de la FK
+        expect(RlsCatalog::violations('pgsql_owner', ['idx_child'])['fk_index'])->toBe([]);
+
+        // El ayudante crea el índice por defecto, y `withIndex: false` lo omite (el catálogo entonces lo exige).
+        OrganizationSchema::create('helper_idx', 'probe_organizations', function (Blueprint $table) {
+            OrganizationSchema::foreign($table, 'parent_id', 'idx_parent');
+        });
+        OrganizationSchema::create('helper_noidx', 'probe_organizations', function (Blueprint $table) {
+            OrganizationSchema::foreign($table, 'parent_id', 'idx_parent', withIndex: false);
+        });
+        expect(RlsCatalog::violations('pgsql_owner', ['helper_idx'])['fk_index'])->toBe([])
+            ->and(RlsCatalog::violations('pgsql_owner', ['helper_noidx'])['fk_index'])->toHaveCount(1);
+    });
 });
 
 it('REQ-CORE-033 · el detector rechaza una FK simple y una tabla sin la unicidad compuesta', function () {
@@ -115,10 +170,11 @@ it('REQ-CORE-035 · una tabla creada solo con el ayudante cumple REQ-CORE-008, 0
 
     // Y una tabla nueva creada en el momento, también (el DEFAULT, REQ-CORE-028, incluido).
     ProbeData::ownerSandbox(function () {
-        OrganizationSchema::create('helper_parent', function (Blueprint $table) {
+        ProbeData::seedOrganizations();
+        OrganizationSchema::create('helper_parent', 'probe_organizations', function (Blueprint $table) {
             $table->string('code');
         });
-        OrganizationSchema::create('helper_child', function (Blueprint $table) {
+        OrganizationSchema::create('helper_child', 'probe_organizations', function (Blueprint $table) {
             OrganizationSchema::foreign($table, 'parent_id', 'helper_parent');
         });
 
@@ -168,7 +224,7 @@ it('REQ-CORE-036 · el detector rechaza una función SECURITY DEFINER fuera del 
 
 it('REQ-CORE-036 · toda partición de una tabla de organización necesita su propia RLS forzada', function () {
     ProbeData::ownerSandbox(function () {
-        DB::statement('create table part_parent (id bigint generated always as identity, organization_id bigint not null default app.current_organization_id(), unique (organization_id, id)) partition by list (organization_id)');
+        DB::statement('create table part_parent (id bigint generated always as identity, organization_id bigint not null default app.current_organization_id() references probe_organizations (id) on delete restrict, unique (organization_id, id)) partition by list (organization_id)');
         OrganizationSchema::enableRls('part_parent');
         DB::statement('create table part_child partition of part_parent for values in (1)');
 

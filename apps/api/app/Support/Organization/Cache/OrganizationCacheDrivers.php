@@ -21,7 +21,7 @@ final class OrganizationCacheDrivers
 
     public static function register(CacheManager $manager): void
     {
-        $manager->extend('redis', static function (Application $app, array $config) use ($manager) {
+        $manager->extend('redis', function (Application $app, array $config) use ($manager) {
             $connection = $config['connection'] ?? 'default';
             $store = new OrganizationRedisStore(
                 $app['redis'],
@@ -33,7 +33,7 @@ final class OrganizationCacheDrivers
             return $manager->repository($store->setLockConnection($config['lock_connection'] ?? $connection), $config);
         });
 
-        $manager->extend('database', static function (Application $app, array $config) use ($manager) {
+        $manager->extend('database', function (Application $app, array $config) use ($manager) {
             $store = new OrganizationDatabaseStore(
                 $app['db']->connection($config['connection'] ?? null),
                 $config['table'],

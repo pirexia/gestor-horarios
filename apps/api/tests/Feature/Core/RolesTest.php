@@ -78,12 +78,14 @@ it('REQ-CORE-030 · tablas, secuencias y función de contexto son de horarios_ow
     );
     expect($withoutForce)->toBe([]);
 
+    ProbeData::seedOrganizations();   // DEC-25: organization_id referencia la raíz
+
     // El propietario también queda sujeto a la política (FORCE): sin contexto no ve las filas que acaba de insertar.
     $owner = DB::connection('pgsql_owner');
     $owner->beginTransaction();
     try {
         ProbeData::context(ProbeData::ORG_A, 'pgsql_owner');
-        $owner->table('probe_parents')->insert(['public_id' => 'OW000000000000000000000000', 'code' => 'OW-1', 'secret_note' => 'sintético']);
+        $owner->table('probe_parents')->insert(['public_id' => '0W000000000000000000000000', 'code' => 'OW-1', 'secret_note' => 'sintético']);
         expect($owner->table('probe_parents')->count())->toBe(1);
         ProbeData::context(null, 'pgsql_owner');
         expect($owner->table('probe_parents')->count())->toBe(0);
@@ -106,13 +108,15 @@ it('REQ-CORE-031 · horarios_platform tiene BYPASSRLS, no es superusuario y no e
         expect(config($key))->not->toBe('pgsql_platform', "{$key} no puede apuntar a la conexión de plataforma");
     }
 
+    ProbeData::seedOrganizations();   // DEC-25: organization_id referencia la raíz
+
     // Por su conexión propia sí se alcanza, y ve todas las organizaciones (BYPASSRLS).
     $conn = DB::connection('pgsql_platform');
     $conn->beginTransaction();
     try {
         expect($conn->selectOne('select current_user as u')->u)->toBe('horarios_platform');
         foreach ([ProbeData::ORG_A, ProbeData::ORG_B] as $i => $org) {
-            $conn->table('probe_parents')->insert(['organization_id' => $org, 'public_id' => "PL0000000000000000000000{$i}0", 'code' => 'PL-1', 'secret_note' => 'sintético']);
+            $conn->table('probe_parents')->insert(['organization_id' => $org, 'public_id' => "0P0000000000000000000000{$i}0", 'code' => 'PL-1', 'secret_note' => 'sintético']);
         }
         expect($conn->table('probe_parents')->count())->toBe(2);
     } finally {

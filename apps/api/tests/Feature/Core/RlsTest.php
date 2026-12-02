@@ -2,6 +2,7 @@
 
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Tests\Fixtures\Models\ProbeParent;
 use Tests\Support\ProbeData;
 
 // Paso 0.7 · RLS sobre PostgreSQL real, conectado como horarios_app (INV-001, INV-015). Spec §11.3.
@@ -131,4 +132,82 @@ it('REQ-CORE-027 · la FK compuesta también se cumple con el rol de plataforma 
     } finally {
         $platform->rollBack();
     }
+});
+
+it('REQ-CORE-033 · DEC-25: insertar con un contexto de organización inexistente falla por la FK a la raíz y no deja fila', function () {
+    ProbeData::seedOrganizations();
+    ProbeData::context(999);   // organización que no existe en la raíz: pasa la política (id = contexto) pero no la FK
+
+    $insert = fn () => DB::insert("insert into probe_parents (public_id, code, secret_note) values ('0Z000000000000000000000001', 'HUERFANA', 'x')");
+    $explicit = fn () => DB::insert("insert into probe_parents (organization_id, public_id, code, secret_note) values (999, '0Z000000000000000000000002', 'HUERFANA-2', 'x')");
+
+    foreach ([$insert, $explicit] as $attempt) {
+        DB::statement('savepoint antes');
+        expect($attempt)->toThrow(function (QueryException $e) {
+            expect($e->getCode())->toBe('23503')->and($e->getMessage())->toContain('probe_parents_organization_id_foreign');
+        });
+        DB::statement('rollback to savepoint antes');
+    }
+
+    expect(DB::table('probe_parents')->where('code', 'like', 'HUERFANA%')->count())->toBe(0);
+});
+
+it('REQ-CORE-020 · el public_id de la sonda es text con CHECK ULID: rechaza minúsculas, longitud y caracteres fuera de Crockford, también en la raíz', function (string $invalid) {
+    ProbeData::seedOrganizations();
+    ProbeData::context(A);
+
+    DB::statement('savepoint antes');
+    expect(fn () => DB::table('probe_parents')->insert(['public_id' => $invalid, 'code' => 'ULID-X', 'secret_note' => 'x']))
+        ->toThrow(function (QueryException $e) {
+            expect($e->getCode())->toBe('23514')->and($e->getMessage())->toContain('probe_parents_public_id_ulid');
+        });
+    DB::statement('rollback to savepoint antes');
+
+    expect(fn () => DB::connection('pgsql_platform')->table('probe_organizations')->insert(['id' => 404, 'public_id' => $invalid, 'name' => 'Organización Ficticia X']))
+        ->toThrow(function (QueryException $e) {
+            expect($e->getCode())->toBe('23514')->and($e->getMessage())->toContain('probe_organizations_public_id_ulid');
+        });
+})->with([
+    'minúsculas' => '0z000000000000000000000001',
+    'corto' => '0Z00000000000000000000001',
+    'largo' => '0Z0000000000000000000000001',
+    'carácter U (fuera de Crockford)' => '0U000000000000000000000001',
+    'carácter L' => '0L000000000000000000000001',
+]);
+
+it('REQ-CORE-020 · public_id de la sonda es text (no char) y la raíz de sonda lleva updated_at', function () {
+    $types = array_column(DB::select(
+        "select table_name, column_name, data_type from information_schema.columns
+         where table_name in ('probe_parents', 'probe_organizations') and column_name in ('public_id', 'updated_at')",
+    ), 'data_type', 'column_name');
+
+    expect(DB::selectOne("select data_type from information_schema.columns where table_name = 'probe_organizations' and column_name = 'public_id'")->data_type)->toBe('text')
+        ->and(DB::selectOne("select data_type from information_schema.columns where table_name = 'probe_parents' and column_name = 'public_id'")->data_type)->toBe('text')
+        ->and(DB::selectOne("select data_type from information_schema.columns where table_name = 'probe_organizations' and column_name = 'updated_at'")->data_type)->toBe('timestamp with time zone')
+        ->and($types)->toHaveKey('updated_at');
+});
+
+it('REQ-CORE-024 · con RLS activa, insert, upsert y update masivos con el organization_id de B desde A fallan y no dejan filas', function () {
+    ProbeData::seedOrganizations();
+    ProbeData::context(A);
+    $row = fn (string $code, int $org) => ['organization_id' => $org, 'public_id' => '0Y000000000000000000000'.str_pad($code, 3, '0', STR_PAD_LEFT), 'code' => 'M-'.$code, 'secret_note' => 'masivo'];
+
+    $attempts = [
+        'insert masivo (query builder)' => fn () => DB::table('probe_parents')->insert([$row('1', B), $row('2', A)]),
+        'insert masivo (Eloquent, sin eventos)' => fn () => inOrganization(A, fn () => ProbeParent::query()->insert([$row('3', B)])),
+        'upsert' => fn () => DB::table('probe_parents')->upsert([$row('4', B)], ['organization_id', 'code'], ['secret_note']),
+        'insertOrIgnore' => fn () => DB::table('probe_parents')->insertOrIgnore([$row('5', B)]),
+        'update masivo (query builder)' => fn () => DB::table('probe_parents')->update(['organization_id' => B]),
+        'update masivo (Eloquent)' => fn () => inOrganization(A, fn () => ProbeParent::query()->update(['organization_id' => B])),
+    ];
+
+    foreach ($attempts as $name => $attempt) {
+        DB::statement('savepoint antes');
+        expect($attempt)->toThrow(QueryException::class, '', "{$name} debía fallar");
+        DB::statement('rollback to savepoint antes');
+    }
+
+    expect(DB::table('probe_parents')->count())->toBe(3)                       // solo las 3 de A: ninguna fila nueva
+        ->and(DB::table('probe_parents')->where('organization_id', '<>', A)->count())->toBe(0)
+        ->and(DB::table('probe_parents')->where('code', 'like', 'M-%')->count())->toBe(0);
 });
