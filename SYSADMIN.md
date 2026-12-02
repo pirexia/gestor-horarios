@@ -110,8 +110,12 @@ podman exec horarios-postgres psql -U horarios -d horarios -c "select rolname, r
 podman compose --profile tools run --rm tools vendor/bin/pest tests/Feature/Core   # atributos, propietarios, privilegios y conexión por defecto
 ```
 
+### Redis en los tests (paso 0.7, tramo 2)
+
+Los tests de caché y bloqueos de organización (REQ-CORE-016, 017 y 047) usan el **Redis real** del compose (`horarios-redis`) y escriben **solo en la base 15** (`REDIS_CACHE_DB=15` en `phpunit.xml`), que vacían antes y después de cada test; la caché de desarrollo (base 1) no se toca. En CI, el servicio `redis` de `ci-api.yml` ya lo cubre. `phpunit.xml` fija además `APP_ENV`, `CACHE_STORE` y `CACHE_PREFIX` en `<server>` porque el compose los inyecta en el entorno real y Laravel lee `$_SERVER` antes que `$_ENV`.
+
 ## 6. Pendiente
 
-- Privilegios de `jobs` y `job_batches`, contexto de organización, scope, middleware, colas y caché: tramos siguientes del paso 0.7.
+- Privilegios de `jobs` y `job_batches`, colas (contrato, gancho del *worker*, saneado de `exception`, poda y purga) y E2E real de aislamiento: tramo 3 del paso 0.7. El contexto de organización, el scope, el middleware HTTP, la caché con prefijo y los comandos `--organization` ya están (tramo 2).
 - Roles y secretos en Quadlet (staging y producción): paso 0.12.
 - Despliegue de la web: la imagen `prod` (nginx sin privilegios, solo estáticos) existe desde el 0.5; su unidad Quadlet, la CSP estricta y el enrutado de `/api` llegan con el 0.12.
