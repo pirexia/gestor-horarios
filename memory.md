@@ -12,11 +12,11 @@
 
 ## Trabajo en curso
 
-**Paso 0.7 · Núcleo multi-organización** (2026-12-01): `ADR-002` ACEPTADA y especificación en `docs/specs/0.7-nucleo-multiorganizacion.md` (REQ-CORE-001 a 054, DEC-01 a 22). Decisiones D-45 a D-47 en el plan. Rama `feature/CORE-nucleo-multiorganizacion`, commit `f0b1bd5` (PR de documentación a `develop`). **Queda**: implementación (`implementer`, `test-writer`, `traductor` si hay textos), roles y script de inicialización en `compose.yaml` y `ci-api.yml`, `phpunit.xml`, `SYSADMIN.md`, E2E real y revisiones (`security-reviewer`, `db-reviewer`, `doc-precheck` + `doc-reviewer`). Issues: #24 (`sev:alta`, superusuario; se cierra con el paso) y #25 (`sev:media`, alinear skills con ADR-002).
+**Paso 0.7 · Núcleo multi-organización** (2026-12-02): `ADR-002` ACEPTADA y especificación en `docs/specs/0.7-nucleo-multiorganizacion.md` (PR #26 mezclado). **Tramo 1 (roles y RLS) hecho** en `feature/CORE-aislamiento-organizacion`, verificado en el entorno real: roles aplicados, `migrate:fresh` como owner, Pest 51/51, Pint y Larastan limpios (el CI y el Playwright real aún no han corrido). Issues: #24 (se cierra con el paso), #25 (alinear skills con ADR-002), #28 (entornos y `sslmode`, 0.12), #29 (particiones y `foreign()`, 0.8), #30 (guarda del worker y privilegios de `jobs`, tramo 3), #31 (función del login, 1.2). **Queda**: subir la rama y abrir PR; tramo 2 (contexto y ORM); tramo 3 (colas y E2E real); revisiones finales (`security-reviewer`, `db-reviewer`, `doc-precheck` + `doc-reviewer`). No mezclar a `staging` sin cerrar REQ-CORE-044.
 
 ## Siguiente paso concreto
 
-1. Mezclar el PR de documentación; después, implementar el 0.7 en una rama aparte. Ojo: el volumen de PostgreSQL de desarrollo hay que recrearlo o aplicar los roles a mano.
+1. Subir el tramo 1 con su PR a `develop` y esperar el CI (primera ejecución del script de roles en Actions); después, tramo 2.
 
 ## Decisiones recientes
 

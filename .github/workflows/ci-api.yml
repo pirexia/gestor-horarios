@@ -36,13 +36,32 @@ jobs:
     env:
       DB_HOST: 127.0.0.1
       DB_PORT: "5432"
-      DB_USERNAME: horarios
-      DB_PASSWORD: ci-solo-para-tests
+      # Toda la suite corre como horarios_app (ADR-002 D1); `horarios` (superusuario del servicio) solo ejecuta el script de roles.
+      DB_USERNAME: horarios_app
+      DB_PASSWORD: ci-app-solo-para-tests
+      DB_OWNER_USERNAME: horarios_owner
+      DB_OWNER_PASSWORD: ci-owner-solo-para-tests
+      DB_PLATFORM_USERNAME: horarios_platform
+      DB_PLATFORM_PASSWORD: ci-platform-solo-para-tests
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: "6379"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      # Los servicios no montan ficheros antes del checkout: el mismo script que usa compose.yaml se ejecuta aquí.
+      # No cambia el nombre del job (check requerido, D-39).
+      - name: Roles de PostgreSQL (infra/postgres/init-roles.sh)
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGUSER: horarios
+          PGPASSWORD: ci-solo-para-tests
+          HORARIOS_DATABASES: horarios_test
+          HORARIOS_CI: "1"
+          HORARIOS_OWNER_PASSWORD: ci-owner-solo-para-tests
+          HORARIOS_APP_PASSWORD: ci-app-solo-para-tests
+          HORARIOS_PLATFORM_PASSWORD: ci-platform-solo-para-tests
+        run: bash "$GITHUB_WORKSPACE/infra/postgres/init-roles.sh"
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.4"

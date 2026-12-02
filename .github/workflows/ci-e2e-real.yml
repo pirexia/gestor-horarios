@@ -36,8 +36,11 @@ jobs:
       DB_HOST: 127.0.0.1
       DB_PORT: "5432"
       DB_DATABASE: horarios
-      DB_USERNAME: horarios
-      DB_PASSWORD: ci-solo-para-tests
+      # La API corre como horarios_app (ADR-002 D1); las migraciones, como horarios_owner.
+      DB_USERNAME: horarios_app
+      DB_PASSWORD: ci-app-solo-para-tests
+      DB_OWNER_USERNAME: horarios_owner
+      DB_OWNER_PASSWORD: ci-owner-solo-para-tests
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: "6379"
       CACHE_STORE: array
@@ -46,6 +49,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      # Mismo script que compose.yaml y ci-api.yml: los servicios no montan ficheros antes del checkout.
+      - name: Roles de PostgreSQL (infra/postgres/init-roles.sh)
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGUSER: horarios
+          PGPASSWORD: ci-solo-para-tests
+          HORARIOS_DATABASES: horarios
+          HORARIOS_CI: "1"
+          HORARIOS_OWNER_PASSWORD: ci-owner-solo-para-tests
+          HORARIOS_APP_PASSWORD: ci-app-solo-para-tests
+          HORARIOS_PLATFORM_PASSWORD: ci-platform-solo-para-tests
+        run: bash "$GITHUB_WORKSPACE/infra/postgres/init-roles.sh"
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.4"
@@ -62,7 +78,7 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           cp .env.example .env
           php artisan key:generate
-          php artisan migrate --force
+          php artisan migrate --force --database=pgsql_owner
           nohup php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/health && exit 0; sleep 1; done
           cat "$RUNNER_TEMP/api.log"; exit 1

@@ -27,8 +27,15 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-horarios}
       POSTGRES_USER: ${POSTGRES_USER:-horarios}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
+      # Contraseñas de los tres roles de la aplicación (ADR-002 D1). Solo las lee el script de inicialización.
+      HORARIOS_OWNER_PASSWORD: ${HORARIOS_OWNER_PASSWORD:?falta HORARIOS_OWNER_PASSWORD en .env}
+      HORARIOS_APP_PASSWORD: ${HORARIOS_APP_PASSWORD:?falta HORARIOS_APP_PASSWORD en .env}
+      HORARIOS_PLATFORM_PASSWORD: ${HORARIOS_PLATFORM_PASSWORD:?falta HORARIOS_PLATFORM_PASSWORD en .env}
     volumes:
       - postgres-data:/var/lib/postgresql:Z
+      # Crea los roles, el esquema `app` y `horarios_test` al inicializar un volumen NUEVO.
+      # En un volumen existente no se reaplica solo: SYSADMIN.md §5.
+      - ./infra/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro,Z
     ports:
       - "127.0.0.1:5442:5432"
     healthcheck:
@@ -82,8 +89,9 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_DATABASE: ${POSTGRES_DB:-horarios}
-      DB_USERNAME: ${POSTGRES_USER:-horarios}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
+      # Conexión por defecto: horarios_app (sin superusuario ni BYPASSRLS; ADR-002 D1).
+      DB_USERNAME: horarios_app
+      DB_PASSWORD: ${HORARIOS_APP_PASSWORD:?falta HORARIOS_APP_PASSWORD en .env}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       CACHE_STORE: redis
@@ -117,6 +125,29 @@ services:
     restart: unless-stopped
     command: ["php", "artisan", "queue:work", "--tries=3", "--max-time=3600"]
     environment: *api-env
+    volumes:
+      - ./apps/api:/var/www/html:Z
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Herramientas de desarrollo (perfil `tools`): migraciones y suite de tests. Es el ÚNICO contenedor con las
+  # credenciales de horarios_owner y horarios_platform; la API y el worker no las reciben (ADR-002 D1).
+  #   podman compose --profile tools run --rm tools php artisan migrate --database=pgsql_owner
+  #   podman compose --profile tools run --rm tools vendor/bin/pest
+  tools:
+    profiles: [tools]
+    image: localhost/horarios-api:dev
+    container_name: horarios-tools
+    command: ["php", "artisan", "--version"]
+    environment:
+      <<: *api-env
+      DB_OWNER_USERNAME: horarios_owner
+      DB_OWNER_PASSWORD: ${HORARIOS_OWNER_PASSWORD:?falta HORARIOS_OWNER_PASSWORD en .env}
+      DB_PLATFORM_USERNAME: horarios_platform
+      DB_PLATFORM_PASSWORD: ${HORARIOS_PLATFORM_PASSWORD:?falta HORARIOS_PLATFORM_PASSWORD en .env}
     volumes:
       - ./apps/api:/var/www/html:Z
     depends_on:
