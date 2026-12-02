@@ -26,6 +26,12 @@
         <server name="CACHE_STORE" value="array" force="true"/>
         <server name="CACHE_PREFIX" value="horarios" force="true"/>
         <server name="REDIS_CACHE_DB" value="15" force="true"/>
+        <!-- Issue #36: el compose inyecta QUEUE_CONNECTION=database y SESSION_DRIVER=redis en $_SERVER; sin esto la suite
+             usaría la cola y las sesiones de desarrollo. La cola real de los tests de worker se activa dentro del test. -->
+        <server name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <server name="SESSION_DRIVER" value="array" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <env name="SESSION_DRIVER" value="array" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
