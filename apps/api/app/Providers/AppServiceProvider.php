@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Support\Console\PurgeOrganizationQueue;
 use App\Support\Database\PlatformConnectionGuard;
+use App\Support\Organization\ActiveOrganizations;
 use App\Support\Organization\Cache\OrganizationCacheDrivers;
 use App\Support\Organization\Cache\OrganizationCacheGuard;
+use App\Support\Organization\DenyingActiveOrganizations;
 use App\Support\Organization\DenyingOrganizationResolver;
 use App\Support\Organization\DenyingRequestOrganizationResolver;
 use App\Support\Organization\OrganizationContext;
@@ -29,6 +32,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Traducción de public_id a ID interno: hasta el 0.8 deniega con un error tipado (la suite registra la sonda, DEC-23).
         $this->app->bind(OrganizationResolver::class, DenyingOrganizationResolver::class);
+
+        // Enumeración de organizaciones para el planificador (DEC-34): hasta el 0.8 deniega con un error tipado (la suite registra la sonda).
+        $this->app->bind(ActiveOrganizations::class, DenyingActiveOrganizations::class);
 
         // Almacenes `redis` y `database` con prefijo por operación (ADR-002 §8, DEC-26).
         $this->app->afterResolving('cache', static function (CacheManager $manager): void {
@@ -54,6 +60,9 @@ class AppServiceProvider extends ServiceProvider
 
         // El registro de fallos y la conexión de las colas, en cerrado (sec B1, db H6).
         OrganizationQueueGuard::assert($this->app['config']);
+
+        // Purga a demanda de las colas de una organización (comando de plataforma, DEC-37).
+        $this->commands([PurgeOrganizationQueue::class]);
 
         // Estampado de organization_id en el payload y ganchos del worker (ADR-002 §7.1 y §7.3).
         OrganizationQueue::boot($this->app);
