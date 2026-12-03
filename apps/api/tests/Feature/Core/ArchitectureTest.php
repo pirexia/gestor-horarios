@@ -148,8 +148,8 @@ it('REQ-CORE-055 · el detector de T-17 detecta cada uso prohibido (control del 
 
 it('REQ-CORE-050 · nada de app/ referencia clases de tests (Tests\\): lo de la suite lo registra la propia suite', function () {
     $appFiles = phpFilesUnder(base_path('app'), base_path('bootstrap'), base_path('config'), base_path('routes'));
-    // routes/testing.php es del paquete de pruebas: lo carga el proveedor de tests, no la aplicación.
-    $appFiles = array_values(array_filter($appFiles, fn (string $f) => ! str_ends_with($f, 'routes/testing.php')));
+    // DEC-43: routes/ ya no contiene nada de pruebas, así que no hay excepción.
+    expect(file_exists(base_path('routes/testing.php')))->toBeFalse();
 
     expect($appFiles)->not->toBe([])
         ->and(filesMatching($appFiles, '/(?<![\w$])Tests\\\\[A-Za-z]/'))->toBe([]);
