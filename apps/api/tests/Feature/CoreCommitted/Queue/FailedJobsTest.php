@@ -91,3 +91,11 @@ it('REQ-CORE-043 · el saneador descarta el mensaje de toda la cadena de excepci
         ->and($text)->toContain('RuntimeException: envoltorio sin datos')
         ->and($text)->toContain('insert into t (c) values (?)');
 });
+
+it('REQ-CORE-043 · un fallo con UTF-8 inválido y un byte NUL en el mensaje se registra completo, no con el texto de reserva (db H3)', function () {
+    $exception = failAndReadException($this, 'bad-bytes-fail', 'x');
+
+    expect($exception)->toContain('RuntimeException: mal')
+        ->and($exception)->not->toContain('texto no registrable')
+        ->and(mb_check_encoding($exception, 'UTF-8'))->toBeTrue();
+});

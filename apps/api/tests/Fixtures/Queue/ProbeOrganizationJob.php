@@ -27,6 +27,7 @@ use Throwable;
  *  - check-fail: INSERT que viola un CHECK con `$value` ligado (la línea DETAIL «Failing row contains» lleva valores).
  *  - unique-fail: dos INSERT con el mismo código `$value` (la línea DETAIL «Key (…)=(…)» lleva el valor).
  *  - trace-fail: lanza desde una función que recibe `$value` como argumento (REQ-CORE-043 b).
+ *  - bad-bytes-fail: lanza con un mensaje con UTF-8 inválido y un byte NUL (REQ-CORE-043, db H3).
  *  - long-fail: lanza con un mensaje muy largo (REQ-CORE-043 c).
  */
 final class ProbeOrganizationJob implements OrganizationJob, ShouldQueue
@@ -54,6 +55,7 @@ final class ProbeOrganizationJob implements OrganizationJob, ShouldQueue
             'check-fail' => DB::insert('insert into probe_parents (public_id, code, secret_note) values (?, ?, ?)', ['no-es-un-ulid', 'P-X', $this->value]),
             'unique-fail' => $this->uniqueFail(),
             'trace-fail' => self::explode($this->value),
+            'bad-bytes-fail' => throw new RuntimeException("mal\xC3\x28utf8 y nul\0fin"),
             'long-fail' => throw new RuntimeException(str_repeat('mensaje-largo-ñ ', 4000)),
             default => null,
         };

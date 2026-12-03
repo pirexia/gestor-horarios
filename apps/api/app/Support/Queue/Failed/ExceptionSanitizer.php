@@ -25,6 +25,12 @@ final class ExceptionSanitizer
 
     private const MAX_CHAIN = 10;
 
+    /**
+     * Excepciones de clientes externos (HTTP, correo) cuyo mensaje suele llevar URLs con firma, tokens o destinatarios:
+     * como las de base de datos, solo se conserva la clase (sec M1).
+     */
+    private const MESSAGELESS_NAMESPACES = ['GuzzleHttp\\Exception\\', 'Illuminate\\Http\\Client\\', 'Symfony\\Component\\Mailer\\Exception\\'];
+
     public static function sanitize(Throwable $exception, int $maxBytes): string
     {
         $parts = [];
@@ -34,18 +40,43 @@ final class ExceptionSanitizer
             $current = $current->getPrevious();
         }
 
-        return self::truncate(implode("\n\nCausada por: ", $parts), $maxBytes);
+        // Se normaliza ANTES de truncar: UTF-8 inválido o un byte NUL harían fallar el INSERT en PostgreSQL (db H3).
+        $text = str_replace("\0", '', mb_scrub(implode("\n\nCausada por: ", $parts), 'UTF-8'));
+
+        return self::truncate($text, $maxBytes);
+    }
+
+    /** Primera línea saneada (sin traza): el mensaje que debe llegar a los registros en lugar del de la excepción (sec M2). */
+    public static function headline(Throwable $exception): string
+    {
+        return str_replace("\0", '', mb_scrub(self::header($exception), 'UTF-8'));
     }
 
     private static function describe(Throwable $e): string
     {
-        $header = match (true) {
+        return self::header($e).sprintf(' en %s:%d', $e->getFile(), $e->getLine())."\n".self::trace($e);
+    }
+
+    private static function header(Throwable $e): string
+    {
+        return match (true) {
             $e instanceof QueryException => sprintf('%s: SQLSTATE[%s] (SQL: %s)', $e::class, self::sqlState($e->errorInfo[0] ?? $e->getCode()), $e->getSql()),
             $e instanceof PDOException => sprintf('%s: SQLSTATE[%s]', $e::class, self::sqlState($e->errorInfo[0] ?? $e->getCode())),
-            default => sprintf('%s: %s', $e::class, $e->getMessage()),
+            self::isMessageless($e) => $e::class,
+            // Cualquier otro mensaje se conserva (residuo aceptado, ADR-002 §10) salvo las URL, que pueden llevar firmas o tokens.
+            default => sprintf('%s: %s', $e::class, preg_replace('#https?://\S+#i', '[url]', $e->getMessage())),
         };
+    }
 
-        return $header.sprintf(' en %s:%d', $e->getFile(), $e->getLine())."\n".self::trace($e);
+    private static function isMessageless(Throwable $e): bool
+    {
+        foreach (self::MESSAGELESS_NAMESPACES as $namespace) {
+            if (str_starts_with($e::class, $namespace)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function sqlState(mixed $value): string
