@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Tests\Fixtures\Http\TestingServiceProvider;
 use Tests\Fixtures\Organization\ProbeOrganizationResolver;
+use Tests\Fixtures\Queue\ProbePlatformJob;
 use Tests\Support\ProbeData;
 use Throwable;
 
@@ -21,6 +22,9 @@ abstract class TestCase extends BaseTestCase
         // Raíz de organizaciones de sonda (DEC-23): tabla compartida solo en tests, y su resolutor de public_id.
         config()->set('organizations.shared_tables.probe_organizations', 'fixture');
         $this->app->bind(OrganizationResolver::class, ProbeOrganizationResolver::class);
+
+        // Lista cerrada de jobs de plataforma (DEC-35): vacía en `app/`; la suite añade solo el job de sonda.
+        config()->set('organizations.platform_jobs', [ProbePlatformJob::class]);
 
         // Resolutor HTTP de prueba y rutas `api/_testing/*` (DEC-24): solo los registra la suite, nunca `app/`.
         $this->app->register(TestingServiceProvider::class);

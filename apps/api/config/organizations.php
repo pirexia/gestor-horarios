@@ -35,4 +35,21 @@ return [
     */
     'security_definer_functions' => [],
 
+    /*
+    | Lista cerrada de jobs de plataforma (ADR-002 §7.2, DEC-35): FQCN con `::class` (Larastan detecta una clase
+    | inexistente). Son los únicos trabajos en cola que corren SIN contexto de organización y pueden usar
+    | `pgsql_platform`; todo lo demás es de organización y sin `organization_id` en el payload falla sin ejecutarse
+    | (REQ-CORE-040). Vacía en el 0.7: el `TestCase` añade el job de sonda. Cada clase implementa `PlatformJob`, y un
+    | test de arquitectura (REQ-CORE-041) exige que lista e interfaz coincidan. Ampliarla exige aprobación del usuario.
+    */
+    'platform_jobs' => [],
+
+    'queue' => [
+        /*
+        | Longitud máxima, en bytes, de `failed_jobs.exception` tras el saneado (DEC-38). Cifra operativa, no legal:
+        | caben la clase, el SQLSTATE, el SQL sin valores y la traza de un job típico. Se revisa con fallos reales.
+        */
+        'failed_exception_max_bytes' => (int) env('QUEUE_FAILED_EXCEPTION_MAX_BYTES', 16384),
+    ],
+
 ];
