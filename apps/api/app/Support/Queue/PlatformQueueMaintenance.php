@@ -25,7 +25,7 @@ final class PlatformQueueMaintenance
 {
     /**
      * Lista cerrada. Ampliarla exige aprobación del usuario; un test la fija. `organizations:purge-queue` NO está: abre
-     * `pgsql_platform` directamente y no usa el proveedor de fallos ni el repositorio de lotes.
+     * la conexión de plataforma directamente y no usa el proveedor de fallos ni el repositorio de lotes.
      */
     public const COMMANDS = [
         'queue:prune-failed',
