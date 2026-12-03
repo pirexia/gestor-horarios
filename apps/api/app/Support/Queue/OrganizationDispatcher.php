@@ -9,6 +9,7 @@ use App\Support\Organization\ActiveOrganizationsUnavailable;
 use App\Support\Organization\OrganizationContext;
 use Closure;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -51,7 +52,12 @@ final class OrganizationDispatcher
                 $dispatched++;
             } catch (Throwable $e) {
                 $failures++;
-                Log::error(self::FAILED_CATEGORY, ['event.category' => self::FAILED_CATEGORY, 'organization_id' => $organizationId, 'exception' => $e::class]);
+                // Nunca el mensaje (en una QueryException lleva valores de la fila): clase y, si es de base de datos, SQLSTATE.
+                $context = ['event.category' => self::FAILED_CATEGORY, 'organization_id' => $organizationId, 'exception' => $e::class];
+                if ($e instanceof QueryException) {
+                    $context['sqlstate'] = (string) $e->getCode();
+                }
+                Log::error(self::FAILED_CATEGORY, $context);
             }
         }
 

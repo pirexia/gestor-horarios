@@ -20,8 +20,9 @@ abstract class PlatformActiveOrganizations implements ActiveOrganizations
     {
         $platform = $this->db->connection(PlatformConnectionGuard::CONNECTION);
 
-        $role = $platform->selectOne('select rolbypassrls from pg_roles where rolname = current_user');
-        if ($role === null || ! $role->rolbypassrls) {
+        // Exige el rol exacto de plataforma: BYPASSRLS, sin superusuario y con el nombre de la guarda (no cualquier rol con el atributo).
+        $role = $platform->selectOne('select rolname, rolbypassrls, rolsuper from pg_roles where rolname = current_user');
+        if ($role === null || ! $role->rolbypassrls || $role->rolsuper || $role->rolname !== PlatformConnectionGuard::ROLE) {
             throw ActiveOrganizationsUnavailable::withoutBypassRls();
         }
 

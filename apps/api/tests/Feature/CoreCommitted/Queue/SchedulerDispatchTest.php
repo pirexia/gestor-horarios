@@ -8,7 +8,9 @@ use App\Support\Queue\OrganizationDispatcher;
 use App\Support\Queue\OrganizationDispatchFailed;
 use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\Fixtures\Queue\ProbeJobLog;
 use Tests\Fixtures\Queue\ProbeOrganizationJob;
 use Tests\Support\ProbeData;
@@ -98,4 +100,18 @@ it('REQ-CORE-019 · la tarea programada despacha un job por organización con ho
         ->and($this->pendingJobs())->toBe([])
         ->and($this->failedJobs())->toBe([])
         ->and(DB::selectOne('select current_user as u')->u)->toBe('horarios_app');
+});
+
+it('REQ-CORE-010 · el registro de un fallo de despacho lleva el SQLSTATE de una QueryException y NUNCA su mensaje', function () {
+    $logged = [];
+    Log::listen(function ($message) use (&$logged): void {
+        $logged[] = $message->message.json_encode($message->context);
+    });
+    $makeJob = fn () => throw new QueryException('pgsql', 'insert into x values (?)', ['valor-secreto'], new PDOException('DETAIL: Key (code)=(valor-secreto) already exists', 23505));
+
+    expect(fn () => app(OrganizationDispatcher::class)->dispatchForEach($makeJob))->toThrow(OrganizationDispatchFailed::class);
+
+    $log = implode('', $logged);
+    expect($log)->toContain('queue.dispatch.organization_failed')->toContain('"sqlstate":"23505"')
+        ->and($log)->not->toContain('valor-secreto')->not->toContain('DETAIL');
 });

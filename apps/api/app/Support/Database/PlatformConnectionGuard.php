@@ -33,6 +33,9 @@ final class PlatformConnectionGuard
 {
     public const CONNECTION = 'pgsql_platform';
 
+    /** Rol de PostgreSQL de esa conexión (ADR-002 D1). */
+    public const ROLE = 'horarios_platform';
+
     /** Trabajos de organización en curso en este proceso (DEC-41, REQ-CORE-056); lo fijan y limpian los manejadores del worker. */
     private int $organizationJobs = 0;
 
