@@ -15,6 +15,7 @@ return [
     'queue' => [
         'confirm' => 'The pending and failed jobs of the organization will be deleted. Continue?',
         'cancelled' => 'Purge cancelled: nothing was deleted.',
+        'reserved_skipped' => 'Skipped :count jobs reserved by a worker (use --include-reserved to delete them too).',
         'purged' => 'Purge finished: :jobs pending jobs and :failed_jobs failed jobs deleted.',
     ],
 ];
