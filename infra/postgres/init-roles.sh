@@ -59,6 +59,9 @@ ALTER ROLE horarios_app SET idle_in_transaction_session_timeout = '5min';
 ALTER ROLE horarios_app SET statement_timeout = '5min';
 -- horarios_platform: solo comandos, tareas y jobs de plataforma; nunca una petición HTTP.
 SELECT format('ALTER ROLE horarios_platform LOGIN NOSUPERUSER BYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L', :'platform_pw') \gexec
+-- Tope de sentencia de plataforma (poda y purga de colas recorren tablas sin índice por organización): más holgado que el
+-- de horarios_app, pero acotado. Se aplica a las sesiones NUEVAS.
+ALTER ROLE horarios_platform SET statement_timeout = '15min';
 SQL
 
 # 2. Cada base de datos: propietario, acceso, esquema `app`, función y privilegios por defecto.

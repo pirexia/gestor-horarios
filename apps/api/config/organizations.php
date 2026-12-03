@@ -46,6 +46,13 @@ return [
 
     'queue' => [
         /*
+        | Retención, en horas, de `failed_jobs` y `job_batches` antes de la poda diaria del planificador (DEC-36, ADR-002
+        | §7.7, REQ-CORE-014 y 045). 168 h = 7 días. Se lee de aquí, nunca se escribe en `routes/console.php`. Mínimo 1: un
+        | valor vacío, no numérico o 0 daría `--hours=0` y la poda borraría todos los fallos y lotes sin terminar.
+        */
+        'retention_hours' => max(1, (int) env('QUEUE_RETENTION_HOURS', 168)),
+
+        /*
         | Longitud máxima, en bytes, de `failed_jobs.exception` tras el saneado (DEC-38). Cifra operativa, no legal:
         | caben la clase, el SQLSTATE, el SQL sin valores y la traza de un job típico. Se revisa con fallos reales.
         */

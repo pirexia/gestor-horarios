@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support\Console;
+
+use App\Support\Database\PlatformConnectionGuard;
+use App\Support\Organization\OrganizationResolver;
+use App\Support\Organization\OrganizationResolverUnavailable;
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Console\Command;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+
+/**
+ * Purga a demanda de las colas de UNA organización (ADR-002 §7.7, DEC-37, REQ-CORE-046).
+ *
+ * Comando de PLATAFORMA: corre con `horarios_platform` y no usa {@see RunsInOrganization} (no hay contexto de organización
+ * que fijar). Traduce el `public_id` con {@see OrganizationResolver} y borra de `jobs` y `failed_jobs` las filas cuyo
+ * `organization_id` de PRIMER nivel del payload es igual al ID interno: comparación de valor, nunca de subcadena (el
+ * filtro `like` solo acota candidatas; la decisión la toma la igualdad exacta). `job_batches` no lleva organización y
+ * se queda para la poda. Los trabajos ya reservados por un worker se OMITEN salvo `--include-reserved` (la spec no
+ * lo dice: decisión de seguridad; la salida cuenta cuántos se omitieron). Confirmación siempre, salvo `--force`; el registro lleva el
+ * actor (usuario del SO, host e instante). La salida y el registro llevan solo contadores y `event.category`, nunca payloads. La
+ * auditoría llega con el 0.9.
+ */
+final class PurgeOrganizationQueue extends Command
+{
+    public const CATEGORY = 'queue.purge.organization';
+
+    private const TABLES = ['jobs', 'failed_jobs'];
+
+    protected $signature = 'organizations:purge-queue {--organization= : public_id de la organización} {--force : no pedir confirmación} {--include-reserved : borrar también los trabajos ya reservados por un worker}';
+
+    protected $description = 'Borra los trabajos pendientes y fallidos de una organización (comando de plataforma).';
+
+    public function handle(OrganizationResolver $resolver, DatabaseManager $db): int
+    {
+        $publicId = $this->option('organization');
+
+        if (! is_string($publicId) || $publicId === '') {
+            $this->components->error(__('organizations.console.option_required'));
+
+            return self::FAILURE;
+        }
+
+        if (! Str::isUlid($publicId)) {
+            $this->components->error(__('organizations.console.invalid_format'));
+
+            return self::FAILURE;
+        }
+
+        try {
+            $organizationId = $resolver->resolve($publicId);
+        } catch (OrganizationResolverUnavailable $e) {
+            $this->components->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        if ($organizationId === null) {
+            $this->components->error(__('organizations.console.not_found'));
+
+            return self::FAILURE;
+        }
+
+        // Operación destructiva: confirmación SIEMPRE, salvo --force (sin interacción, la respuesta por defecto es «no»).
+        if (! $this->option('force') && ! $this->confirm(__('organizations.queue.confirm'))) {
+            $this->components->warn(__('organizations.queue.cancelled'));
+
+            return self::FAILURE;
+        }
+
+        $includeReserved = (bool) $this->option('include-reserved');
+        $platform = $db->connection(PlatformConnectionGuard::CONNECTION);
+        $deleted = [];
+        $reserved = 0;
+        foreach (self::TABLES as $table) {
+            [$deleted[$table], $skipped] = $this->purge($platform, $table, $organizationId, $includeReserved);
+            $reserved += $skipped;
+        }
+
+        // Rastro del actor (la auditoría de aplicación llega con el 0.9): usuario del SO, host e instante, y solo contadores.
+        Log::info(self::CATEGORY, [
+            'event.category' => self::CATEGORY,
+            'jobs' => $deleted['jobs'],
+            'failed_jobs' => $deleted['failed_jobs'],
+            'reserved_skipped' => $reserved,
+            'include_reserved' => $includeReserved,
+            'os_user' => $this->osUser(),
+            'host' => (string) gethostname(),
+            'at' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format(DATE_ATOM),
+        ]);
+        $this->components->info(__('organizations.queue.purged', ['jobs' => $deleted['jobs'], 'failed_jobs' => $deleted['failed_jobs']]));
+        if ($reserved > 0) {
+            $this->components->warn(__('organizations.queue.reserved_skipped', ['count' => $reserved]));
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function osUser(): string
+    {
+        $info = function_exists('posix_getpwuid') ? posix_getpwuid(posix_geteuid()) : false;
+
+        return is_array($info) ? $info['name'] : get_current_user();
+    }
+
+    /** @return array{int, int} [borradas, reservadas omitidas] */
+    private function purge(ConnectionInterface $platform, string $table, int $organizationId, bool $includeReserved): array
+    {
+        $ids = [];
+        $skipped = 0;
+        // Una sola pasada por clave (`id > último`): el `like` no tiene índice y con LIMIT/OFFSET el coste sería cuadrático.
+        // Los trabajos reservados (en manos de un worker) solo se borran con --include-reserved. `failed_jobs` no los tiene.
+        $reservable = $table === 'jobs';
+        $platform->table($table)
+            ->where('payload', 'like', '%"organization_id":'.$organizationId.'%')
+            ->select($reservable ? ['id', 'payload', 'reserved_at'] : ['id', 'payload'])
+            ->chunkById(500, function ($rows) use (&$ids, &$skipped, $organizationId, $reservable, $includeReserved): void {
+                foreach ($rows as $row) {
+                    $payload = json_decode((string) $row->payload, true);
+                    if (! is_array($payload) || ($payload['organization_id'] ?? null) !== $organizationId) {
+                        continue;
+                    }
+                    if ($reservable && $row->reserved_at !== null && ! $includeReserved) {
+                        $skipped++;
+
+                        continue;
+                    }
+                    $ids[] = (int) $row->id;
+                }
+            }, 'id');
+
+        $deleted = 0;
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $deleted += $platform->table($table)->whereIn('id', $chunk)->delete();
+        }
+
+        return [$deleted, $skipped];
+    }
+}

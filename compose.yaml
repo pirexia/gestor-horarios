@@ -133,6 +133,27 @@ services:
       redis:
         condition: service_healthy
 
+  # Planificador (perfil `worker`, DEC-36 y DEC-41 A): `schedule:work` ejecuta cada minuto las tareas de `routes/console.php`
+  # (poda diaria de colas) y reparte las tareas por organización. ES EL ÚNICO servicio de larga vida con DB_PLATFORM_*
+  # (enumera organizaciones y poda con horarios_platform, BYPASSRLS); el worker no las recibe. Sin DB_OWNER_*.
+  scheduler:
+    profiles: [worker]
+    image: localhost/horarios-api:dev
+    container_name: horarios-scheduler
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      <<: *api-env
+      DB_PLATFORM_USERNAME: horarios_platform
+      DB_PLATFORM_PASSWORD: ${HORARIOS_PLATFORM_PASSWORD:?falta HORARIOS_PLATFORM_PASSWORD en .env}
+    volumes:
+      - ./apps/api:/var/www/html:Z
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   # Herramientas de desarrollo (perfil `tools`): migraciones y suite de tests. Es el ÚNICO contenedor con las
   # credenciales de horarios_owner y horarios_platform; la API y el worker no las reciben (ADR-002 D1).
   #   podman compose --profile tools run --no-deps --rm tools php artisan migrate --database=pgsql_owner
