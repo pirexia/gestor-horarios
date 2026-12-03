@@ -1,6 +1,6 @@
 # CLAUDE.md — Normas de trabajo del proyecto
 
-> **Versión 0.2.1** · 2026-11-30 · Solo reglas estables; el detalle vive en `.claude/skills/` y `.claude/agents/`.
+> **Versión 0.2.2** · 2026-12-02 · Solo reglas estables; el detalle vive en `.claude/skills/` y `.claude/agents/`.
 > Proyecto: **Gestor de Horarios** (horarios, guardias, teletrabajo, ausencias y equipos; multi-organización).
 > Fuente de verdad: `PLAN-IMPLEMENTACION.md` (decisiones D-xx en §0, módulos en §6, normas laborales en §7, invariantes en §8, pasos en §12). Estado: `memory.md`.
 
@@ -114,6 +114,7 @@ Asignación: skill `asignacion-de-modelos`. Ahorro de cuota, tramos y revisiones
 - **Un subagente no lanza subagentes**: la cadena `implementer` → `traductor` → `verificador` → revisores la orquesta la sesión.
 - **Revisiones obligatorias**, una vez al final del paso, sobre el diff: `security-reviewer` en pasos críticos, `db-reviewer` con migraciones, **`labor-reviewer` en SCHED, ONCALL, TELE, ABS o CAL**, y `doc-precheck` + `doc-reviewer` al cerrar paso.
 - Delega lo que no necesite el contexto principal; reinicia la sesión por encima de ~50 % de contexto.
+- **Trámites y búsquedas no se hacen a mano en la sesión**: abrir PR e issues ya clasificados, esperar el CI, limpiar ramas y redactar el `CHANGELOG` van por `janitor` (Haiku) con las skills `pr-check` y `espera-ci`; las búsquedas e inventarios, por `explorer`. La sesión no reproduce esos procedimientos con `Bash`. Mezclar un PR sigue exigiendo la orden expresa del usuario: `janitor` espera el CI y devuelve el resultado, y mezcla solo si se lo ordena.
 
 ---
 
