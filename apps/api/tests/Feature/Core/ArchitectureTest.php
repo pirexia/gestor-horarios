@@ -3,9 +3,8 @@
 use App\Support\Organization\OrganizationModel;
 use Illuminate\Database\Eloquent\Model;
 
-// Paso 0.7 · Reglas de código del aislamiento (ADR-002 §5 y T-17). Spec §11.2, bajo REQ-CORE-002.
+// Paso 0.7 · Reglas de código del aislamiento (ADR-002 §5 y T-17). Spec §11.2 y §11.10: REQ-CORE-055 (DEC-45 A).
 //
-// HUECO DE LA SPEC: T-17 no tiene REQ propio en la spec (ver informe del tramo 2); se cubre aquí bajo REQ-CORE-002.
 // Alcance del 0.7: `app/Modules/**`, los modelos de sonda y los módulos de prueba (`tests/Fixtures/Modules`).
 
 /** @return list<string> */
@@ -42,7 +41,7 @@ function moduleCodeFiles(): array
     return phpFilesUnder(base_path('app/Modules'), base_path('tests/Fixtures/Modules'));
 }
 
-it('REQ-CORE-002 · todo modelo de organización extiende el modelo base (T-17)', function () {
+it('REQ-CORE-055 · todo modelo de organización extiende el modelo base y oculta id y organization_id (T-17)', function () {
     $models = [];
     foreach (phpFilesUnder(base_path('app/Modules'), base_path('tests/Fixtures/Modules'), base_path('tests/Fixtures/Models')) as $file) {
         $source = (string) file_get_contents($file);
@@ -78,12 +77,10 @@ function t17Files(): array
 }
 
 /**
- * Excepciones aprobadas: fichero => construcciones permitidas SOLO ahí. Lista cerrada; ampliarla exige aprobación.
- * `HealthController`: endpoint de plataforma sin datos de negocio (`select 1`, D-34, excepción explícita a INV-002).
+ * Excepciones aprobadas: fichero => construcciones permitidas SOLO ahí. Lista cerrada y VACÍA (DEC-28, REQ-CORE-055):
+ * la consulta de `GET /api/health` vive en `app/Support/Database/DatabasePing`. Ampliarla exige aprobación del usuario.
  */
-const T17_ALLOWLIST = [
-    'app/Http/Controllers/HealthController.php' => ['DB::table/select/statement/unprepared/raw/insert/update/delete'],
-];
+const T17_ALLOWLIST = [];
 
 /** Construcciones que se saltan el scope o la conexión de aplicación (T-17, sec#4): cada una con su nombre. */
 const T17_FORBIDDEN = [
@@ -109,16 +106,16 @@ function t17Violations(array $files): array
     return $result;
 }
 
-it('REQ-CORE-002 · el código de la aplicación fuera de app/Support no se salta el scope ni la conexión (T-17, lista blanca explícita)', function () {
+it('REQ-CORE-055 · el código de la aplicación fuera de app/Support no se salta el scope ni la conexión (T-17) y la lista blanca está vacía (DEC-28)', function () {
     $files = array_map(fn (string $f) => str_replace(base_path().'/', '', $f), t17Files());
     expect($files)->toContain('app/Providers/AppServiceProvider.php')                     // el alcance es todo app/, no solo Modules
         ->and($files)->not->toContain('app/Support/Organization/OrganizationScope.php');   // y app/Support queda fuera
 
     expect(array_filter(t17Violations(t17Files())))->toBe([])
-        ->and(array_keys(T17_ALLOWLIST))->toBe(['app/Http/Controllers/HealthController.php']);
+        ->and(T17_ALLOWLIST)->toBe([]);   // DEC-28: sin excepciones; el HealthController ya no consulta la base de datos
 });
 
-it('REQ-CORE-002 · el detector de T-17 detecta cada uso prohibido (control del propio test)', function (string $name, string $code) {
+it('REQ-CORE-055 · el detector de T-17 detecta cada uso prohibido (control del propio test)', function (string $name, string $code) {
     $dir = sys_get_temp_dir().'/t17-'.bin2hex(random_bytes(4));
     mkdir($dir);
     file_put_contents($dir.'/Malo.php', '<?php '.$code);
