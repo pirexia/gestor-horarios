@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Log;
  *    excepción (devolver `false` solo pausaría el worker, y quedaría vivo con estado sucio).
  *  - `JobAttempted`: se purga la conexión de plataforma para que un trabajo no herede la conexión de otro (DEC-41).
  *  - Proveedor de fallos que sanea `exception` (DEC-38).
+ *  - Comandos de mantenimiento de colas con la conexión de plataforma ({@see PlatformQueueMaintenance}, DEC-37).
  */
 final class OrganizationQueue
 {
@@ -50,6 +51,7 @@ final class OrganizationQueue
     public static function boot(Application $app): void
     {
         OrganizationPayload::register();
+        PlatformQueueMaintenance::listen($app);
 
         $events = $app['events'];
 

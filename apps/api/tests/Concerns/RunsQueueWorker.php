@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Concerns;
 
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Queue\Console\WorkCommand;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use ReflectionProperty;
 use Tests\Fixtures\Queue\ProbeJobLog;
 use Tests\Support\ProbeData;
 
@@ -28,6 +30,7 @@ trait RunsQueueWorker
     protected function setUpRunsQueueWorker(): void
     {
         config(['queue.default' => 'database']);
+        $this->routeCommandEvents();
         WorkCommand::flushState();   // la aplicación del test es nueva y el estado estático del comando viene del test anterior
         ProbeJobLog::reset();
         $this->truncateQueueTables();
@@ -36,6 +39,18 @@ trait RunsQueueWorker
             $this->truncateQueueTables();
             ProbeJobLog::reset();
         });
+    }
+
+    /**
+     * En una ejecución de tests Laravel NO reenvía los eventos de Symfony (`CommandStarting` y `CommandFinished`) a los de
+     * Laravel (`runningUnitTests()`), pero en `php artisan` sí, y de ellos depende `PlatformQueueMaintenance` (DEC-37). Se
+     * reenvían y se rehace la aplicación de consola, como en un proceso real.
+     */
+    private function routeCommandEvents(): void
+    {
+        $kernel = $this->app->make(Kernel::class);
+        $kernel->rerouteSymfonyCommandEvents();
+        (new ReflectionProperty($kernel, 'artisan'))->setValue($kernel, null);
     }
 
     public function truncateQueueTables(): void
