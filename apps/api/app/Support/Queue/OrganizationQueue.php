@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Log;
  *  - `JobProcessing`: un trabajo cuyo manejador no es el de la cola de Laravel (encolado en crudo) falla sin ejecutarse.
  *  - `Looping`: contexto o transacción residuales antes del siguiente trabajo -> el worker se detiene LANZANDO la
  *    excepción (devolver `false` solo pausaría el worker, y quedaría vivo con estado sucio).
- *  - `JobAttempted`: se purga `pgsql_platform` para que un trabajo no herede la conexión de otro (DEC-41).
+ *  - `JobAttempted`: se purga la conexión de plataforma para que un trabajo no herede la conexión de otro (DEC-41).
  *  - Proveedor de fallos que sanea `exception` (DEC-38).
  */
 final class OrganizationQueue
