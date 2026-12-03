@@ -51,6 +51,12 @@ WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r) \gexec
 SELECT format('ALTER ROLE horarios_owner LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L', :'owner_pw') \gexec
 -- horarios_app: API, worker y toda la suite de tests.
 SELECT format('ALTER ROLE horarios_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L', :'app_pw') \gexec
+-- Topes de sesión de horarios_app (db H6, REQ-CORE-011): con una transacción por job (`runFor()`), un job colgado
+-- retendría bloqueos y la fila reservada de `jobs`. Valores generosos: no se espera una sentencia de más de unos
+-- segundos ni una transacción ociosa de minutos. No afectan a las migraciones (horarios_owner) ni a la plataforma.
+-- Un job pesado se trocea en lotes cortos; no se sube el tope. Se aplican a las sesiones NUEVAS.
+ALTER ROLE horarios_app SET idle_in_transaction_session_timeout = '5min';
+ALTER ROLE horarios_app SET statement_timeout = '5min';
 -- horarios_platform: solo comandos, tareas y jobs de plataforma; nunca una petición HTTP.
 SELECT format('ALTER ROLE horarios_platform LOGIN NOSUPERUSER BYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L', :'platform_pw') \gexec
 SQL

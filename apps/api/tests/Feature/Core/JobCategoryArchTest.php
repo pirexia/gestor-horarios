@@ -6,6 +6,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Mail\Mailable;
+use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Notifications\Notification;
 
 // Paso 0.7 · Categoría de los trabajos en cola (ADR-002 §7.2, DEC-35, REQ-CORE-041). Spec §11.6 y §11.10.
@@ -36,6 +37,19 @@ final class PlatformProbeListener implements PlatformJob, ShouldQueue {}
 final class PlatformProbeMail extends Mailable implements PlatformJob, ShouldQueue {}
 
 final class PlatformProbeNotification extends Notification implements PlatformJob, ShouldQueue {}
+
+final class SlowProbeJob implements OrganizationJob, ShouldQueue
+{
+    use Dispatchable, Queueable;
+
+    public int $timeout = 120;
+}
+
+#[Timeout(90)]
+final class SlowAttributeProbeJob implements OrganizationJob, ShouldQueue
+{
+    use Dispatchable, Queueable;
+}
 
 final class CompliantProbeJob implements OrganizationJob, ShouldQueue
 {
@@ -157,3 +171,43 @@ arch('REQ-CORE-041 · el job de plataforma de los fixtures no es de organizació
     ->expect('Tests\Fixtures\Queue\ProbePlatformJob')
     ->not->toImplement(OrganizationJob::class)
     ->toImplement(PlatformJob::class);
+
+/**
+ * Un job cuyo `timeout` no es menor que `retry_after` de la cola sería reservado por otro worker mientras aún corre (db H6).
+ *
+ * @param  list<class-string>  $classes
+ * @return list<string>
+ */
+function jobTimeoutViolations(array $classes, int $retryAfter): array
+{
+    $violations = [];
+    foreach ($classes as $class) {
+        $reflection = new ReflectionClass($class);
+        if (! $reflection->implementsInterface(ShouldQueue::class) || $reflection->isAbstract()) {
+            continue;
+        }
+        $timeout = $reflection->hasProperty('timeout') ? ($reflection->getProperty('timeout')->getDefaultValue()) : null;
+        $attribute = $reflection->getAttributes(Timeout::class)[0] ?? null;
+        $timeout = $attribute?->newInstance()->timeout ?? $timeout;
+
+        if (is_int($timeout) && $timeout >= $retryAfter) {
+            $violations[] = "{$class}: timeout {$timeout} no es menor que retry_after {$retryAfter}";
+        }
+    }
+
+    return $violations;
+}
+
+it('REQ-CORE-011 · el timeout de todo job de app/ y de los fixtures es menor que retry_after de la cola database (db H6)', function () {
+    $retryAfter = (int) config('queue.connections.database.retry_after');
+    $classes = queueClassesUnder(base_path('app'), base_path('tests/Fixtures'));
+
+    expect($retryAfter)->toBe(90)
+        ->and(Tests\Fixtures\Queue\ProbeOrganizationJob::class)->toBeIn($classes)
+        ->and(jobTimeoutViolations($classes, $retryAfter))->toBe([]);
+});
+
+it('REQ-CORE-011 · el detector de timeout rechaza el atributo y la propiedad iguales o mayores que retry_after', function () {
+    expect(jobTimeoutViolations([SlowProbeJob::class, SlowAttributeProbeJob::class], 90))->toHaveCount(2)
+        ->and(jobTimeoutViolations([CompliantProbeJob::class], 90))->toBe([]);
+});

@@ -34,6 +34,9 @@ final class ProbeOrganizationJob implements OrganizationJob, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
+    /** Menor que `retry_after` de la cola (REQ-CORE-011, db H6): si no, otro worker reservaría el job mientras corre. */
+    public int $timeout = 60;
+
     public function __construct(public readonly string $mode = 'record', public readonly string $value = 'P-JOB') {}
 
     public function handle(): void

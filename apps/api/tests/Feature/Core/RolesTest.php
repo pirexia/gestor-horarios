@@ -47,6 +47,17 @@ it('REQ-CORE-007 · horarios_app no es superusuario ni tiene BYPASSRLS, CREATERO
         ->and(DB::selectOne("select has_database_privilege('horarios_app', current_database(), 'TEMPORARY') as t")->t)->toBeFalse();
 });
 
+it('REQ-CORE-011 · horarios_app tiene tope de transacción ociosa y de sentencia, y horarios_owner (migraciones) no (db H6, infra/postgres/init-roles.sh)', function () {
+    $settings = fn (string $text): array => $text === '{}' ? [] : explode(',', trim($text, '{}'));
+
+    $app = $settings((string) DB::selectOne("select rolconfig::text as c from pg_roles where rolname = 'horarios_app'")->c);
+    $owner = $settings((string) (DB::selectOne("select coalesce(rolconfig::text, '{}') as c from pg_roles where rolname = 'horarios_owner'")->c));
+
+    expect($app)->toContain('idle_in_transaction_session_timeout=5min', 'statement_timeout=5min')
+        ->and(implode(',', $owner))->not->toContain('statement_timeout');
+    expect(DB::selectOne('show statement_timeout')->statement_timeout)->toBe('5min');
+});
+
 it('REQ-CORE-029 · la conexión por defecto de la suite, la API y el worker es horarios_app', function () {
     expect(config('database.default'))->toBe('pgsql')
         ->and(config('database.connections.pgsql.username'))->toBe('horarios_app')
