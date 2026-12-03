@@ -1,6 +1,8 @@
 <?php
 
 use Symfony\Component\Process\Process;
+use Symfony\Component\Yaml\Yaml;
+use Tests\Fixtures\E2E\E2ESeedGuard;
 use Tests\Fixtures\E2E\E2EServerDecision;
 
 // Paso 0.7 · Servidor del E2E real y imagen de producción sin tests/ (DEC-30, DEC-43; REQ-CORE-050, REQ-CORE-054).
@@ -71,7 +73,7 @@ it('REQ-CORE-050 · DEC-43: routes/ no contiene nada de pruebas y la imagen de p
     $containerfile = (string) file_get_contents($containerPath);
 
     expect(file_exists(base_path('routes/testing.php')))->toBeFalse()
-        ->and($ignore)->toContain('tests')->toContain('phpunit.xml')
+        ->and($ignore)->toContain('tests')->toContain('phpunit.xml')->toContain('.phpunit.result.cache')
         // La etapa `build` falla si .dockerignore deja pasar tests/ (comprobación explícita).
         ->and($containerfile)->toContain('[ -e tests ] || [ -e phpunit.xml ]');
 });
@@ -135,4 +137,71 @@ it('REQ-CORE-054 · el router con variable válida en testing registra las rutas
     [$status, $body] = e2eServerGet(['APP_ENV' => 'testing', E2E_VARIABLE => '999999'], '/api/_testing/probe-parents');
 
     expect($status)->toBe(200)->and(json_decode($body, true))->toBe(['data' => []]);
+});
+
+it('REQ-CORE-054 · la siembra solo corre en testing, contra una base _test o _e2e y en un servidor local', function () {
+    $ok = ['APP_ENV' => 'testing', 'DB_DATABASE' => 'horarios_e2e', 'DB_HOST' => '127.0.0.1'];
+
+    expect(E2ESeedGuard::refusal($ok))->toBeNull()
+        ->and(E2ESeedGuard::refusal(['DB_DATABASE' => 'horarios_test', 'DB_HOST' => 'postgres'] + $ok))->toBeNull();
+
+    foreach ([['APP_ENV' => 'local'], ['DB_DATABASE' => 'horarios'], ['DB_DATABASE' => 'horarios_test_prod'], ['DB_HOST' => 'db.example.com'], ['DB_HOST' => ''], ['DB_HOST' => '10.0.0.5']] as $override) {
+        expect(E2ESeedGuard::refusal($override + $ok))->toBeString();
+    }
+});
+
+it('REQ-CORE-054 · seed.php se niega a correr contra un servidor que no es local, antes de abrir ninguna conexión', function () {
+    $process = new Process([PHP_BINARY, 'tests/Fixtures/E2E/seed.php'], base_path(), [
+        'APP_ENV' => 'testing', 'DB_DATABASE' => 'horarios_test', 'DB_HOST' => 'db.example.com', 'E2E_MANIFEST' => sys_get_temp_dir().'/no-debe-existir.json',
+    ]);
+    $process->run();
+
+    expect($process->getExitCode())->toBe(1)->and($process->getErrorOutput())->toContain('DB_HOST debe ser local')
+        ->and(file_exists(sys_get_temp_dir().'/no-debe-existir.json'))->toBeFalse();
+});
+
+it('REQ-CORE-054 · start.sh se niega a arrancar las APIs con credenciales de owner o de plataforma, o sin manifiesto', function (array $environment, string $message) {
+    $manifest = tempnam(sys_get_temp_dir(), 'e2e');
+    file_put_contents($manifest, '{"organizations":{"A":{"internalId":1},"B":{"internalId":2}}}');
+
+    $process = new Process(['bash', 'tests/Fixtures/E2E/start.sh'], base_path(), array_merge(
+        ['E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2', 'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false],
+        $environment,
+    ));
+    $process->run();
+    unlink($manifest);
+
+    expect($process->getExitCode())->toBe(1)->and($process->getErrorOutput())->toContain($message);
+})->with([
+    'owner' => [['DB_OWNER_PASSWORD' => 'x'], 'DB_OWNER_PASSWORD'],
+    'plataforma' => [['DB_PLATFORM_USERNAME' => 'x'], 'DB_PLATFORM_USERNAME'],
+    'sin manifiesto' => [['E2E_MANIFEST' => '/no/existe.json'], 'no existe el manifiesto'],
+]);
+
+it('REQ-CORE-054 · compose: solo e2e-seed recibe credenciales de owner y plataforma, nunca e2e-api', function () {
+    $path = base_path('../../compose.yaml');
+    if (! is_file($path)) {
+        $this->markTestSkipped('El repositorio completo no está montado (en el contenedor solo está apps/api).');
+    }
+    $services = Yaml::parse((string) file_get_contents($path))['services'];
+    $credentials = ['DB_OWNER_USERNAME', 'DB_OWNER_PASSWORD', 'DB_PLATFORM_USERNAME', 'DB_PLATFORM_PASSWORD'];
+
+    expect(array_keys($services['e2e-seed']['environment']))->toContain(...$credentials)
+        ->and(array_intersect($credentials, array_keys($services['e2e-api']['environment'])))->toBe([]);
+});
+
+it('REQ-CORE-054 · workflow: las credenciales de owner y plataforma solo existen en el paso de siembra', function () {
+    $path = base_path('../../.github/workflows/ci-e2e-real.yml');
+    if (! is_file($path)) {
+        $this->markTestSkipped('El repositorio completo no está montado (en el contenedor solo está apps/api).');
+    }
+    $job = Yaml::parse((string) file_get_contents($path))['jobs']['e2e-real'];
+    $withCredentials = static fn (array $step): bool => preg_grep('/^DB_(OWNER|PLATFORM)_/', array_keys($step['env'] ?? [])) !== [];
+
+    expect(array_keys($job['env']))->not->toContain('DB_OWNER_USERNAME')->not->toContain('DB_PLATFORM_USERNAME');
+
+    $seeding = array_values(array_filter($job['steps'], $withCredentials));
+    expect($seeding)->toHaveCount(1)
+        ->and($seeding[0]['run'])->toContain('tests/Fixtures/E2E/seed.php')
+        ->and($seeding[0]['run'])->not->toContain('composer');
 });

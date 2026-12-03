@@ -177,13 +177,39 @@ services:
       redis:
         condition: service_healthy
 
-  # APIs del E2E real de aislamiento (perfil `e2e`, paso 0.7, DEC-30 a DEC-33; REQ-CORE-054). Siembra la base de tests
-  # (horarios_test: la suite de Pest la recrea, no se ejecutan a la vez) y levanta dos procesos con el router de
-  # tests/Fixtures/E2E/server.php: A en 8021, B en 8022 y, sin variable (la API "de la SPA" del E2E), 8023 (solo 127.0.0.1). Este contenedor recibe DB_OWNER_* y
-  # DB_PLATFORM_* para sembrar; los procesos de API los pierden (start.sh). 
-  #   podman compose --profile e2e up -d e2e-api
+  # E2E real de aislamiento (perfil `e2e`, paso 0.7, DEC-30 a DEC-33; REQ-CORE-054). SOLO LOCAL Y TEMPORAL: las APIs de
+  # A y B no tienen autenticación (la organización sale de una variable del proceso) y quedan accesibles desde
+  # `horarios-net`; con APP_DEBUG verdadero devuelven trazas. Páralas al terminar. Dos pasos:
+  #   1. podman compose --profile e2e run --no-deps --rm e2e-seed     (un solo uso: migra y siembra `horarios_test`;
+  #      Pest la recrea, no se ejecutan a la vez)
+  #   2. podman compose --profile e2e up -d --no-deps e2e-api          (A en 8021, B en 8022 y, sin variable, 8023)
   #   E2E_REAL=1 E2E_MANIFEST=$PWD/apps/api/storage/framework/testing/e2e-manifest.json \
   #     E2E_API_A_URL=http://127.0.0.1:8021 E2E_API_B_URL=http://127.0.0.1:8022 E2E_BASE_URL=http://127.0.0.1:8023 npm run test:e2e:real   (en apps/web)
+  #   podman compose --profile e2e stop e2e-api
+  # Solo e2e-seed recibe DB_OWNER_* y DB_PLATFORM_* (ADR-002 D1); e2e-api solo las de horarios_app.
+  e2e-seed:
+    profiles: [e2e]
+    image: localhost/horarios-api:dev
+    container_name: horarios-e2e-seed
+    working_dir: /var/www/html
+    command: ["php", "tests/Fixtures/E2E/seed.php"]
+    environment:
+      <<: *api-env
+      APP_ENV: testing
+      DB_DATABASE: horarios_test
+      DB_OWNER_USERNAME: horarios_owner
+      DB_OWNER_PASSWORD: ${HORARIOS_OWNER_PASSWORD:?falta HORARIOS_OWNER_PASSWORD en .env}
+      DB_PLATFORM_USERNAME: horarios_platform
+      DB_PLATFORM_PASSWORD: ${HORARIOS_PLATFORM_PASSWORD:?falta HORARIOS_PLATFORM_PASSWORD en .env}
+      E2E_MANIFEST: /var/www/html/storage/framework/testing/e2e-manifest.json
+    volumes:
+      - ./apps/api:/var/www/html:Z
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   e2e-api:
     profiles: [e2e]
     image: localhost/horarios-api:dev
@@ -195,10 +221,6 @@ services:
       APP_ENV: testing
       DB_DATABASE: horarios_test
       SESSION_DRIVER: array
-      DB_OWNER_USERNAME: horarios_owner
-      DB_OWNER_PASSWORD: ${HORARIOS_OWNER_PASSWORD:?falta HORARIOS_OWNER_PASSWORD en .env}
-      DB_PLATFORM_USERNAME: horarios_platform
-      DB_PLATFORM_PASSWORD: ${HORARIOS_PLATFORM_PASSWORD:?falta HORARIOS_PLATFORM_PASSWORD en .env}
       E2E_MANIFEST: /var/www/html/storage/framework/testing/e2e-manifest.json
       E2E_HOST: 0.0.0.0
       E2E_PORT_A: "8001"

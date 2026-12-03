@@ -8,14 +8,15 @@
 |   E2E_MANIFEST=/ruta/manifiesto.json php tests/Fixtures/E2E/seed.php
 |
 | Es el ÚNICO paso del E2E con credenciales de `horarios_owner` y `horarios_platform` (DB_OWNER_*, DB_PLATFORM_*): los
-| procesos de API solo reciben las de `horarios_app`. Se niega a correr si APP_ENV no es `testing` o si la base no
-| termina en `_test` o `_e2e` (protege la base de desarrollo). Migra DESDE CERO con `pgsql_owner` las migraciones del
+| procesos de API solo reciben las de `horarios_app`. Se niega a correr si APP_ENV no es `testing`, si la base no
+| termina en `_test` o `_e2e` o si DB_HOST no es local (E2ESeedGuard: protege la base de desarrollo y las ajenas). Migra DESDE CERO con `pgsql_owner` las migraciones del
 | producto y las de `tests/Fixtures/Database/migrations`, siembra «Organización Ficticia A» y «B» con `ProbeData` y
 | escribe el manifiesto (public_id, códigos, centinelas sintéticos e ID internos). Nunca datos reales.
 */
 
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
+use Tests\Fixtures\E2E\E2ESeedGuard;
 use Tests\Support\ProbeData;
 
 $root = dirname(__DIR__, 3);
@@ -27,19 +28,16 @@ $fail = static function (string $message): never {
     exit(1);
 };
 
-$environment = getenv('APP_ENV') ?: '';
-$database = getenv('DB_DATABASE') ?: '';
 $manifestPath = getenv('E2E_MANIFEST') ?: '';
 
-if ($environment !== 'testing') {
-    $fail('se niega a correr: APP_ENV debe ser «testing» (es «'.$environment.'»).');
-}
-if (preg_match('/_(test|e2e)$/', $database) !== 1) {
-    $fail('se niega a correr: DB_DATABASE debe terminar en «_test» o «_e2e» (es «'.$database.'»).');
+$refusal = E2ESeedGuard::refusal(getenv());
+if ($refusal !== null) {
+    $fail('se niega a correr: '.$refusal);
 }
 if ($manifestPath === '') {
     $fail('falta E2E_MANIFEST (ruta del manifiesto JSON).');
 }
+$database = getenv('DB_DATABASE');
 
 $app = require $root.'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();

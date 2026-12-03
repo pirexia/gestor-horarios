@@ -74,10 +74,16 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      # DEC-30 a DEC-32: siembra (único paso con owner y plataforma) y tres APIs con el router del E2E:
-      # 8000 sin variable (la que va detrás de la SPA), 8001 como A y 8002 como B. start.sh quita las credenciales de
-      # owner y plataforma a los procesos de API.
-      - name: API real (siembra y tres procesos)
+      # DEC-30 a DEC-32, en pasos separados para que las credenciales de owner y plataforma vivan solo en la siembra:
+      # composer sin credenciales, siembra con ellas, y tres APIs sin ellas (start.sh se niega si las recibe):
+      # 8000 sin variable (la que va detrás de la SPA), 8001 como A y 8002 como B.
+      - name: API real (dependencias)
+        working-directory: apps/api
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env
+          php artisan key:generate
+      - name: API real (siembra; único paso con owner y plataforma)
         working-directory: apps/api
         env:
           DB_OWNER_USERNAME: horarios_owner
@@ -85,13 +91,15 @@ jobs:
           DB_PLATFORM_USERNAME: horarios_platform
           DB_PLATFORM_PASSWORD: ci-platform-solo-para-tests
           E2E_MANIFEST: ${{ runner.temp }}/e2e-manifest.json
+        run: php tests/Fixtures/E2E/seed.php
+      - name: API real (tres procesos, sin credenciales de owner ni plataforma)
+        working-directory: apps/api
+        env:
+          E2E_MANIFEST: ${{ runner.temp }}/e2e-manifest.json
           E2E_PORT_NONE: "8000"
           E2E_PORT_A: "8001"
           E2E_PORT_B: "8002"
         run: |
-          composer install --no-interaction --prefer-dist --no-progress
-          cp .env.example .env
-          php artisan key:generate
           nohup bash tests/Fixtures/E2E/start.sh > "$RUNNER_TEMP/api.log" 2>&1 &
           for port in 8000 8001 8002; do
             ok=0
