@@ -47,6 +47,17 @@ it('REQ-CORE-007 · horarios_app no es superusuario ni tiene BYPASSRLS, CREATERO
         ->and(DB::selectOne("select has_database_privilege('horarios_app', current_database(), 'TEMPORARY') as t")->t)->toBeFalse();
 });
 
+it('REQ-CORE-011 · horarios_app tiene tope de transacción ociosa y de sentencia, y horarios_owner (migraciones) no (db H6, infra/postgres/init-roles.sh)', function () {
+    $settings = fn (string $text): array => $text === '{}' ? [] : explode(',', trim($text, '{}'));
+
+    $app = $settings((string) DB::selectOne("select rolconfig::text as c from pg_roles where rolname = 'horarios_app'")->c);
+    $owner = $settings((string) (DB::selectOne("select coalesce(rolconfig::text, '{}') as c from pg_roles where rolname = 'horarios_owner'")->c));
+
+    expect($app)->toContain('idle_in_transaction_session_timeout=5min', 'statement_timeout=5min')
+        ->and(implode(',', $owner))->not->toContain('statement_timeout');
+    expect(DB::selectOne('show statement_timeout')->statement_timeout)->toBe('5min');
+});
+
 it('REQ-CORE-029 · la conexión por defecto de la suite, la API y el worker es horarios_app', function () {
     expect(config('database.default'))->toBe('pgsql')
         ->and(config('database.connections.pgsql.username'))->toBe('horarios_app')
@@ -175,6 +186,34 @@ it('REQ-CORE-044 · failed_jobs solo admite INSERT a horarios_app; platform cons
         ->and($state(fn () => DB::update("update failed_jobs set queue = 'x'")))->toBe('42501')
         ->and($state(fn () => DB::delete('delete from failed_jobs')))->toBe('42501')
         ->and($state(fn () => DB::insert("insert into failed_jobs (uuid, connection, queue, payload, exception) values ('00000000-0000-0000-0000-000000000001', 'database', 'default', '{}', 'sintético')")))->toBe('ok');
+});
+
+it('REQ-CORE-044 · privilegios de las tres tablas de colas: app con DML en jobs y job_batches y uso de sus secuencias, plataforma con SELECT y DELETE, nadie con TRUNCATE (DEC-37)', function () {
+    $has = fn (string $role, string $table, string $privilege): bool => DB::selectOne('select has_table_privilege(?, ?, ?) as ok', [$role, $table, $privilege])->ok;
+
+    foreach (['jobs', 'job_batches'] as $table) {
+        foreach (['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as $privilege) {
+            expect($has('horarios_app', $table, $privilege))->toBeTrue("horarios_app debe tener {$privilege} sobre {$table}");
+        }
+    }
+    foreach (['jobs', 'job_batches', 'failed_jobs'] as $table) {
+        foreach (['horarios_app', 'horarios_platform'] as $role) {
+            expect($has($role, $table, 'TRUNCATE'))->toBeFalse("{$role} no debe tener TRUNCATE sobre {$table}");
+        }
+        foreach (['SELECT', 'DELETE'] as $privilege) {
+            expect($has('horarios_platform', $table, $privilege))->toBeTrue("horarios_platform debe tener {$privilege} sobre {$table}");   // poda, purga, queue:failed y queue:retry
+        }
+    }
+    // `queue:retry` vuelve a encolar: horarios_platform conserva su INSERT en jobs (db H1).
+    expect($has('horarios_platform', 'jobs', 'INSERT'))->toBeTrue('horarios_platform debe conservar INSERT sobre jobs');
+
+    foreach (['jobs_id_seq', 'failed_jobs_id_seq'] as $sequence) {
+        expect(DB::selectOne("select has_sequence_privilege('horarios_app', ?, 'USAGE') as ok", [$sequence])->ok)->toBeTrue("horarios_app debe usar {$sequence}");
+    }
+
+    // En ejecución: la API encola (INSERT en jobs con su secuencia) y el worker borra, como horarios_app.
+    DB::insert("insert into jobs (queue, payload, attempts, available_at, created_at) values ('default', '{}', 0, 0, 0)");
+    expect(DB::delete('delete from jobs'))->toBe(1);
 });
 
 it('REQ-CORE-007 · ni horarios_app ni horarios_platform escriben en la tabla migrations', function () {

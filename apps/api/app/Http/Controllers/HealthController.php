@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Support\Database\DatabasePing;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 use Throwable;
@@ -20,6 +20,8 @@ use Throwable;
  */
 final class HealthController extends Controller
 {
+    public function __construct(private readonly DatabasePing $databasePing) {}
+
     public function __invoke(): JsonResponse
     {
         $failures = [];
@@ -46,7 +48,7 @@ final class HealthController extends Controller
 
     private function database(): void
     {
-        DB::select('select 1');
+        $this->databasePing->ping();
     }
 
     private function redis(): void

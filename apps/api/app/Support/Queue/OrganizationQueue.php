@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support\Queue;
+
+use App\Support\Database\PlatformConnectionGuard;
+use App\Support\Organization\OrganizationContext;
+use App\Support\Queue\Failed\SanitizingFailedJobProvider;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Queue\CallQueuedHandler;
+use Illuminate\Queue\Events\JobAttempted;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\Looping;
+use Illuminate\Queue\Failed\DatabaseUuidFailedJobProvider;
+use Illuminate\Queue\Jobs\JobName;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Cableado de las colas por organización (ADR-002 §7, DEC-35 a DEC-41).
+ *
+ *  - Estampado de `organization_id` en el payload (REQ-CORE-042).
+ *  - Manejador de la cola que aplica el contrato y envuelve el trabajo en `runFor()` (DEC-39 A).
+ *  - `JobProcessing`: un trabajo cuyo manejador no es el de la cola de Laravel (encolado en crudo) falla sin ejecutarse.
+ *  - `Looping`: contexto o transacción residuales antes del siguiente trabajo -> el worker se detiene LANZANDO la
+ *    excepción (devolver `false` solo pausaría el worker, y quedaría vivo con estado sucio).
+ *  - `JobAttempted`: se purga la conexión de plataforma para que un trabajo no herede la conexión de otro (DEC-41).
+ *  - Proveedor de fallos que sanea `exception` (DEC-38).
+ */
+final class OrganizationQueue
+{
+    public const RESIDUAL_CATEGORY = 'queue.worker.residual_context';
+
+    public static function register(Application $app): void
+    {
+        $app->bind(CallQueuedHandler::class, OrganizationCallQueuedHandler::class);
+
+        $app->extend('queue.failer', static function (mixed $provider, Application $app): mixed {
+            if (! $provider instanceof DatabaseUuidFailedJobProvider) {
+                return $provider;
+            }
+
+            $config = $app['config']['queue.failed'];
+
+            return new SanitizingFailedJobProvider($app['db'], $config['database'], $config['table'], $app['config']);
+        });
+    }
+
+    public static function boot(Application $app): void
+    {
+        OrganizationPayload::register();
+
+        $events = $app['events'];
+
+        $events->listen(JobProcessing::class, static function (JobProcessing $event) use ($app): void {
+            [$handler] = JobName::parse($event->job->payload()['job'] ?? '');
+            if ($handler !== CallQueuedHandler::class) {
+                JobContract::reject($event->job, QueueContractViolation::rawHandler());
+
+                return;
+            }
+
+            // Si alguien rebinda el manejador, ningún trabajo corre sin el contrato (fallo en cerrado).
+            // @phpstan-ignore instanceof.alwaysTrue (Larastan lee el bind de register(); en ejecución alguien puede rebindarlo)
+            if (! $app->make(CallQueuedHandler::class) instanceof OrganizationCallQueuedHandler) {
+                JobContract::reject($event->job, QueueContractViolation::handlerNotReplaced());
+            }
+        });
+
+        $events->listen(Looping::class, static function () use ($app): void {
+            if ($app->make(OrganizationContext::class)->hasContext() || DB::connection()->transactionLevel() > 0) {
+                Log::critical(self::RESIDUAL_CATEGORY, ['event.category' => self::RESIDUAL_CATEGORY]);
+
+                throw ResidualOrganizationContext::make();
+            }
+        });
+
+        $events->listen(JobAttempted::class, static function (): void {
+            DB::purge(PlatformConnectionGuard::CONNECTION);
+        });
+    }
+}

@@ -1,6 +1,6 @@
 <?php
 
-use Illuminate\Support\Facades\DB;
+use App\Support\Database\DatabasePing;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 
@@ -13,7 +13,7 @@ it('responde ok cuando PostgreSQL y Redis funcionan', function () {
 });
 
 it('responde 503 sin detalle cuando falla la base de datos', function () {
-    DB::shouldReceive('select')->once()->andThrow(new RuntimeException('secreto-interno'));
+    $this->mock(DatabasePing::class)->shouldReceive('ping')->once()->andThrow(new RuntimeException('secreto-interno'));
     Log::spy();
 
     $response = $this->getJson('/api/health')

@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Modules\ModuleLoader;
+use App\Support\Queue\Failed\SanitizedExceptionReporter;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
         //
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Las excepciones con valores o secretos en el mensaje se registran saneadas (REQ-CORE-043, sec M2).
+        $exceptions->reportable(SanitizedExceptionReporter::report(...));
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
