@@ -21,6 +21,10 @@ use Illuminate\Routing\Events\Routing;
  * núcleo HTTP haya empezado a manejar una petición (`requestStartedAt()`, que también cubre un middleware global
  * y las peticiones simuladas de los tests).
  *
+ * También la prohíbe mientras el worker ejecuta un trabajo de organización (DEC-41, REQ-CORE-056): solo los jobs de la
+ * lista cerrada de plataforma pueden usarla. Tras cada trabajo se purga (`JobAttempted`), para que uno de organización no
+ * herede una conexión ya resuelta por uno de plataforma.
+ *
  * Limitación conocida: una conexión ya resuelta ANTES de la petición dentro del mismo proceso solo se purga al
  * entrar en el enrutador y al terminar; un middleware global que la use habiéndola resuelto antes no pasaría por
  * la guarda. En PHP-FPM no ocurre (un proceso por petición, fuera de consola).
@@ -28,6 +32,9 @@ use Illuminate\Routing\Events\Routing;
 final class PlatformConnectionGuard
 {
     public const CONNECTION = 'pgsql_platform';
+
+    /** Trabajos de organización en curso en este proceso (DEC-41, REQ-CORE-056); lo fijan y limpian los manejadores del worker. */
+    private int $organizationJobs = 0;
 
     public function __construct(private readonly Application $app) {}
 
@@ -44,6 +51,10 @@ final class PlatformConnectionGuard
                     throw PlatformConnectionForbidden::duringHttpRequest();
                 }
 
+                if ($guard->processingOrganizationJob()) {
+                    throw PlatformConnectionForbidden::duringOrganizationJob();
+                }
+
                 /** @var ConnectionFactory $factory */
                 $factory = $app->make('db.factory');
 
@@ -55,6 +66,22 @@ final class PlatformConnectionGuard
             $events->listen(Routing::class, static fn () => $db->purge(self::CONNECTION));
             $events->listen(RequestHandled::class, static fn () => $db->purge(self::CONNECTION));
         });
+    }
+
+    /** Un trabajo de organización entra en ejecución (DEC-41): hasta que salga, `pgsql_platform` no puede resolverse. */
+    public function enterOrganizationJob(): void
+    {
+        $this->organizationJobs++;
+    }
+
+    public function leaveOrganizationJob(): void
+    {
+        $this->organizationJobs = max(0, $this->organizationJobs - 1);
+    }
+
+    public function processingOrganizationJob(): bool
+    {
+        return $this->organizationJobs > 0;
     }
 
     public function servingHttpRequest(): bool

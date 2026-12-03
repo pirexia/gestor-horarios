@@ -12,6 +12,7 @@ use App\Support\Organization\DenyingRequestOrganizationResolver;
 use App\Support\Organization\OrganizationContext;
 use App\Support\Organization\OrganizationResolver;
 use App\Support\Organization\RequestOrganizationResolver;
+use App\Support\Queue\OrganizationQueue;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Support\ServiceProvider;
 
@@ -37,6 +38,9 @@ class AppServiceProvider extends ServiceProvider
         // estado del servidor, nunca de la petición, y lo registra solo la suite de tests, de modo que
         // nada de `app/` lo conoce ni existe en ningún entorno de la aplicación (REQ-CORE-050, 052).
         $this->app->bind(RequestOrganizationResolver::class, DenyingRequestOrganizationResolver::class);
+
+        // Colas por organización (ADR-002 §7): manejador de la cola con contrato y runFor(), proveedor de fallos saneado.
+        OrganizationQueue::register($this->app);
     }
 
     public function boot(): void
@@ -46,6 +50,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Solo `redis` y `database` aíslan la caché por organización (DEC-26); falla en cerrado al arrancar.
         OrganizationCacheGuard::assert($this->app['config'], $this->app->environment());
+
+        // Estampado de organization_id en el payload y ganchos del worker (ADR-002 §7.1 y §7.3).
+        OrganizationQueue::boot($this->app);
 
         // Sin contexto la caché usa el prefijo `platform:` desde el arranque (ADR-002 §8).
         $this->app->make(OrganizationContext::class);
