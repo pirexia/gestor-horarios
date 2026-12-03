@@ -72,3 +72,21 @@ jobs:
       - run: composer lint
       - run: composer analyse
       - run: composer test
+  # DEC-43: la imagen de producción se construye y se inspecciona (sin tests/, phpunit.xml, cachés de pruebas ni rutas
+  # de prueba). Job aparte: corre en paralelo y no alarga el check requerido `api`. Sin acciones de terceros.
+  image-prod:
+    name: Imagen de producción sin tests/
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Construir la etapa prod
+        run: docker build --target prod -f infra/containers/api/Containerfile -t horarios-api:prod-check apps/api
+      - name: Comprobar que no lleva material de pruebas
+        run: |
+          docker run --rm --entrypoint sh horarios-api:prod-check -c '
+            for path in tests phpunit.xml .phpunit.result.cache routes/testing.php storage/framework/testing; do
+              if [ -e "/var/www/html/$path" ]; then echo "La imagen prod contiene $path (DEC-43)" >&2; exit 1; fi
+            done
+            test -d /var/www/html/app'

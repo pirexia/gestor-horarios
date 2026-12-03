@@ -13,3 +13,6 @@ storage/framework/views/*
 tests
 phpunit.xml
 storage/framework/testing
+.phpunit.result.cache
+phpunit.xml.dist
+coverage
