@@ -177,6 +177,31 @@ it('REQ-CORE-044 · failed_jobs solo admite INSERT a horarios_app; platform cons
         ->and($state(fn () => DB::insert("insert into failed_jobs (uuid, connection, queue, payload, exception) values ('00000000-0000-0000-0000-000000000001', 'database', 'default', '{}', 'sintético')")))->toBe('ok');
 });
 
+it('REQ-CORE-044 · privilegios de las tres tablas de colas: app con DML en jobs y job_batches y uso de sus secuencias, plataforma con SELECT y DELETE, nadie con TRUNCATE (DEC-37)', function () {
+    $has = fn (string $role, string $table, string $privilege): bool => DB::selectOne('select has_table_privilege(?, ?, ?) as ok', [$role, $table, $privilege])->ok;
+
+    foreach (['jobs', 'job_batches'] as $table) {
+        foreach (['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as $privilege) {
+            expect($has('horarios_app', $table, $privilege))->toBeTrue("horarios_app debe tener {$privilege} sobre {$table}");
+        }
+    }
+    foreach (['jobs', 'job_batches', 'failed_jobs'] as $table) {
+        foreach (['horarios_app', 'horarios_platform'] as $role) {
+            expect($has($role, $table, 'TRUNCATE'))->toBeFalse("{$role} no debe tener TRUNCATE sobre {$table}");
+        }
+        foreach (['SELECT', 'DELETE'] as $privilege) {
+            expect($has('horarios_platform', $table, $privilege))->toBeTrue("horarios_platform debe tener {$privilege} sobre {$table}");   // poda, purga, queue:failed y queue:retry
+        }
+    }
+    foreach (['jobs_id_seq', 'failed_jobs_id_seq'] as $sequence) {
+        expect(DB::selectOne("select has_sequence_privilege('horarios_app', ?, 'USAGE') as ok", [$sequence])->ok)->toBeTrue("horarios_app debe usar {$sequence}");
+    }
+
+    // En ejecución: la API encola (INSERT en jobs con su secuencia) y el worker borra, como horarios_app.
+    DB::insert("insert into jobs (queue, payload, attempts, available_at, created_at) values ('default', '{}', 0, 0, 0)");
+    expect(DB::delete('delete from jobs'))->toBe(1);
+});
+
 it('REQ-CORE-007 · ni horarios_app ni horarios_platform escriben en la tabla migrations', function () {
     foreach (['horarios_app', 'horarios_platform'] as $role) {
         foreach (['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] as $privilege) {
