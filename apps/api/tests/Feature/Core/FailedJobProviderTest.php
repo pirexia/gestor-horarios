@@ -77,3 +77,41 @@ it('REQ-CORE-043 · si tampoco cabe el texto mínimo, log() no lanza (se reporta
     expect($provider->log('database', 'default', json_encode(['uuid' => 'u-2']), new RuntimeException('x')))->toBe('u-2')
         ->and($rows)->toHaveCount(0);
 });
+
+// --- Registro de la aplicación (sec M2) -----------------------------------------------------------------------------
+
+/** Escribe `$exception` por el gestor de excepciones real en un canal de Monolog con TestHandler y devuelve lo escrito. */
+function reportedRecords(Throwable $exception): string
+{
+    config(['logging.channels.probe' => ['driver' => 'monolog', 'handler' => Monolog\Handler\TestHandler::class], 'logging.default' => 'probe']);
+    app('log')->forgetChannel('probe');
+    app(Illuminate\Contracts\Debug\ExceptionHandler::class)->report($exception);
+
+    /** @var Monolog\Handler\TestHandler $handler */
+    $handler = app('log')->channel('probe')->getLogger()->getHandlers()[0];
+    $handler->setFormatter(new Monolog\Formatter\LineFormatter(null, null, true));
+    $text = '';
+    foreach ($handler->getRecords() as $record) {
+        $text .= $record->message.' '.json_encode($record->context).' '.(string) $record->formatted."\n";
+        foreach ($record->context as $value) {
+            $text .= $value instanceof Throwable ? $value->getMessage().' '.$value->getTraceAsString() : '';
+        }
+    }
+
+    return $text;
+}
+
+it('REQ-CORE-043 · una QueryException con el centinela no lo deja en el registro de la aplicación, y la clase y el SQL sin valores sí (sec M2)', function () {
+    $pdo = new PDOException('DETAIL: Key (code)=(CENTINELA-LOG) already exists.');
+    $query = new Illuminate\Database\QueryException('pgsql', 'insert into t (c) values (?)', ['CENTINELA-LOG'], $pdo);
+
+    $log = reportedRecords(new RuntimeException('envoltorio', 0, $query));
+
+    expect($log)->not->toContain('CENTINELA-LOG')
+        ->and($log)->toContain('QueryException')
+        ->and($log)->toContain('insert into t (c) values (?)');
+});
+
+it('REQ-CORE-043 · una excepción no sensible sigue su registro normal, con su mensaje (sec M2)', function () {
+    expect(reportedRecords(new RuntimeException('mensaje-normal-sin-secretos')))->toContain('mensaje-normal-sin-secretos');
+});

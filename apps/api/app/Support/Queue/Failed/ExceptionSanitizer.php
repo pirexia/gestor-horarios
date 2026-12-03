@@ -46,6 +46,21 @@ final class ExceptionSanitizer
         return self::truncate($text, $maxBytes);
     }
 
+    /**
+     * ¿Algún eslabón de la cadena es una excepción cuyo mensaje puede llevar valores o secretos (base de datos, cliente
+     * HTTP o de correo)? Esas son las que no deben llegar al registro con su mensaje (sec M2).
+     */
+    public static function isSensitive(Throwable $exception): bool
+    {
+        for ($e = $exception, $i = 0; $e !== null && $i < self::MAX_CHAIN; $e = $e->getPrevious(), $i++) {
+            if ($e instanceof PDOException || self::isMessageless($e)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Primera línea saneada (sin traza): el mensaje que debe llegar a los registros en lugar del de la excepción (sec M2). */
     public static function headline(Throwable $exception): string
     {

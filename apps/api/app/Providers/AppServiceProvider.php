@@ -13,6 +13,7 @@ use App\Support\Organization\OrganizationContext;
 use App\Support\Organization\OrganizationResolver;
 use App\Support\Organization\RequestOrganizationResolver;
 use App\Support\Queue\OrganizationQueue;
+use App\Support\Queue\OrganizationQueueGuard;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Support\ServiceProvider;
 
@@ -50,6 +51,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Solo `redis` y `database` aíslan la caché por organización (DEC-26); falla en cerrado al arrancar.
         OrganizationCacheGuard::assert($this->app['config'], $this->app->environment());
+
+        // El registro de fallos y la conexión de las colas, en cerrado (sec B1, db H6).
+        OrganizationQueueGuard::assert($this->app['config']);
 
         // Estampado de organization_id en el payload y ganchos del worker (ADR-002 §7.1 y §7.3).
         OrganizationQueue::boot($this->app);
