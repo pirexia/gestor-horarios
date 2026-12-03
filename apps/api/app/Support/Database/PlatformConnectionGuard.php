@@ -71,6 +71,11 @@ final class PlatformConnectionGuard
     /** Un trabajo de organización entra en ejecución (DEC-41): hasta que salga, `pgsql_platform` no puede resolverse. */
     public function enterOrganizationJob(): void
     {
+        // Una conexión resuelta ANTES (fuera de un trabajo) no debe heredarla el trabajo de organización (sec B3).
+        if ($this->organizationJobs === 0) {
+            $this->app->make('db')->purge(self::CONNECTION);
+        }
+
         $this->organizationJobs++;
     }
 

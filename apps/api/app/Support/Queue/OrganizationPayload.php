@@ -6,6 +6,7 @@ namespace App\Support\Queue;
 
 use App\Support\Organization\OrganizationContext;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Queue\Queue;
 
 /**
@@ -29,11 +30,34 @@ final class OrganizationPayload
         Queue::createPayloadUsing([self::class, 'stamp']);
     }
 
-    /** @return array{organization_id: int|null} */
-    public static function stamp(): array
+    /**
+     * @param  array<string, mixed>  $payload  el payload en construcción (`data.commandName` es todavía el objeto)
+     * @return array{organization_id: int|null}
+     *
+     * @throws QueueContractViolation un trabajo único o de lote, que no sea de plataforma, encolado sin contexto: su
+     *                                bloqueo viviría bajo el prefijo `platform:` y su lote no tendría organización (sec B4).
+     */
+    public static function stamp(string $connection = '', string $queue = '', array $payload = []): array
     {
         $context = Container::getInstance()->make(OrganizationContext::class);
 
+        if (! $context->hasContext() && self::needsContext($payload)) {
+            throw QueueContractViolation::unscopedDispatch();
+        }
+
         return [self::KEY => $context->hasContext() ? $context->organizationId() : null];
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private static function needsContext(array $payload): bool
+    {
+        $command = $payload['data']['commandName'] ?? null;
+        $class = is_object($command) ? $command::class : (is_string($command) ? $command : '');
+
+        if ($class !== '' && in_array($class, (array) config('organizations.platform_jobs', []), true)) {
+            return false;
+        }
+
+        return $command instanceof ShouldBeUnique || ($payload['data']['batchId'] ?? null) !== null;
     }
 }

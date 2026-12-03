@@ -201,3 +201,29 @@ it('REQ-CORE-056 · tras un job de plataforma que resolvió la conexión, el sig
     expect($this->failedJobs())->toHaveCount(1);
     expect($this->failedJobs()[0]->exception)->toContain('PlatformConnectionForbidden');
 });
+
+it('REQ-CORE-056 · una conexión de plataforma ya resuelta ANTES del trabajo no la hereda el trabajo de organización: se purga al entrar (sec B3)', function () {
+    expect(DB::connection('pgsql_platform')->selectOne('select current_user as u')->u)->toBe('horarios_platform');   // resuelta fuera del worker
+    dispatchAs(WK_A, new ProbeOrganizationJob('platform'));
+
+    $this->runWorker();
+
+    expect($this->failedJobs())->toHaveCount(1);
+    expect($this->failedJobs()[0]->exception)->toContain('PlatformConnectionForbidden');
+});
+
+it('REQ-CORE-040 · un payload cuyo commandName dice «plataforma» pero cuyo comando serializado es de organización falla sin ejecutarse y sin reintentos (sec B6)', function () {
+    dispatchAs(null, new ProbeOrganizationJob('write', 'P-DISFRAZADO'));   // sin organización, para que solo lo salvase pasar por plataforma
+    $row = $this->pendingJobs()[0];
+    $payload = json_decode($row->payload, true);
+    $payload['data']['commandName'] = ProbePlatformJob::class;
+    DB::connection('pgsql_owner')->table('jobs')->where('id', $row->id)->update(['payload' => json_encode($payload)]);
+
+    $this->runWorker(tries: 3);
+
+    expect(ProbeJobLog::$runs)->toBe([])
+        ->and(ProbeData::platformRows('probe_parents', "code = 'P-DISFRAZADO'"))->toBe([])
+        ->and($this->pendingJobs())->toBe([])
+        ->and($this->failedJobs())->toHaveCount(1)
+        ->and($this->failedJobs()[0]->exception)->toContain('QueueContractViolation');
+});

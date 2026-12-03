@@ -146,6 +146,19 @@ function releaseUniqueLocks(): void
     Cache::lock(UniqueLock::getKey(new ProbeUniqueJob))->forceRelease();   // platform:
 }
 
+it('REQ-CORE-042 · un job único o un lote de organización encolado sin contexto se rechaza al despachar (sec B4); uno de plataforma o con contexto, no', function () {
+    $row = noteRow(PL_A, ProbeData::SENTINEL_A);
+
+    expect(fn () => app(Dispatcher::class)->dispatch(new ProbeUniqueJob))->toThrow(App\Support\Queue\QueueContractViolation::class)
+        ->and(fn () => ProbeBatches::forRow($row)->dispatch())->toThrow(App\Support\Queue\QueueContractViolation::class)
+        ->and(DB::select('select id from jobs'))->toBe([]);
+
+    app(Dispatcher::class)->dispatch(new Tests\Fixtures\Queue\ProbePlatformJob);   // plataforma sin contexto: admitido
+    inOrganization(PL_A, fn () => app(Dispatcher::class)->dispatch(new ProbeOrganizationJob('record')));
+
+    expect(jobPayloads())->toHaveCount(2);
+});
+
 describe('jobs únicos', function () {
     beforeEach(function () {
         config(['cache.default' => 'redis', 'cache.limiter' => 'redis']);

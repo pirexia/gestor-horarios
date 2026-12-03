@@ -23,4 +23,14 @@ final class QueueContractViolation extends RuntimeException
     {
         return new self('El manejador de la cola de Laravel no es el que aplica el contrato de organización: no se ejecuta (REQ-CORE-040).');
     }
+
+    public static function commandMismatch(): self
+    {
+        return new self('La clase del comando serializado no coincide con commandName del payload: no se ejecuta (REQ-CORE-040).');
+    }
+
+    public static function unscopedDispatch(): self
+    {
+        return new self('Un trabajo único o de lote de organización no puede encolarse sin contexto de organización: su bloqueo o su lote quedarían sin organización (REQ-CORE-042).');
+    }
 }

@@ -90,6 +90,7 @@ const T17_FORBIDDEN = [
     'DB::table/select/statement/unprepared/raw/insert/update/delete' => '/\bDB::(table|select|selectOne|selectResultSets|cursor|scalar|statement|unprepared|raw|insert|update|delete|affectingStatement|connection|unprepared)\s*\(/',
     'consulta cruda (*Raw)' => '/->\s*(where|orWhere|select|orderBy|having|groupBy|from|join)Raw\s*\(/i',
     'conexión pgsql_platform o pgsql_owner' => '/pgsql_(platform|owner)/',
+    'conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))' => '/connectUsing\s*\(|Config::set\(\s*[\'"]database|config\(\s*\[\s*[\'"]database|config\(\)->set\(\s*[\'"]database/',
 ];
 
 /** @return array<string, list<string>> construcción prohibida => ficheros que la contienen */
@@ -139,6 +140,10 @@ it('REQ-CORE-055 · el detector de T-17 detecta cada uso prohibido (control del 
     ['consulta cruda (*Raw)', "\$q->selectRaw('1');"],
     ['conexión pgsql_platform o pgsql_owner', "DB::connection('pgsql_platform');"],
     ['conexión pgsql_platform o pgsql_owner', "config('database.connections.pgsql_owner');"],
+    ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "DB::connectUsing('x', []);"],
+    ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "Config::set('database.default', 'x');"],
+    ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "config(['database.default' => 'x']);"],
+    ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "config()->set('database.connections.x', []);"],
 ]);
 
 it('REQ-CORE-050 · nada de app/ referencia clases de tests (Tests\\): lo de la suite lo registra la propia suite', function () {

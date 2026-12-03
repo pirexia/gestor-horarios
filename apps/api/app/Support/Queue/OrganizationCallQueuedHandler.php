@@ -44,6 +44,34 @@ final class OrganizationCallQueuedHandler extends CallQueuedHandler
     /** @param  array<string, mixed>  $data */
     public function call(Job $job, array $data): void
     {
+        try {
+            $this->callWithContract($job, $data);
+        } catch (QueueContractViolation $violation) {
+            JobContract::reject($job, $violation);   // sin reintentos
+        }
+    }
+
+    /**
+     * Tras deserializar, la clase real debe ser la que dice `commandName`: de ese nombre (editable en el payload) depende
+     * tratar el trabajo como de plataforma, sin contexto (sec B6).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function getCommand(array $data)
+    {
+        $command = parent::getCommand($data);
+        $name = $data['commandName'] ?? null;
+
+        if (is_object($command) && ! $command instanceof \__PHP_Incomplete_Class && is_string($name) && $command::class !== $name) {
+            throw QueueContractViolation::commandMismatch();
+        }
+
+        return $command;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function callWithContract(Job $job, array $data): void
+    {
         if (self::isPlatformJob($data)) {
             parent::call($job, $data);   // sin contexto (ADR-002 §7.2)
 
@@ -72,7 +100,11 @@ final class OrganizationCallQueuedHandler extends CallQueuedHandler
     public function failed(array $data, $e, string $uuid, ?Job $job = null): void
     {
         if (self::isPlatformJob($data)) {
-            parent::failed($data, $e, $uuid, $job);
+            try {
+                parent::failed($data, $e, $uuid, $job);
+            } catch (QueueContractViolation) {
+                // el comando no es el que dice el payload: no se ejecuta su failed()
+            }
 
             return;
         }
@@ -88,6 +120,8 @@ final class OrganizationCallQueuedHandler extends CallQueuedHandler
             $this->context->runFor($organizationId, function () use ($data, $e, $uuid, $job): void {
                 parent::failed($data, $e, $uuid, $job);
             });
+        } catch (QueueContractViolation) {
+            return;   // el comando no es el que dice el payload: no se ejecuta su failed()
         } catch (Throwable $failure) {
             // Un failed() que lanza no debe impedir que el worker registre el fallo original en failed_jobs.
             report($failure);
