@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Queue\OrganizationPayload;
+use App\Support\Queue\QueueContractViolation;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Bus\Dispatcher;
@@ -20,6 +21,7 @@ use Tests\Fixtures\Queue\ProbeBatches;
 use Tests\Fixtures\Queue\ProbeEvent;
 use Tests\Fixtures\Queue\ProbeNoteJob;
 use Tests\Fixtures\Queue\ProbeOrganizationJob;
+use Tests\Fixtures\Queue\ProbePlatformJob;
 use Tests\Fixtures\Queue\ProbeQueuedListener;
 use Tests\Fixtures\Queue\ProbeQueuedMail;
 use Tests\Fixtures\Queue\ProbeQueuedNotification;
@@ -149,11 +151,11 @@ function releaseUniqueLocks(): void
 it('REQ-CORE-042 · un job único o un lote de organización encolado sin contexto se rechaza al despachar (sec B4); uno de plataforma o con contexto, no', function () {
     $row = noteRow(PL_A, ProbeData::SENTINEL_A);
 
-    expect(fn () => app(Dispatcher::class)->dispatch(new ProbeUniqueJob))->toThrow(App\Support\Queue\QueueContractViolation::class)
-        ->and(fn () => ProbeBatches::forRow($row)->dispatch())->toThrow(App\Support\Queue\QueueContractViolation::class)
+    expect(fn () => app(Dispatcher::class)->dispatch(new ProbeUniqueJob))->toThrow(QueueContractViolation::class)
+        ->and(fn () => ProbeBatches::forRow($row)->dispatch())->toThrow(QueueContractViolation::class)
         ->and(DB::select('select id from jobs'))->toBe([]);
 
-    app(Dispatcher::class)->dispatch(new Tests\Fixtures\Queue\ProbePlatformJob);   // plataforma sin contexto: admitido
+    app(Dispatcher::class)->dispatch(new ProbePlatformJob);   // plataforma sin contexto: admitido
     inOrganization(PL_A, fn () => app(Dispatcher::class)->dispatch(new ProbeOrganizationJob('record')));
 
     expect(jobPayloads())->toHaveCount(2);

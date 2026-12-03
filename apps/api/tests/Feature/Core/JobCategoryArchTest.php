@@ -6,8 +6,9 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Mail\Mailable;
-use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Notifications\Notification;
+use Illuminate\Queue\Attributes\Timeout;
+use Tests\Fixtures\Queue\ProbeOrganizationJob;
 
 // Paso 0.7 · Categoría de los trabajos en cola (ADR-002 §7.2, DEC-35, REQ-CORE-041). Spec §11.6 y §11.10.
 //
@@ -203,7 +204,7 @@ it('REQ-CORE-011 · el timeout de todo job de app/ y de los fixtures es menor qu
     $classes = queueClassesUnder(base_path('app'), base_path('tests/Fixtures'));
 
     expect($retryAfter)->toBe(90)
-        ->and(Tests\Fixtures\Queue\ProbeOrganizationJob::class)->toBeIn($classes)
+        ->and(ProbeOrganizationJob::class)->toBeIn($classes)
         ->and(jobTimeoutViolations($classes, $retryAfter))->toBe([]);
 });
 

@@ -19,7 +19,7 @@ description: Reglas de colas, jobs y workers (INV-012). Úsala al escribir o cam
 2. **El idioma del destinatario va en el payload** y se aplica al enviar (skill `i18n`).
 3. **Zona horaria**: el job no usa la zona del servidor. Las tareas programadas por organización (recordatorio de guardia «mañana empiezas») se calculan con la zona de la ubicación de cada persona (skill `tiempo-y-turnos`).
 4. **IDs y valores simples**, no modelos completos.
-5. **Idempotente**: la cola entrega al menos una vez. Reejecutar no debe duplicar avisos, intervenciones ni filas. Si no puede serlo, `tries = 1` y salida explícita; nunca `queue:retry` a ciegas.
+5. **Idempotente** (los jobs de plataforma, siempre: no tienen la transacción de organización del gancho): la cola entrega al menos una vez. Reejecutar no debe duplicar avisos, intervenciones ni filas. Si no puede serlo, `tries = 1` y salida explícita; nunca `queue:retry` a ciegas.
 6. **`failed()`** cuando el estado de negocio queda a medias (exportación fallida, importación parcial), para dejarlo en un estado terminal visible.
 7. **Secretos en el payload** (URL de Workflow de Teams, tokens): `ShouldBeEncrypted`.
 8. **Exportaciones**: permiso, auditoría con detalle, cola larga y enlace caducable.

@@ -4,8 +4,12 @@ use App\Support\Queue\Failed\ExceptionSanitizer;
 use App\Support\Queue\Failed\SanitizingFailedJobProvider;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\ConnectionResolverInterface;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
+use Monolog\Formatter\LineFormatter;
+use Monolog\Handler\TestHandler;
 use Symfony\Component\Mailer\Exception\TransportException;
 
 // Paso 0.7 · Saneado de failed_jobs.exception: clientes externos, URL, UTF-8 y fallo del INSERT (REQ-CORE-043; sec M1, db H3).
@@ -83,13 +87,13 @@ it('REQ-CORE-043 · si tampoco cabe el texto mínimo, log() no lanza (se reporta
 /** Escribe `$exception` por el gestor de excepciones real en un canal de Monolog con TestHandler y devuelve lo escrito. */
 function reportedRecords(Throwable $exception): string
 {
-    config(['logging.channels.probe' => ['driver' => 'monolog', 'handler' => Monolog\Handler\TestHandler::class], 'logging.default' => 'probe']);
+    config(['logging.channels.probe' => ['driver' => 'monolog', 'handler' => TestHandler::class], 'logging.default' => 'probe']);
     app('log')->forgetChannel('probe');
-    app(Illuminate\Contracts\Debug\ExceptionHandler::class)->report($exception);
+    app(ExceptionHandler::class)->report($exception);
 
-    /** @var Monolog\Handler\TestHandler $handler */
+    /** @var TestHandler $handler */
     $handler = app('log')->channel('probe')->getLogger()->getHandlers()[0];
-    $handler->setFormatter(new Monolog\Formatter\LineFormatter(null, null, true));
+    $handler->setFormatter(new LineFormatter(null, null, true));
     $text = '';
     foreach ($handler->getRecords() as $record) {
         $text .= $record->message.' '.json_encode($record->context).' '.(string) $record->formatted."\n";
@@ -103,7 +107,7 @@ function reportedRecords(Throwable $exception): string
 
 it('REQ-CORE-043 · una QueryException con el centinela no lo deja en el registro de la aplicación, y la clase y el SQL sin valores sí (sec M2)', function () {
     $pdo = new PDOException('DETAIL: Key (code)=(CENTINELA-LOG) already exists.');
-    $query = new Illuminate\Database\QueryException('pgsql', 'insert into t (c) values (?)', ['CENTINELA-LOG'], $pdo);
+    $query = new QueryException('pgsql', 'insert into t (c) values (?)', ['CENTINELA-LOG'], $pdo);
 
     $log = reportedRecords(new RuntimeException('envoltorio', 0, $query));
 

@@ -204,6 +204,9 @@ it('REQ-CORE-044 · privilegios de las tres tablas de colas: app con DML en jobs
             expect($has('horarios_platform', $table, $privilege))->toBeTrue("horarios_platform debe tener {$privilege} sobre {$table}");   // poda, purga, queue:failed y queue:retry
         }
     }
+    // `queue:retry` vuelve a encolar: horarios_platform conserva su INSERT en jobs (db H1).
+    expect($has('horarios_platform', 'jobs', 'INSERT'))->toBeTrue('horarios_platform debe conservar INSERT sobre jobs');
+
     foreach (['jobs_id_seq', 'failed_jobs_id_seq'] as $sequence) {
         expect(DB::selectOne("select has_sequence_privilege('horarios_app', ?, 'USAGE') as ok", [$sequence])->ok)->toBeTrue("horarios_app debe usar {$sequence}");
     }
