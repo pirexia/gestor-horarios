@@ -58,6 +58,12 @@ it('REQ-CORE-011 · horarios_app tiene tope de transacción ociosa y de sentenci
     expect(DB::selectOne('show statement_timeout')->statement_timeout)->toBe('5min');
 });
 
+it('REQ-CORE-044 · horarios_platform tiene tope de sentencia (poda y purga de colas recorren tablas sin índice) y horarios_owner no (init-roles.sh)', function () {
+    $platform = (string) DB::connection('pgsql_platform')->selectOne("select coalesce(rolconfig::text, '{}') as c from pg_roles where rolname = 'horarios_platform'")->c;
+
+    expect($platform)->toContain('statement_timeout=15min');
+});
+
 it('REQ-CORE-029 · la conexión por defecto de la suite, la API y el worker es horarios_app', function () {
     expect(config('database.default'))->toBe('pgsql')
         ->and(config('database.connections.pgsql.username'))->toBe('horarios_app')
