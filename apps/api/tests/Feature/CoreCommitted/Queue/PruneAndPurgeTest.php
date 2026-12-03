@@ -107,7 +107,7 @@ it('REQ-CORE-046 · purgar A borra sus trabajos pendientes y fallidos y deja los
     queueProbeJobAs(PP_B);
     expect($this->failedJobs())->toHaveCount(2)->and($this->pendingJobs())->toHaveCount(2);
 
-    $exit = Artisan::call('organizations:purge-queue', ['--organization' => ProbeData::organizationPublicId(PP_A)]);
+    $exit = Artisan::call('organizations:purge-queue', ['--organization' => ProbeData::organizationPublicId(PP_A), '--force' => true]);
 
     expect($exit)->toBe(0)
         ->and(organizationsOf($this->pendingJobs()))->toBe([PP_B])
@@ -134,7 +134,7 @@ it('REQ-CORE-046 · la igualdad es exacta sobre el organization_id de primer niv
         insertFailedJob('{"uuid":"c","organization_id":202,"data":{"organization_id":101}}', 1),
     ];
 
-    expect(Artisan::call('organizations:purge-queue', ['--organization' => ProbeData::organizationPublicId(PP_A)]))->toBe(0);
+    expect(Artisan::call('organizations:purge-queue', ['--organization' => ProbeData::organizationPublicId(PP_A), '--force' => true]))->toBe(0);
 
     $left = array_map(fn (object $r) => json_decode($r->payload, true)['uuid'], $this->pendingJobs());
     expect($left)->toBe(['2', '3', '4', '5', '6', '7'])
@@ -149,21 +149,24 @@ it('REQ-CORE-046 · la salida y el registro llevan solo contadores, nunca el con
         $logged[] = $message->message.json_encode($message->context);
     });
 
-    Artisan::call('organizations:purge-queue', ['--organization' => ProbeData::organizationPublicId(PP_A)]);
+    Artisan::call('organizations:purge-queue', ['--organization' => ProbeData::organizationPublicId(PP_A), '--force' => true]);
 
     expect(Artisan::output())->not->toContain(ProbeData::SENTINEL_A)->toContain('1')
         ->and(implode('', $logged))->not->toContain(ProbeData::SENTINEL_A)->toContain('queue.purge.organization');
 });
 
-it('REQ-CORE-046 · en producción, sin --force, pide confirmación y, si se niega, no borra nada; con --force no pregunta', function () {
+it('REQ-CORE-046 · pide confirmación SIEMPRE (también fuera de producción) y, si se niega o no hay interacción, no borra nada; con --force no pregunta', function () {
     queueProbeJobAs(PP_A);
-    $this->app->detectEnvironment(fn () => 'production');
     $publicId = ProbeData::organizationPublicId(PP_A);
 
     $this->artisan('organizations:purge-queue', ['--organization' => $publicId])
         ->expectsConfirmation(__('organizations.queue.confirm'), 'no')
         ->assertFailed();
     expect($this->pendingJobs())->toHaveCount(1);
+
+    // Sin interacción (--no-interaction) la respuesta por defecto es «no»: nada se borra por accidente en un script.
+    expect(Artisan::call('organizations:purge-queue', ['--organization' => $publicId, '--no-interaction' => true]))->not->toBe(0)
+        ->and($this->pendingJobs())->toHaveCount(1);
 
     $this->artisan('organizations:purge-queue', ['--organization' => $publicId])
         ->expectsConfirmation(__('organizations.queue.confirm'), 'yes')
@@ -175,11 +178,71 @@ it('REQ-CORE-046 · en producción, sin --force, pide confirmación y, si se nie
     expect($this->pendingJobs())->toBe([]);
 });
 
+it('REQ-CORE-046 · el registro deja el actor (usuario del SO, host, instante UTC) y solo contadores', function () {
+    queueProbeJobAs(PP_A);
+    $logged = [];
+    Log::listen(function ($message) use (&$logged): void {
+        $logged[] = $message;
+    });
+
+    Artisan::call('organizations:purge-queue', ['--organization' => ProbeData::organizationPublicId(PP_A), '--force' => true]);
+
+    $entry = collect($logged)->first(fn ($m) => $m->message === 'queue.purge.organization');
+    expect($entry->context)->toMatchArray(['event.category' => 'queue.purge.organization', 'jobs' => 1, 'failed_jobs' => 0, 'reserved_skipped' => 0, 'include_reserved' => false])
+        ->and($entry->context['os_user'])->not->toBe('')
+        ->and($entry->context['host'])->not->toBe('')
+        ->and($entry->context['at'])->toEndWith('+00:00');
+});
+
+it('REQ-CORE-046 · los trabajos reservados por un worker se omiten (y se cuentan en la salida) salvo con --include-reserved', function () {
+    queueProbeJobAs(PP_A);
+    queueProbeJobAs(PP_A);
+    DB::connection('pgsql_owner')->table('jobs')->where('id', $this->pendingJobs()[0]->id)->update(['reserved_at' => time()]);
+    $publicId = ProbeData::organizationPublicId(PP_A);
+
+    Artisan::call('organizations:purge-queue', ['--organization' => $publicId, '--force' => true]);
+    expect($this->pendingJobs())->toHaveCount(1)
+        ->and(Artisan::output())->toContain(__('organizations.queue.reserved_skipped', ['count' => 1]));
+
+    Artisan::call('organizations:purge-queue', ['--organization' => $publicId, '--force' => true, '--include-reserved' => true]);
+    expect($this->pendingJobs())->toBe([]);
+});
+
+it('REQ-CORE-046 · contrato del prefiltro `like`: un payload reserializado con json_encode por defecto (barras y Unicode escapados) sigue emparejando', function () {
+    $payload = json_encode(['uuid' => 'x', 'displayName' => 'App\\Jobs\\Ñandú/Prueba', 'data' => ['commandName' => 'App\\Jobs\\X'], 'organization_id' => PP_A]);
+    expect($payload)->toContain('\\u00d1')->toContain('"organization_id":101');   // el escapado real, no el literal
+    DB::connection('pgsql_owner')->table('jobs')->insert([['queue' => 'default', 'payload' => $payload, 'attempts' => 0, 'available_at' => time(), 'created_at' => time()]]);
+
+    Artisan::call('organizations:purge-queue', ['--organization' => ProbeData::organizationPublicId(PP_A), '--force' => true]);
+
+    expect($this->pendingJobs())->toBe([]);
+});
+
+it('REQ-CORE-045 · si un comando de la lista lanza, la conexión desviada se restaura al empezar el siguiente comando', function () {
+    $this->app->extend('queue.failer', fn () => throw new RuntimeException('fallo forzado del proveedor de fallos'));
+
+    expect(fn () => Artisan::call('queue:prune-failed', ['--hours' => 168]))->toThrow(RuntimeException::class);
+
+    Artisan::call('inspire');   // cualquier comando fuera de la lista
+    expect(config('queue.failed.database'))->toBe('pgsql')
+        ->and(config('queue.batching.database'))->toBe('pgsql');
+});
+
+it('REQ-CORE-045 · queue:retry vuelve a encolar con la conexión de la aplicación y borra el fallo con la de plataforma (qué privilegios usa cada rol)', function () {
+    inOrganization(PP_A, fn () => app(Dispatcher::class)->dispatch(new ProbeOrganizationJob('write-and-fail', 'P-RETRY')));
+    $this->runWorker();
+    $uuid = $this->failedJobs()[0]->uuid;
+
+    expect(Artisan::call('queue:retry', ['id' => [$uuid]]))->toBe(0)
+        ->and($this->failedJobs())->toBe([])
+        ->and(organizationsOf($this->pendingJobs()))->toBe([PP_A]);
+});
+
 it('REQ-CORE-046 · sin --organization, con formato inválido o con un public_id inexistente falla sin borrar nada', function (?string $publicId) {
     queueProbeJobAs(PP_A);
     queueProbeJobAs(PP_B);
 
-    $arguments = $publicId === null ? [] : ['--organization' => $publicId];
+    $arguments = $publicId === null ? ['--force' => true] : ['--organization' => $publicId, '--force' => true];
 
     expect(Artisan::call('organizations:purge-queue', $arguments))->not->toBe(0)
         ->and($this->pendingJobs())->toHaveCount(2);
