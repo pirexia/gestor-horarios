@@ -7,4 +7,14 @@ return [
         'not_found' => 'No organization exists with that public identifier.',
         'resolver_unavailable' => 'The organization public identifier cannot be resolved yet: the organizations table arrives with step 0.8.',
     ],
+    'scheduler' => [
+        'enumerator_unavailable' => 'Organizations cannot be enumerated: the organizations table arrives with step 0.8.',
+        'platform_without_bypassrls' => 'The platform connection does not have BYPASSRLS: enumerating organizations would silently return zero rows. Check DB_PLATFORM_USERNAME and DB_PLATFORM_PASSWORD of the scheduler.',
+        'dispatch_failed' => 'Per-organization dispatch failed for :failed organization(s); dispatched to :dispatched.',
+    ],
+    'queue' => [
+        'confirm' => 'The pending and failed jobs of the organization will be deleted. Continue?',
+        'cancelled' => 'Purge cancelled: nothing was deleted.',
+        'purged' => 'Purge finished: :jobs pending jobs and :failed_jobs failed jobs deleted.',
+    ],
 ];
