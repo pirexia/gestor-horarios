@@ -5,7 +5,7 @@ description: Diseño de esquema, índices, rangos, particionado y rendimiento en
 
 # PostgreSQL: esquema y rendimiento
 
-Complementa a `migracion-segura` (despliegue sin corte) y a `tiempo-y-turnos` (tipos de tiempo).
+Los comandos van en el contenedor de herramientas: `podman compose --profile tools run --no-deps --rm tools …`. Complementa a `migracion-segura` (despliegue sin corte) y a `tiempo-y-turnos` (tipos de tiempo).
 
 ## Volumen de referencia (D-24)
 
@@ -41,9 +41,9 @@ ALTER TABLE oncall_assignments ADD CONSTRAINT oncall_no_overlap
 
 Candidatas, si el volumen real lo justifica: asignaciones diarias de cuadrante, auditoría y notificaciones, por año. Se decide **al crear la tabla**; añadirlo después obliga a reescribirla. Con 1,1 M filas/año, un índice bien hecho suele bastar los primeros años: no particiones por defecto, justifícalo con números.
 
-## RLS es la segunda barrera, no la primera
+## RLS es la barrera primaria (ADR-002 §1, D-48)
 
-El aislamiento va en el ORM (`INV-001`); RLS atrapa lo que se escape. Si RLS bloquea algo, falta fijar la organización en la sesión: **nunca** la desactives para «arreglar» una consulta.
+El aislamiento (`INV-001`) lo garantiza primero la RLS; el scope y el `OrganizationBuilder` de Eloquent son la capa secundaria y no cubren `insert`/`upsert`, pivotes, `DB::table()` ni `update(['organization_id'=>…])` masivo. La política usa `app.current_organization_id()`, que lee `app.organization_id` fijado con `set_config(…, true)` dentro de la transacción de `OrganizationContext::runFor()`; sin contexto no devuelve ninguna fila. Roles: `horarios_owner` (migraciones, sujeto también a `FORCE RLS`), `horarios_app` (API y worker, sin `BYPASSRLS`) y `horarios_platform` (`BYPASSRLS`, solo consola y planificador). Si RLS bloquea algo, falta fijar la organización: **nunca** la desactives ni uses `horarios_platform` para «arreglar» una consulta. Mide las consultas con la política activa (la RLS añade el predicado al plan) y con `horarios_app`, no con el propietario.
 
 ## Autovacuum
 
@@ -74,3 +74,7 @@ Asignaciones de cuadrante (se regeneran al replanificar), notificaciones, sesion
 ## Informes y exportaciones
 
 En cola (`INV-012`), con consultas por lotes. Una exportación de nómina no puede bloquear la vista del cuadrante a primera hora del lunes.
+
+## Topes de sesión por rol
+
+Según `infra/postgres/init-roles.sh`: `horarios_app` tiene `statement_timeout` e `idle_in_transaction_session_timeout` de 5 min; `horarios_platform`, 15 min y 5 min; `horarios_owner`, `lock_timeout` de 10 s. Una consulta o un *backfill* más largo se corta: trocéalo, indexa con `CONCURRENTLY` y no dejes transacciones abiertas.
