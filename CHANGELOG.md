@@ -4,6 +4,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+- **Corrección: `.claude/settings.json` bloquea más variantes de `.env` (#68)**: la lista cerrada de `Read(...)` incluye ahora `.env.dev`, `.env.development`, `.env.prod`, `.env.test`, `.env.e2e`, `.env.docker`, `.env.ci`, `.env.bak` y `.env.old`, en la raíz y en `apps/*`. `.env.example` sigue legible: el comodín `.env.*` lo bloquearía y obligaría a renombrar la plantilla (`composer.json`, workflows, `SYSADMIN.md`, `check-prod-image.sh`, tests).
 - **Corrección: alertas de Dependabot en minimatch y glob (#59)**: `overrides` acotados a `js-beautify` en `apps/web/package.json` (glob 13.0.7 → 14.0.7, minimatch anidado 10.2.6 → 11.0.10), porque `npm update` no basta (el parche de minimatch solo existe en 11.x y el de glob exige salto mayor, y el único camino de `npm audit fix --force` degradaría `@vue/test-utils`). Solo dependencias transitivas de desarrollo (`@vue/test-utils` → `js-beautify`); no llegan a producción. Retirar los `overrides` cuando `js-beautify` publique una versión con glob y minimatch corregidos.
 
 ### Paso 0.7 · Núcleo multi-organización (2026-12-02 a 2026-12-04; ADR-002, spec `docs/specs/0.7-nucleo-multiorganizacion.md`)
