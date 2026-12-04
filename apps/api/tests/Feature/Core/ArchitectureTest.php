@@ -1,6 +1,9 @@
 <?php
 
+use App\Support\Organization\BelongsToOrganization;
+use App\Support\Organization\OrganizationBuilder;
 use App\Support\Organization\OrganizationModel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 // Paso 0.7 · Reglas de código del aislamiento (ADR-002 §5 y T-17). Spec §11.2 y §11.10: REQ-CORE-055 (DEC-45 A).
@@ -82,6 +85,17 @@ function t17Files(): array
  */
 const T17_ALLOWLIST = [];
 
+/*
+ * Las construcciones siguientes salen del análisis de seguridad del constructor de organización (`OrganizationBuilder`):
+ * o se saltan `applyScopes()`/`toBase()` (getQuery, getBaseQuery, forceDelete de Laravel, DB::, app('db'),
+ * getConnection()->table) o lo frena SOLO la RLS (insert/upsert/updateOrInsert/insertOrIgnore masivos, updateFrom,
+ * truncate, pivotes sin modelo: attach, detach, sync...). Fuera de `app/Support` quedan prohibidas hasta que un módulo
+ * las necesite CON su test de aislamiento (y entonces se aprueba una entrada de T17_ALLOWLIST). `app/Support` (el núcleo
+ * que implementa el aislamiento) es la única excepción: `t17Files()` lo excluye entero, y ahí viven el constructor, el
+ * modelo base y la conexión de plataforma. No se prohíbe `insert(` genérico: lo usa el propio modelo al crear y no se
+ * distingue por texto de `Model::create()`; lo cubre la RLS (BuilderGapsRlsTest).
+ */
+
 /** Construcciones que se saltan el scope o la conexión de aplicación (T-17, sec#4): cada una con su nombre. */
 const T17_FORBIDDEN = [
     'withoutGlobalScope(s)' => '/withoutGlobalScopes?\s*\(/',
@@ -89,6 +103,13 @@ const T17_FORBIDDEN = [
     'newQueryWithoutRelationships' => '/newQueryWithoutRelationships\s*\(/',
     'DB::table/select/statement/unprepared/raw/insert/update/delete' => '/\bDB::(table|select|selectOne|selectResultSets|cursor|scalar|statement|unprepared|raw|insert|update|delete|affectingStatement|connection|unprepared)\s*\(/',
     'consulta cruda (*Raw)' => '/->\s*(where|orWhere|select|orderBy|having|groupBy|from|join)Raw\s*\(/i',
+    'getQuery/getBaseQuery (query builder base, sin predicado de organización)' => '/->\s*(getQuery|getBaseQuery)\s*\(/',
+    'forceDelete (fuera de app/Support)' => '/forceDelete\s*\(/',
+    'withoutGlobalScopesExcept' => '/withoutGlobalScopesExcept\s*\(/',
+    'newEloquentBuilder/UseEloquentBuilder (otro constructor Eloquent)' => '/newEloquentBuilder|UseEloquentBuilder/',
+    '\\DB:: con barra inicial, app(\'db\') o getConnection()->table/select' => '/\\DB::|app\(\s*[\'"]db[\'"]\s*\)|->\s*getConnection\s*\(\s*\)\s*->\s*(table|select|statement|unprepared|insert|update|delete)\s*\(/',
+    'operación masiva o sin modelo que solo frena la RLS (updateOrInsert, updateFrom, truncate, insertOrIgnore, upsert)' => '/->\s*(updateOrInsert|updateFrom|truncate|insertOrIgnore|insertUsing|upsert)\s*\(/',
+    'pivote sin modelo (attach, detach, sync, syncWithoutDetaching, toggle, updateExistingPivot)' => '/->\s*(attach|detach|sync|syncWithoutDetaching|toggle|updateExistingPivot)\s*\(/',
     'conexión pgsql_platform o pgsql_owner' => '/pgsql_(platform|owner)/',
     'conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))' => '/connectUsing\s*\(|Config::set\(\s*[\'"]database|config\(\s*\[\s*[\'"]database|config\(\)->set\(\s*[\'"]database/',
 ];
@@ -138,6 +159,23 @@ it('REQ-CORE-055 · el detector de T-17 detecta cada uso prohibido (control del 
     ['DB::table/select/statement/unprepared/raw/insert/update/delete', "DB::unprepared('x');"],
     ['consulta cruda (*Raw)', "\$q->whereRaw('1=1');"],
     ['consulta cruda (*Raw)', "\$q->selectRaw('1');"],
+    ['getQuery/getBaseQuery (query builder base, sin predicado de organización)', '$q->getQuery()->delete();'],
+    ['getQuery/getBaseQuery (query builder base, sin predicado de organización)', '$q->getBaseQuery();'],
+    ['forceDelete (fuera de app/Support)', '$q->forceDelete();'],
+    ['forceDelete (fuera de app/Support)', '$model->forceDelete();'],
+    ['withoutGlobalScopesExcept', '$q->withoutGlobalScopesExcept([X::class]);'],
+    ['newEloquentBuilder/UseEloquentBuilder (otro constructor Eloquent)', 'public function newEloquentBuilder($q) {}'],
+    ['newEloquentBuilder/UseEloquentBuilder (otro constructor Eloquent)', '#[UseEloquentBuilder(X::class)] class M {}'],
+    ['\\DB:: con barra inicial, app(\'db\') o getConnection()->table/select', "\\DB::table('t');"],
+    ['\\DB:: con barra inicial, app(\'db\') o getConnection()->table/select', "app('db')->table('t');"],
+    ['\\DB:: con barra inicial, app(\'db\') o getConnection()->table/select', "\$q->getConnection()->table('t');"],
+    ['operación masiva o sin modelo que solo frena la RLS (updateOrInsert, updateFrom, truncate, insertOrIgnore, upsert)', '$q->updateOrInsert([], []);'],
+    ['operación masiva o sin modelo que solo frena la RLS (updateOrInsert, updateFrom, truncate, insertOrIgnore, upsert)', '$q->updateFrom([]);'],
+    ['operación masiva o sin modelo que solo frena la RLS (updateOrInsert, updateFrom, truncate, insertOrIgnore, upsert)', '$q->truncate();'],
+    ['operación masiva o sin modelo que solo frena la RLS (updateOrInsert, updateFrom, truncate, insertOrIgnore, upsert)', '$q->insertOrIgnore([]);'],
+    ['operación masiva o sin modelo que solo frena la RLS (updateOrInsert, updateFrom, truncate, insertOrIgnore, upsert)', '$q->upsert([], []);'],
+    ['pivote sin modelo (attach, detach, sync, syncWithoutDetaching, toggle, updateExistingPivot)', '$p->roles()->attach(1);'],
+    ['pivote sin modelo (attach, detach, sync, syncWithoutDetaching, toggle, updateExistingPivot)', '$p->roles()->sync([1]);'],
     ['conexión pgsql_platform o pgsql_owner', "DB::connection('pgsql_platform');"],
     ['conexión pgsql_platform o pgsql_owner', "config('database.connections.pgsql_owner');"],
     ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "DB::connectUsing('x', []);"],
@@ -163,4 +201,37 @@ it('REQ-CORE-050 · nada de app/ referencia clases de tests (Tests\\): lo de la 
         unlink($dir.'/Malo.php');
         rmdir($dir);
     }
+});
+
+it('REQ-CORE-002 · todo modelo de organización (también los de fixtures) usa OrganizationBuilder, declarado en el trait y no en el modelo', function () {
+    $models = [];
+    foreach (phpFilesUnder(base_path('app/Modules'), base_path('tests/Fixtures/Modules'), base_path('tests/Fixtures/Models')) as $file) {
+        $source = (string) file_get_contents($file);
+        if (preg_match('/^namespace\s+([^;]+);/m', $source, $ns) && preg_match('/^(?:final\s+|abstract\s+)?class\s+(\w+)/m', $source, $cls)) {
+            $class = $ns[1].'\\'.$cls[1];
+            if (class_exists($class) && is_subclass_of($class, OrganizationModel::class)) {
+                $models[] = $class;
+            }
+        }
+    }
+
+    expect($models)->not->toBe([]);   // no es un verde vacío: las sondas existen
+    foreach ($models as $model) {
+        $method = new ReflectionMethod($model, 'newEloquentBuilder');
+        expect($method->getDeclaringClass()->getName())->toBeIn([OrganizationModel::class, BelongsToOrganization::class])
+            ->and($method->getFileName())->toEndWith('BelongsToOrganization.php')
+            ->and((new $model)->newQuery())->toBeInstanceOf(OrganizationBuilder::class)
+            ->and((new $model)->newModelQuery())->toBeInstanceOf(OrganizationBuilder::class)
+            ->and((new $model)->newQueryWithoutScopes())->toBeInstanceOf(OrganizationBuilder::class);
+    }
+
+    // Control positivo: un modelo con su propio constructor Eloquent se detectaría (el método lo declara el modelo).
+    $rogue = new class extends OrganizationModel
+    {
+        public function newEloquentBuilder($query)
+        {
+            return new Builder($query);
+        }
+    };
+    expect((new ReflectionMethod($rogue, 'newEloquentBuilder'))->getFileName())->not->toEndWith('BelongsToOrganization.php');
 });
