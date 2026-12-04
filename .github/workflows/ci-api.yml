@@ -88,9 +88,15 @@ jobs:
           control="$(mktemp -d)"
           mkdir -p "$control/app" "$control/tests" "$control/.git"
           touch "$control/.env" "$control/.env.testing" "$control/auth.json"
-          if sh infra/containers/api/check-prod-image.sh "$control"; then
-            echo "La comprobación no detectó el material de pruebas del control" >&2; exit 1
+          status=0
+          output="$(sh infra/containers/api/check-prod-image.sh "$control" 2>&1)" || status=$?
+          echo "$output"
+          if [ "$status" != 1 ]; then
+            echo "El control debía salir con código 1 y salió con $status" >&2; exit 1
           fi
+          for expected in "tests" ".env" ".env.testing" "auth.json" ".git"; do
+            echo "$output" | grep -qF "contiene $expected (DEC-43)" || { echo "El control no detectó $expected" >&2; exit 1; }
+          done
       - name: Comprobar que la imagen no lleva material de pruebas ni secretos
         run: |
           docker run --rm -v "$PWD/infra/containers/api/check-prod-image.sh:/check-prod-image.sh:ro" \

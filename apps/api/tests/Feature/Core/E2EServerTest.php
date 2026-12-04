@@ -85,6 +85,11 @@ it('REQ-CORE-050 · DEC-43: routes/ no contiene nada de pruebas y la imagen de p
     $control = array_values(array_filter($runs, fn (string $run) => str_contains($run, '.env.testing') && str_contains($run, 'auth.json') && str_contains($run, 'tests')));
     expect($realCheck)->toHaveCount(1)->and($control)->toHaveCount(1);
 
+    // El control exige el código de salida EXACTO 1 y que cada cadena esperada aparezca en la salida (no «distinto de 0»).
+    expect($control[0])->toContain('"$status" != 1');
+    expect($control[0])->toContain('grep -qF "contiene $expected (DEC-43)"')
+        ->toContain('for expected in "tests" ".env" ".env.testing" "auth.json" ".git"; do');
+
     $script = (string) file_get_contents(base_path('../../infra/containers/api/check-prod-image.sh'));
     foreach (['tests', 'phpunit.xml', 'phpunit.xml.dist', '.phpunit.result.cache', 'routes/testing.php', '.env', 'vendor/pestphp', 'vendor/phpunit', 'auth.json', '.git', '.env.*'] as $path) {
         expect($script)->toContain($path);
@@ -295,6 +300,14 @@ it('REQ-CORE-050 · check-prod-image.sh detecta tests, phpunit, .env, .env.*, au
     };
 
     expect($run($make(['.env.example', 'composer.json']))->getExitCode())->toBe(0);
+
+    // Enlaces simbólicos, también rotos: `.env` -> /dev/null y `.env.local` -> fichero ausente.
+    foreach (['.env' => '/dev/null', '.env.local' => '/no/existe', 'auth.json' => '/no/existe'] as $name => $target) {
+        $dir = $make([]);
+        symlink($target, $dir.'/'.$name);
+        $result = $run($dir);
+        expect($result->getExitCode())->toBe(1, $name)->and($result->getErrorOutput())->toContain($name);
+    }
 
     foreach (['tests/', 'phpunit.xml', 'phpunit.xml.dist', '.phpunit.result.cache', 'routes/testing.php', '.env', '.env.testing', '.env.production', 'auth.json', '.git/', 'vendor/pestphp/', 'vendor/phpunit/'] as $path) {
         $dir = $make([]);

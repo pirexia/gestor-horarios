@@ -220,7 +220,8 @@ services:
       <<: *api-env
       APP_ENV: testing
       # Clave SOLO del E2E (datos sintéticos; no es un secreto): apps/api/.env está oculto más abajo y Laravel la necesita
-      # para cifrar. Se puede sustituir con E2E_APP_KEY.
+      # para cifrar. Se puede sustituir con E2E_APP_KEY. NO copiarla a staging ni a producción (allí, una clave generada y
+      # fuera de Git). Puede aparecer como falso positivo en un escáner de secretos.
       APP_KEY: ${E2E_APP_KEY:-base64:r3YdwwNhV/sSSsFr1V6WAus13eZKEkKPnUnwK0pJFHA=}
       DB_DATABASE: horarios_test
       SESSION_DRIVER: array

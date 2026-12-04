@@ -115,6 +115,10 @@ it('REQ-CORE-003 · el pivote sin modelo (attach, detach, sync) no cruza organiz
 });
 
 it('REQ-CORE-003 · truncate no es posible para horarios_app (permiso denegado, 42501): ni la tabla de enlaces, que nada referencia', function () {
+    // Determinista: horarios_app no tiene el privilegio, sin depender de que otra barrera (propiedad de la secuencia) falle a la vez.
+    $privileges = DB::selectOne("select has_table_privilege('horarios_app', 'probe_parents', 'TRUNCATE') as parents, has_table_privilege('horarios_app', 'probe_parent_links', 'TRUNCATE') as links");
+    expect($privileges->parents)->toBeFalse()->and($privileges->links)->toBeFalse();
+
     // `probe_parent_links` solo REFERENCIA a otras tablas: un truncate que fallara por una FK entrante daría otro código.
     inOrganization(GAP_A, function () {
         expect(gapRejected(fn () => DB::table('probe_parent_links')->truncate()))->toBe(GAP_RLS)

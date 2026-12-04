@@ -13,12 +13,12 @@ report() {
 
 for path in tests phpunit.xml phpunit.xml.dist .phpunit.result.cache .phpunit.cache routes/testing.php storage/framework/testing \
     .env vendor/pestphp vendor/phpunit auth.json .git; do
-    if [ -e "$root/$path" ]; then report "$path"; fi
+    if [ -e "$root/$path" ] || [ -L "$root/$path" ]; then report "$path"; fi
 done
 
 # Cualquier .env.* salvo la plantilla .env.example.
 for file in "$root"/.env.*; do
-    [ -e "$file" ] || continue
+    [ -e "$file" ] || [ -L "$file" ] || continue
     [ "$(basename "$file")" = ".env.example" ] && continue
     report "$(basename "$file")"
 done
