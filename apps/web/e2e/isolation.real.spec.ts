@@ -74,6 +74,14 @@ for (const [key, own, other] of [['A', A, B], ['B', B, A]] as const) {
   })
 }
 
+test('REQ-CORE-054 · las APIs de A y B tienen APP_KEY y cifran (el .env de desarrollo no se monta)', async ({ request }) => {
+  for (const base of [urls.A, urls.B]) {
+    const { status, text } = await get(request, base, '/api/_testing/crypt-probe')
+    expect(status).toBe(200)
+    expect(JSON.parse(text)).toEqual({ ok: true })
+  }
+})
+
 test('REQ-CORE-050 · REQ-CORE-054 · la API sin variable (la de la SPA) no tiene rutas de prueba', async ({ request, baseURL }) => {
   const list = await get(request, baseURL!, '/api/_testing/probe-parents')
   const detail = await get(request, baseURL!, `/api/_testing/probe-parents/${firstParent(A).publicId}`)

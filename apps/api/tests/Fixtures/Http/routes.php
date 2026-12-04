@@ -19,3 +19,6 @@ Route::prefix('api/_testing')->middleware(['api', ResolveOrganization::class])->
     Route::get('/probe-parents', [ProbeParentController::class, 'index']);
     Route::get('/probe-parents/{publicId}', [ProbeParentController::class, 'show']);
 });
+
+// Comprobación de que el proceso tiene APP_KEY y cifra (E2E con apps/api/.env oculto): sin organización, solo `api`.
+Route::prefix('api/_testing')->middleware(['api'])->get('/crypt-probe', fn () => response()->json(['ok' => decrypt(encrypt('e2e')) === 'e2e']));

@@ -219,6 +219,9 @@ services:
     environment:
       <<: *api-env
       APP_ENV: testing
+      # Clave SOLO del E2E (datos sintéticos; no es un secreto): apps/api/.env está oculto más abajo y Laravel la necesita
+      # para cifrar. Se puede sustituir con E2E_APP_KEY.
+      APP_KEY: ${E2E_APP_KEY:-base64:r3YdwwNhV/sSSsFr1V6WAus13eZKEkKPnUnwK0pJFHA=}
       DB_DATABASE: horarios_test
       SESSION_DRIVER: array
       E2E_MANIFEST: /var/www/html/storage/framework/testing/e2e-manifest.json
