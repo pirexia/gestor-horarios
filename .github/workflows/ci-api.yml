@@ -83,10 +83,15 @@ jobs:
         with: { persist-credentials: false }
       - name: Construir la etapa prod
         run: docker build --target prod -f infra/containers/api/Containerfile -t horarios-api:prod-check apps/api
-      - name: Comprobar que no lleva material de pruebas
+      - name: Control positivo (la comprobación falla con material de pruebas y secretos)
         run: |
-          docker run --rm --entrypoint sh horarios-api:prod-check -c '
-            for path in tests phpunit.xml phpunit.xml.dist .phpunit.result.cache routes/testing.php storage/framework/testing .env vendor/pestphp vendor/phpunit; do
-              if [ -e "/var/www/html/$path" ]; then echo "La imagen prod contiene $path (DEC-43)" >&2; exit 1; fi
-            done
-            test -d /var/www/html/app'
+          control="$(mktemp -d)"
+          mkdir -p "$control/app" "$control/tests" "$control/.git"
+          touch "$control/.env" "$control/.env.testing" "$control/auth.json"
+          if sh infra/containers/api/check-prod-image.sh "$control"; then
+            echo "La comprobación no detectó el material de pruebas del control" >&2; exit 1
+          fi
+      - name: Comprobar que la imagen no lleva material de pruebas ni secretos
+        run: |
+          docker run --rm -v "$PWD/infra/containers/api/check-prod-image.sh:/check-prod-image.sh:ro" \
+            --entrypoint sh horarios-api:prod-check /check-prod-image.sh /var/www/html

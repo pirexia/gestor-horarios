@@ -77,12 +77,19 @@ it('REQ-CORE-050 · DEC-43: routes/ no contiene nada de pruebas y la imagen de p
         // La etapa `build` falla si .dockerignore deja pasar tests/ (comprobación explícita).
         ->and($containerfile)->toContain('[ -e tests ] || [ -e phpunit.xml ]');
 
-    // El job image-prod de CI inspecciona la imagen construida (E3): tests, cachés, .env y las dependencias de desarrollo.
-    $ci = (string) file_get_contents(base_path('../../.github/workflows/ci-api.yml'));
-    foreach (['tests', 'phpunit.xml', 'phpunit.xml.dist', '.phpunit.result.cache', 'routes/testing.php', '.env', 'vendor/pestphp', 'vendor/phpunit'] as $path) {
-        expect($ci)->toContain($path);
+    // El job image-prod de CI ejecuta de verdad la comprobación sobre la imagen construida (pasos del YAML, no un comentario)
+    // y un control positivo que debe fallar (E3, B4).
+    $steps = Yaml::parse((string) file_get_contents(base_path('../../.github/workflows/ci-api.yml')))['jobs']['image-prod']['steps'];
+    $runs = array_values(array_filter(array_map(fn (array $step) => $step['run'] ?? null, $steps)));
+    $realCheck = array_values(array_filter($runs, fn (string $run) => str_contains($run, 'docker run') && str_contains($run, 'check-prod-image.sh') && str_contains($run, 'horarios-api:prod-check')));
+    $control = array_values(array_filter($runs, fn (string $run) => str_contains($run, '.env.testing') && str_contains($run, 'auth.json') && str_contains($run, 'tests')));
+    expect($realCheck)->toHaveCount(1)->and($control)->toHaveCount(1);
+
+    $script = (string) file_get_contents(base_path('../../infra/containers/api/check-prod-image.sh'));
+    foreach (['tests', 'phpunit.xml', 'phpunit.xml.dist', '.phpunit.result.cache', 'routes/testing.php', '.env', 'vendor/pestphp', 'vendor/phpunit', 'auth.json', '.git', '.env.*'] as $path) {
+        expect($script)->toContain($path);
     }
-    foreach (['.env', '.env.*', '!.env.example'] as $line) {
+    foreach (['.env', '.env.*', '!.env.example', 'auth.json', '.git'] as $line) {
         expect($ignore)->toContain($line);
     }
 });
@@ -174,7 +181,7 @@ it('REQ-CORE-054 · start.sh se niega a arrancar las APIs con credenciales de ow
     file_put_contents($manifest, '{"organizations":{"A":{"internalId":1},"B":{"internalId":2}}}');
 
     $process = new Process(['bash', 'tests/Fixtures/E2E/start.sh'], base_path(), array_merge(
-        ['E2E_ENV_DIR' => base_path('tests/Fixtures'), 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2', 'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false],
+        ['APP_ENV' => 'testing', 'E2E_TEST_HARNESS' => '1', 'E2E_ENV_DIR' => base_path('tests/Fixtures'), 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2', 'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false],
         $environment,
     ));
     $process->run();
@@ -223,7 +230,7 @@ it('REQ-CORE-054 · start.sh se niega a arrancar si .env o .env.testing definen 
     file_put_contents($manifest, '{"organizations":{"A":{"internalId":1},"B":{"internalId":2}}}');
 
     $process = new Process(['bash', 'tests/Fixtures/E2E/start.sh'], base_path(), [
-        'E2E_ENV_DIR' => $dir, 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2',
+        'APP_ENV' => 'testing', 'E2E_TEST_HARNESS' => '1', 'E2E_ENV_DIR' => $dir, 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2',
         'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false,
     ]);
     $process->run();
@@ -237,4 +244,63 @@ it('REQ-CORE-054 · start.sh se niega a arrancar si .env o .env.testing definen 
     '.env con owner' => ['.env', 'DB_OWNER_PASSWORD=secreto-sintetico'],
     '.env.testing con plataforma' => ['.env.testing', 'DB_PLATFORM_USERNAME=secreto-sintetico'],
     '.env con export' => ['.env', 'export DB_PLATFORM_PASSWORD=secreto-sintetico'],
+    '.env con usuario owner' => ['.env', 'DB_USERNAME="horarios_owner"'],
+    '.env con usuario plataforma' => ['.env', "DB_USERNAME='horarios_platform'"],
+    '.env con DB_URL' => ['.env', 'DB_URL=postgres://secreto-sintetico@host/db'],
 ]);
+
+it('REQ-CORE-054 · start.sh no admite E2E_ENV_DIR fuera de los tests (APP_ENV=testing y E2E_TEST_HARNESS=1) y funciona desde cualquier directorio', function (array $environment) {
+    $manifest = tempnam(sys_get_temp_dir(), 'e2e');
+    file_put_contents($manifest, '{"organizations":{"A":{"internalId":1},"B":{"internalId":2}}}');
+
+    $process = new Process(['bash', base_path('tests/Fixtures/E2E/start.sh')], sys_get_temp_dir(), array_merge(
+        ['E2E_ENV_DIR' => base_path('tests/Fixtures'), 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2', 'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false],
+        $environment,
+    ));
+    $process->run();
+    unlink($manifest);
+
+    expect($process->getExitCode())->toBe(1)->and($process->getErrorOutput())->toContain('E2E_ENV_DIR solo se admite en los tests');
+})->with([
+    'sin arnés' => [['APP_ENV' => 'testing']],
+    'fuera de testing' => [['APP_ENV' => 'local', 'E2E_TEST_HARNESS' => '1']],
+]);
+
+it('REQ-CORE-054 · start.sh busca el .env en la raíz de la API aunque se lance desde otro directorio', function () {
+    $script = (string) file_get_contents(base_path('tests/Fixtures/E2E/start.sh'));
+
+    expect($script)->toContain('BASH_SOURCE[0]')->toContain('cd "$api_root"')->toContain('env_dir="$api_root"');
+});
+
+it('REQ-CORE-050 · check-prod-image.sh detecta tests, phpunit, .env, .env.*, auth.json y .git y acepta un árbol limpio con .env.example', function () {
+    $script = base_path('../../infra/containers/api/check-prod-image.sh');
+    if (! is_file($script)) {
+        $this->markTestSkipped('El repositorio completo no está montado (en el contenedor solo está apps/api).');
+    }
+    $make = function (array $paths): string {
+        $dir = sys_get_temp_dir().'/prod-'.bin2hex(random_bytes(4));
+        mkdir($dir.'/app', 0777, true);
+        foreach ($paths as $path) {
+            str_ends_with($path, '/') ? mkdir($dir.'/'.$path, 0777, true) : touch($dir.'/'.$path);
+        }
+
+        return $dir;
+    };
+    $run = function (string $dir) use ($script): Process {
+        $process = new Process(['sh', $script, $dir]);
+        $process->run();
+        exec('rm -rf '.escapeshellarg($dir));
+
+        return $process;
+    };
+
+    expect($run($make(['.env.example', 'composer.json']))->getExitCode())->toBe(0);
+
+    foreach (['tests/', 'phpunit.xml', 'phpunit.xml.dist', '.phpunit.result.cache', 'routes/testing.php', '.env', '.env.testing', '.env.production', 'auth.json', '.git/', 'vendor/pestphp/', 'vendor/phpunit/'] as $path) {
+        $dir = $make([]);
+        is_dir(dirname($dir.'/'.$path)) || mkdir(dirname($dir.'/'.$path), 0777, true);
+        str_ends_with($path, '/') ? mkdir($dir.'/'.$path, 0777, true) : touch($dir.'/'.$path);
+        $result = $run($dir);
+        expect($result->getExitCode())->toBe(1, $path)->and($result->getErrorOutput())->toContain('DEC-43');
+    }
+});
