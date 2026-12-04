@@ -86,7 +86,7 @@ jobs:
       - name: Comprobar que no lleva material de pruebas
         run: |
           docker run --rm --entrypoint sh horarios-api:prod-check -c '
-            for path in tests phpunit.xml .phpunit.result.cache routes/testing.php storage/framework/testing; do
+            for path in tests phpunit.xml phpunit.xml.dist .phpunit.result.cache routes/testing.php storage/framework/testing .env vendor/pestphp vendor/phpunit; do
               if [ -e "/var/www/html/$path" ]; then echo "La imagen prod contiene $path (DEC-43)" >&2; exit 1; fi
             done
             test -d /var/www/html/app'

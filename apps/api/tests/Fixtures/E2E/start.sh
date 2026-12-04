@@ -9,7 +9,7 @@
 #   - sin variable (opcional, puerto E2E_PORT_NONE): la API que va detrás de la SPA; no tiene rutas de prueba.
 #
 # Entrada: APP_ENV=testing, E2E_MANIFEST (existente), E2E_PORT_A, E2E_PORT_B, E2E_PORT_NONE (opcional),
-# E2E_HOST (por defecto 127.0.0.1), E2E_FOREGROUND=1 (espera a los procesos; en CI, no).
+# E2E_ENV_DIR (solo tests), E2E_HOST (por defecto 127.0.0.1), E2E_FOREGROUND=1 (espera a los procesos; en CI, no).
 # Los IDs internos salen del manifiesto, no de constantes de este script.
 set -euo pipefail
 
@@ -22,6 +22,16 @@ router="tests/Fixtures/E2E/server.php"
 for name in DB_OWNER_USERNAME DB_OWNER_PASSWORD DB_PLATFORM_USERNAME DB_PLATFORM_PASSWORD; do
     if [ -n "${!name:-}" ]; then
         echo "start.sh: se niega a arrancar las APIs con ${name} en el entorno (solo la siembra las recibe)." >&2
+        exit 1
+    fi
+done
+
+# Laravel lee también `.env` y `.env.testing`: unas credenciales ahí llegarían a los procesos de API aunque el entorno
+# esté limpio. Se rechazan sin mostrar valores. E2E_ENV_DIR (por defecto, el directorio actual) solo lo usan los tests.
+env_dir="${E2E_ENV_DIR:-.}"
+for file in .env .env.testing; do
+    if [ -f "${env_dir}/${file}" ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?DB_(OWNER|PLATFORM)_' "${env_dir}/${file}"; then
+        echo "start.sh: se niega a arrancar las APIs: ${file} define credenciales de owner o de plataforma (solo la siembra las recibe)." >&2
         exit 1
     fi
 done

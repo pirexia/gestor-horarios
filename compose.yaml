@@ -229,6 +229,9 @@ services:
       E2E_FOREGROUND: "1"
     volumes:
       - ./apps/api:/var/www/html:Z
+      # Oculta apps/api/.env: Laravel lo leería y un .env de desarrollo con DB_OWNER_* o DB_PLATFORM_* daría esas credenciales a
+      # las APIs (start.sh se niega si las ve). El entorno de las APIs es solo el de este servicio.
+      - /dev/null:/var/www/html/.env:ro
     ports:
       - "127.0.0.1:8021:8001"
       - "127.0.0.1:8022:8002"

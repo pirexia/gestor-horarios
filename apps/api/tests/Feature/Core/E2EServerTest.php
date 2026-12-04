@@ -76,6 +76,15 @@ it('REQ-CORE-050 · DEC-43: routes/ no contiene nada de pruebas y la imagen de p
         ->and($ignore)->toContain('tests')->toContain('phpunit.xml')->toContain('.phpunit.result.cache')
         // La etapa `build` falla si .dockerignore deja pasar tests/ (comprobación explícita).
         ->and($containerfile)->toContain('[ -e tests ] || [ -e phpunit.xml ]');
+
+    // El job image-prod de CI inspecciona la imagen construida (E3): tests, cachés, .env y las dependencias de desarrollo.
+    $ci = (string) file_get_contents(base_path('../../.github/workflows/ci-api.yml'));
+    foreach (['tests', 'phpunit.xml', 'phpunit.xml.dist', '.phpunit.result.cache', 'routes/testing.php', '.env', 'vendor/pestphp', 'vendor/phpunit'] as $path) {
+        expect($ci)->toContain($path);
+    }
+    foreach (['.env', '.env.*', '!.env.example'] as $line) {
+        expect($ignore)->toContain($line);
+    }
 });
 
 /**
@@ -165,7 +174,7 @@ it('REQ-CORE-054 · start.sh se niega a arrancar las APIs con credenciales de ow
     file_put_contents($manifest, '{"organizations":{"A":{"internalId":1},"B":{"internalId":2}}}');
 
     $process = new Process(['bash', 'tests/Fixtures/E2E/start.sh'], base_path(), array_merge(
-        ['E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2', 'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false],
+        ['E2E_ENV_DIR' => base_path('tests/Fixtures'), 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2', 'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false],
         $environment,
     ));
     $process->run();
@@ -205,3 +214,27 @@ it('REQ-CORE-054 · workflow: las credenciales de owner y plataforma solo existe
         ->and($seeding[0]['run'])->toContain('tests/Fixtures/E2E/seed.php')
         ->and($seeding[0]['run'])->not->toContain('composer');
 });
+
+it('REQ-CORE-054 · start.sh se niega a arrancar si .env o .env.testing definen credenciales de owner o de plataforma (sin mostrar el valor)', function (string $file, string $line) {
+    $dir = sys_get_temp_dir().'/e2e-env-'.bin2hex(random_bytes(4));
+    mkdir($dir);
+    file_put_contents($dir.'/'.$file, "APP_NAME=x\n# DB_OWNER_PASSWORD=comentada\n{$line}\n");
+    $manifest = tempnam(sys_get_temp_dir(), 'e2e');
+    file_put_contents($manifest, '{"organizations":{"A":{"internalId":1},"B":{"internalId":2}}}');
+
+    $process = new Process(['bash', 'tests/Fixtures/E2E/start.sh'], base_path(), [
+        'E2E_ENV_DIR' => $dir, 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2',
+        'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false,
+    ]);
+    $process->run();
+    array_map('unlink', glob($dir.'/.env*') ?: []);
+    rmdir($dir);
+    unlink($manifest);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain($file)->and($process->getErrorOutput())->not->toContain('secreto-sintetico');
+})->with([
+    '.env con owner' => ['.env', 'DB_OWNER_PASSWORD=secreto-sintetico'],
+    '.env.testing con plataforma' => ['.env.testing', 'DB_PLATFORM_USERNAME=secreto-sintetico'],
+    '.env con export' => ['.env', 'export DB_PLATFORM_PASSWORD=secreto-sintetico'],
+]);
