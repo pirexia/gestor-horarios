@@ -1,10 +1,12 @@
 <?php
 
+use App\Support\Organization\ForeignOrganizationRecord;
 use App\Support\Organization\OrganizationContextMissing;
 use App\Support\Organization\OrganizationScope;
 use Illuminate\Database\Eloquent\Builder;
 use Tests\Fixtures\Models\ProbeChild;
 use Tests\Fixtures\Models\ProbeParent;
+use Tests\Fixtures\Models\ProbeSoftParent;
 use Tests\Support\ProbeData;
 
 // Paso 0.7 · El predicado de organización no se escapa con orWhere, ni en la ruta sin scope (REQ-CORE-002, REQ-CORE-003;
@@ -84,4 +86,70 @@ it('REQ-CORE-002 · sin contexto toda ruta de consulta lanza OrganizationContext
     expect(fn () => (new ProbeParent)->newQueryWithoutScopes()->orWhere('code', 'P-1')->get())->toThrow(OrganizationContextMissing::class)
         ->and(fn () => ProbeParent::query()->withoutGlobalScopes()->count())->toThrow(OrganizationContextMissing::class)
         ->and(fn () => (new ProbeParent)->newModelQuery()->update(['visits' => 1]))->toThrow(OrganizationContextMissing::class);
+});
+
+it('REQ-CORE-002 · forceDelete masivo con orWhere no borra filas de otra organización (el de Laravel se salta applyScopes)', function () {
+    inOrganization(BU_A, function () {
+        ProbeChild::query()->delete();
+        expect(ProbeParent::query()->where('code', 'P-9')->orWhere('code', 'P-1')->forceDelete())->toBe(1)
+            ->and((new ProbeParent)->newQueryWithoutScopes()->orWhere('code', 'P-2')->forceDelete())->toBe(1)
+            ->and(ProbeParent::query()->count())->toBe(1);
+    });
+
+    inOrganization(BU_B, fn () => expect(ProbeParent::query()->count())->toBe(3));
+});
+
+it('REQ-CORE-002 · forceDelete de instancia con SoftDeletes solo borra la fila propia y rechaza la de otra organización', function () {
+    $own = inOrganization(BU_A, fn () => ProbeParent::query()->where('code', 'P-1')->firstOrFail()->getAttributes());
+    $foreign = inOrganization(BU_B, fn () => ProbeParent::query()->where('code', 'P-1')->firstOrFail()->getAttributes());
+
+    inOrganization(BU_A, function () use ($own, $foreign) {
+        ProbeChild::query()->delete();
+
+        $foreignModel = (new ProbeSoftParent)->newFromBuilder($foreign);
+        expect(fn () => $foreignModel->forceDelete())->toThrow(ForeignOrganizationRecord::class);
+
+        expect((new ProbeSoftParent)->newFromBuilder($own)->forceDelete())->toBeTrue()
+            ->and(ProbeParent::query()->count())->toBe(2);
+    });
+
+    inOrganization(BU_B, fn () => expect(ProbeParent::query()->count())->toBe(3));
+});
+
+it('REQ-CORE-002 · exists, count, agregados, whereHas, withCount, eager loading, cursor, lazy, chunk e increment masivo solo ven A', function () {
+    inOrganization(BU_A, function () {
+        $unscoped = fn () => (new ProbeParent)->newQueryWithoutScopes();
+
+        expect($unscoped()->orWhere('code', 'P-1')->exists())->toBeTrue()
+            ->and($unscoped()->orWhere('code', 'P-1')->count())->toBe(1)
+            ->and($unscoped()->orWhere('code', 'P-1')->orWhere('code', 'P-2')->max('visits'))->toBe(0)
+            ->and($unscoped()->orWhere('code', 'P-1')->orWhere('code', 'P-2')->sum('visits'))->toBe(0)
+            ->and(ProbeParent::query()->orWhere('code', 'P-1')->pluck('secret_note')->all())->toBe([ProbeData::SENTINEL_A]);
+
+        // whereHas y withCount: las subconsultas fijan la organización de la relación al construirse.
+        expect(ProbeParent::query()->whereHas('children')->count())->toBe(3)
+            ->and($unscoped()->whereHas('children', fn ($q) => $q->orWhere('label', 'like', 'hijo%'))->count())->toBe(3)
+            ->and(ProbeParent::query()->withCount('children')->get()->pluck('children_count')->unique()->all())->toBe([1]);
+
+        // Eager loading.
+        $parents = $unscoped()->orWhere('code', 'P-1')->with('children')->get();
+        expect($parents->flatMap->children)->toHaveCount(1);
+
+        // cursor, lazy y chunk.
+        expect(iterator_to_array($unscoped()->orWhere('code', 'P-1')->cursor(), false))->toHaveCount(1)
+            ->and($unscoped()->orWhere('code', 'P-1')->lazy()->count())->toBe(1);
+        $seen = [];
+        $unscoped()->orWhere('code', 'P-1')->orderBy('id')->chunk(2, function ($rows) use (&$seen) {
+            foreach ($rows as $row) {
+                $seen[] = $row->secret_note;
+            }
+        });
+        expect($seen)->toBe([ProbeData::SENTINEL_A]);
+
+        // increment masivo.
+        expect($unscoped()->orWhere('code', 'P-1')->increment('visits', 3))->toBe(1);
+    });
+
+    inOrganization(BU_B, fn () => expect(ProbeParent::query()->sum('visits'))->toBe(0));
+    inOrganization(BU_A, fn () => expect(ProbeParent::query()->sum('visits'))->toBe(3));
 });
