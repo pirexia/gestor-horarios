@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Support\Database\DatabasePing;
+use App\Support\Health\RedisPing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Redis;
 use Throwable;
 
 /**
@@ -20,7 +20,7 @@ use Throwable;
  */
 final class HealthController extends Controller
 {
-    public function __construct(private readonly DatabasePing $databasePing) {}
+    public function __construct(private readonly DatabasePing $databasePing, private readonly RedisPing $redisPing) {}
 
     public function __invoke(): JsonResponse
     {
@@ -53,6 +53,6 @@ final class HealthController extends Controller
 
     private function redis(): void
     {
-        Redis::connection()->ping();
+        $this->redisPing->ping();
     }
 }

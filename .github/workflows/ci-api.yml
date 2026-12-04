@@ -39,10 +39,6 @@ jobs:
       # Toda la suite corre como horarios_app (ADR-002 D1); `horarios` (superusuario del servicio) solo ejecuta el script de roles.
       DB_USERNAME: horarios_app
       DB_PASSWORD: ci-app-solo-para-tests
-      DB_OWNER_USERNAME: horarios_owner
-      DB_OWNER_PASSWORD: ci-owner-solo-para-tests
-      DB_PLATFORM_USERNAME: horarios_platform
-      DB_PLATFORM_PASSWORD: ci-platform-solo-para-tests
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: "6379"
     steps:
@@ -71,7 +67,15 @@ jobs:
       - run: cp .env.example .env && php artisan key:generate
       - run: composer lint
       - run: composer analyse
-      - run: composer test
+      # Las credenciales de owner (migraciones de la suite) y de plataforma solo las recibe el paso de tests, no composer
+      # install, lint ni análisis estático.
+      - name: Pest
+        env:
+          DB_OWNER_USERNAME: horarios_owner
+          DB_OWNER_PASSWORD: ci-owner-solo-para-tests
+          DB_PLATFORM_USERNAME: horarios_platform
+          DB_PLATFORM_PASSWORD: ci-platform-solo-para-tests
+        run: composer test
   # DEC-43: la imagen de producción se construye y se inspecciona (sin tests/, phpunit.xml, cachés de pruebas ni rutas
   # de prueba). Job aparte: corre en paralelo y no alarga el check requerido `api`. Sin acciones de terceros.
   image-prod:

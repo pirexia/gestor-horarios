@@ -12,7 +12,8 @@
 #   HORARIOS_OWNER_PASSWORD, HORARIOS_APP_PASSWORD, HORARIOS_PLATFORM_PASSWORD   obligatorias
 #   HORARIOS_DATABASES   bases a preparar, separadas por espacios. Si no se fija: $POSTGRES_DB y horarios_test.
 #                        Si se fija, solo esas (horarios_test solo se crea si figura en la lista).
-#   HORARIOS_CI          cualquier valor: admite contraseñas de menos de 16 caracteres (solo CI, con valores sintéticos)
+#   HORARIOS_CI          solo el valor `1`: admite contraseñas de menos de 16 caracteres (solo CI, con valores sintéticos);
+#                        avisa por stderr cuando se usa. Cualquier otro valor es un error.
 #   PGHOST, PGPORT, PGUSER, PGPASSWORD   conexión del superusuario (en la imagen: socket y $POSTGRES_USER)
 set -euo pipefail
 
@@ -20,7 +21,14 @@ set -euo pipefail
 : "${HORARIOS_APP_PASSWORD:?falta HORARIOS_APP_PASSWORD}"
 : "${HORARIOS_PLATFORM_PASSWORD:?falta HORARIOS_PLATFORM_PASSWORD}"
 
-if [ -z "${HORARIOS_CI:-}" ]; then
+if [ -n "${HORARIOS_CI:-}" ] && [ "${HORARIOS_CI}" != "1" ]; then
+    echo "init-roles.sh: HORARIOS_CI solo admite el valor 1 (se recibió otro)." >&2
+    exit 1
+fi
+
+if [ "${HORARIOS_CI:-}" = "1" ]; then
+    echo "init-roles.sh: AVISO: HORARIOS_CI=1, no se exige longitud mínima de contraseña (solo para CI con valores sintéticos)." >&2
+else
     for name in HORARIOS_OWNER_PASSWORD HORARIOS_APP_PASSWORD HORARIOS_PLATFORM_PASSWORD; do
         value="${!name}"
         if [ "${#value}" -lt 16 ]; then
@@ -44,11 +52,19 @@ psql_run -d postgres <<'SQL'
 \getenv app_pw HORARIOS_APP_PASSWORD
 \getenv platform_pw HORARIOS_PLATFORM_PASSWORD
 
+-- Las contraseñas no deben acabar en el registro del servidor: ni la sentencia ALTER ROLE (log_statement=ddl|all) ni
+-- la que acompaña a un error (log_min_error_statement). Solo afecta a esta sesión; la fija un superusuario.
+SET log_statement = 'none';
+SET log_min_error_statement = 'panic';
+
 SELECT format('CREATE ROLE %I', r) FROM unnest(ARRAY['horarios_owner', 'horarios_app', 'horarios_platform']) AS r
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r) \gexec
 
 -- horarios_owner: solo migraciones. Sin SUPERUSER ni BYPASSRLS: FORCE RLS también le alcanza.
 SELECT format('ALTER ROLE horarios_owner LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L', :'owner_pw') \gexec
+-- Tope de espera de bloqueos de las migraciones (db M4): una migración que no consigue su bloqueo falla pronto en vez de
+-- encolarse detrás de una transacción larga y bloquear a todos los demás. Se aplica a las sesiones NUEVAS.
+ALTER ROLE horarios_owner SET lock_timeout = '10s';
 -- horarios_app: API, worker y toda la suite de tests.
 SELECT format('ALTER ROLE horarios_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L', :'app_pw') \gexec
 -- Topes de sesión de horarios_app (db H6, REQ-CORE-011): con una transacción por job (`runFor()`), un job colgado
@@ -62,6 +78,8 @@ SELECT format('ALTER ROLE horarios_platform LOGIN NOSUPERUSER BYPASSRLS NOCREATE
 -- Tope de sentencia de plataforma (poda y purga de colas recorren tablas sin índice por organización): más holgado que el
 -- de horarios_app, pero acotado. Se aplica a las sesiones NUEVAS.
 ALTER ROLE horarios_platform SET statement_timeout = '15min';
+-- Como horarios_app: una transacción ociosa de plataforma retendría bloqueos de las tablas de colas.
+ALTER ROLE horarios_platform SET idle_in_transaction_session_timeout = '5min';
 SQL
 
 # 2. Cada base de datos: propietario, acceso, esquema `app`, función y privilegios por defecto.
@@ -96,5 +114,24 @@ ALTER DEFAULT PRIVILEGES FOR ROLE horarios_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO horarios_app, horarios_platform;
 ALTER DEFAULT PRIVILEGES FOR ROLE horarios_owner IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO horarios_app, horarios_platform;
+
+-- Colas (db M2, issue #56): horarios_platform solo SELECT y DELETE en jobs, failed_jobs y job_batches. En un volumen NUEVO
+-- las tablas no existen aún y lo recorta la migración 2026_12_04_000001; al repetir este script sobre una base ya migrada,
+-- los privilegios por defecto de arriba no se aplican a tablas existentes, pero esto reafirma el recorte (idempotente).
+DO $$
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['jobs', 'failed_jobs', 'job_batches'] LOOP
+        IF to_regclass('public.' || t) IS NOT NULL THEN
+            EXECUTE format('REVOKE INSERT, UPDATE ON public.%I FROM horarios_platform', t);
+        END IF;
+    END LOOP;
+    FOREACH t IN ARRAY ARRAY['jobs_id_seq', 'failed_jobs_id_seq'] LOOP
+        IF to_regclass('public.' || t) IS NOT NULL THEN
+            EXECUTE format('REVOKE USAGE, UPDATE ON SEQUENCE public.%I FROM horarios_platform', t);
+        END IF;
+    END LOOP;
+END
+$$;
 SQL
 done

@@ -151,9 +151,9 @@ it('REQ-CORE-017 · un bloqueo creado con un repositorio retenido antes de runFo
 // --- Lista blanca de drivers (DEC-26) ---------------------------------------------------------------------------------
 
 /** @param array<string, array<string, string>> $stores */
-function cacheConfig(string $default, array $stores, ?string $limiter = null): ConfigRepository
+function cacheConfig(string $default, array $stores, ?string $limiter = null, ?string $sessionStore = null): ConfigRepository
 {
-    return new ConfigRepository(['cache' => ['default' => $default, 'limiter' => $limiter, 'stores' => $stores]]);
+    return new ConfigRepository(['cache' => ['default' => $default, 'limiter' => $limiter, 'stores' => $stores], 'session' => ['store' => $sessionStore]]);
 }
 
 const ALL_STORES = [
@@ -175,6 +175,29 @@ it('REQ-CORE-016 · la guarda también vigila el almacén del limitador de tasa 
     expect(fn () => OrganizationCacheGuard::assert(cacheConfig('redis', ALL_STORES, 'file'), 'production'))->toThrow(RuntimeException::class)
         ->and(fn () => OrganizationCacheGuard::assert(cacheConfig('redis', ALL_STORES, 'redis'), 'production'))->not->toThrow(RuntimeException::class)
         ->and(fn () => OrganizationCacheGuard::assert(cacheConfig('inexistente', ALL_STORES), 'production'))->toThrow(RuntimeException::class);
+});
+
+it('REQ-CORE-016 · la guarda vigila también el almacén de las sesiones respaldadas por caché (session.store) y cualquier almacén referenciado', function () {
+    $check = fn (?string $session, string $environment = 'production') => fn () => OrganizationCacheGuard::assert(cacheConfig('redis', ALL_STORES, null, $session), $environment);
+
+    expect($check(null))->not->toThrow(RuntimeException::class)             // sin session.store: nada que vigilar
+        ->and($check('database'))->not->toThrow(RuntimeException::class)
+        ->and($check('redis'))->not->toThrow(RuntimeException::class)
+        ->and($check('file'))->toThrow(RuntimeException::class)
+        ->and($check('memcached'))->toThrow(RuntimeException::class)
+        ->and($check('failover'))->toThrow(RuntimeException::class)
+        ->and($check('inexistente'))->toThrow(RuntimeException::class)
+        ->and($check('array'))->toThrow(RuntimeException::class)               // array fuera de testing
+        ->and($check('array', 'testing'))->not->toThrow(RuntimeException::class);
+});
+
+it('REQ-CORE-016 · la configuración de la aplicación referencia solo almacenes admitidos y la guarda la valida con el entorno real', function () {
+    // Los almacenes no admitidos existen en la configuración (Laravel fusiona los suyos por defecto): lo que los frena es la guarda.
+    expect(config('cache.stores'))->toHaveKeys(['file', 'failover'])
+        ->and(fn () => OrganizationCacheGuard::assert(config(), 'testing'))->not->toThrow(RuntimeException::class);
+
+    config(['session.store' => 'file']);
+    expect(fn () => OrganizationCacheGuard::assert(config(), 'testing'))->toThrow(RuntimeException::class);
 });
 
 it('REQ-CORE-016 · la aplicación arranca con el almacén por defecto de config/cache.php y falla con uno no admitido, en cada entorno', function (string $environment) {
