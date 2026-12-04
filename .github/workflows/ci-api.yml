@@ -72,3 +72,32 @@ jobs:
       - run: composer lint
       - run: composer analyse
       - run: composer test
+  # DEC-43: la imagen de producción se construye y se inspecciona (sin tests/, phpunit.xml, cachés de pruebas ni rutas
+  # de prueba). Job aparte: corre en paralelo y no alarga el check requerido `api`. Sin acciones de terceros.
+  image-prod:
+    name: Imagen de producción sin tests/
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Construir la etapa prod
+        run: docker build --target prod -f infra/containers/api/Containerfile -t horarios-api:prod-check apps/api
+      - name: Control positivo (la comprobación falla con material de pruebas y secretos)
+        run: |
+          control="$(mktemp -d)"
+          mkdir -p "$control/app" "$control/tests" "$control/.git"
+          touch "$control/.env" "$control/.env.testing" "$control/auth.json"
+          status=0
+          output="$(sh infra/containers/api/check-prod-image.sh "$control" 2>&1)" || status=$?
+          echo "$output"
+          if [ "$status" != 1 ]; then
+            echo "El control debía salir con código 1 y salió con $status" >&2; exit 1
+          fi
+          for expected in "tests" ".env" ".env.testing" "auth.json" ".git"; do
+            echo "$output" | grep -qF "contiene $expected (DEC-43)" || { echo "El control no detectó $expected" >&2; exit 1; }
+          done
+      - name: Comprobar que la imagen no lleva material de pruebas ni secretos
+        run: |
+          docker run --rm -v "$PWD/infra/containers/api/check-prod-image.sh:/check-prod-image.sh:ro" \
+            --entrypoint sh horarios-api:prod-check /check-prod-image.sh /var/www/html

@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+### Paso 0.7 · entrega 3c: E2E real de aislamiento e imagen sin `tests/` (2026-12-03)
+- E2E real de aislamiento entre organizaciones contra APIs reales (`php -S` con el router `tests/Fixtures/E2E/server.php`, `APP_ENV=testing`, organización desde `HORARIOS_E2E_ORGANIZATION_ID`), con semilla y manifiesto; `ci-e2e-real` pasa a `testing`, base `horarios_e2e`, tres procesos de API y cola `database` real (sin la excepción `sync`). Perfil `e2e` de `compose.yaml`. [REQ-CORE-054, REQ-CORE-050, #43]
+- Constructor Eloquent de organización (`OrganizationBuilder`): el predicado de organización ya no se escapa con `orWhere()` en la ruta sin scope (`newQueryWithoutScopes()`, `withoutGlobalScopes()`, `update`/`delete` masivos); en la ruta con scope no se duplica; `forceDelete()` también lo lleva. Lo que el Builder no cubre (insert/upsert masivos, pivotes sin modelo, `getQuery()`, `truncate`…) lo frena la RLS y está prohibido fuera de `app/Support` (T-17). [REQ-CORE-002, REQ-CORE-003]
+- La imagen de producción no lleva `tests/` ni `phpunit.xml` (`.dockerignore` y comprobación en la etapa `build`); `routes/testing.php` pasa a `tests/Fixtures/Http/routes.php`. [DEC-43]
+
 ### Renovate: TypeScript 7 bloqueado (2026-11-30)
 - `renovate.json` no propone TypeScript ≥7 hasta que `typescript-eslint` y `vue-tsc` lo soporten (API programática en la 7.1).
 

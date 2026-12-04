@@ -9,8 +9,9 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Proveedor de las piezas de prueba HTTP del aislamiento (DEC-24, REQ-CORE-050): el resolutor que toma la organización
- * de un estado del servidor y las rutas `api/_testing/*`. Lo registra SOLO `Tests\TestCase`; nada de `app/` lo conoce,
- * así que no existe en ningún otro entorno ni en una imagen de producción (que no lleva `Tests\`).
+ * de un estado del servidor y las rutas `api/_testing/*`. Lo registran SOLO `Tests\TestCase` y el router del E2E real
+ * (`tests/Fixtures/E2E/server.php`, DEC-30); nada de `app/` lo conoce, así que no existe en ningún otro entorno ni en
+ * una imagen de producción (que no lleva `tests/`, DEC-43).
  */
 final class TestingServiceProvider extends ServiceProvider
 {
@@ -22,6 +23,6 @@ final class TestingServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $this->loadRoutesFrom(base_path('routes/testing.php'));
+        $this->loadRoutesFrom(__DIR__.'/routes.php');
     }
 }

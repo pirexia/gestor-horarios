@@ -17,12 +17,12 @@ jobs:
       postgres:
         image: docker.io/library/postgres:19
         env:
-          POSTGRES_DB: horarios
+          POSTGRES_DB: horarios_e2e
           POSTGRES_USER: horarios
           POSTGRES_PASSWORD: ci-solo-para-tests
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U horarios -d horarios"
+          --health-cmd "pg_isready -U horarios -d horarios_e2e"
           --health-interval 5s --health-timeout 3s --health-retries 10
       redis:
         image: docker.io/library/redis:8-alpine
@@ -31,21 +31,23 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
-      APP_ENV: local
+      # DEC-31: todos los procesos de API corren en `testing` (el router del E2E exige el entorno si hay variable).
+      # `testing` admite además el driver array en la caché, pero el E2E usa Redis como el resto de entornos.
+      APP_ENV: testing
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
       DB_PORT: "5432"
-      DB_DATABASE: horarios
-      # La API corre como horarios_app (ADR-002 D1); las migraciones, como horarios_owner.
+      DB_DATABASE: horarios_e2e
+      # La API corre como horarios_app (ADR-002 D1). Las credenciales de owner y de plataforma solo las recibe el paso
+      # de siembra (DEC-32), no el job.
       DB_USERNAME: horarios_app
       DB_PASSWORD: ci-app-solo-para-tests
-      DB_OWNER_USERNAME: horarios_owner
-      DB_OWNER_PASSWORD: ci-owner-solo-para-tests
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: "6379"
       CACHE_STORE: redis
       SESSION_DRIVER: array
-      QUEUE_CONNECTION: sync
+      # Cola real (database), sin la excepción `sync` de antes de la entrega 3c.
+      QUEUE_CONNECTION: database
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -56,7 +58,7 @@ jobs:
           PGPORT: "5432"
           PGUSER: horarios
           PGPASSWORD: ci-solo-para-tests
-          HORARIOS_DATABASES: horarios
+          HORARIOS_DATABASES: horarios_e2e
           HORARIOS_CI: "1"
           HORARIOS_OWNER_PASSWORD: ci-owner-solo-para-tests
           HORARIOS_APP_PASSWORD: ci-app-solo-para-tests
@@ -72,16 +74,38 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - name: API real
+      # DEC-30 a DEC-32, en pasos separados para que las credenciales de owner y plataforma vivan solo en la siembra:
+      # composer sin credenciales, siembra con ellas, y tres APIs sin ellas (start.sh se niega si las recibe):
+      # 8000 sin variable (la que va detrás de la SPA), 8001 como A y 8002 como B.
+      - name: API real (dependencias)
         working-directory: apps/api
         run: |
           composer install --no-interaction --prefer-dist --no-progress
           cp .env.example .env
           php artisan key:generate
-          php artisan migrate --force --database=pgsql_owner
-          nohup php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/api.log" 2>&1 &
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/health && exit 0; sleep 1; done
-          cat "$RUNNER_TEMP/api.log"; exit 1
+      - name: API real (siembra; único paso con owner y plataforma)
+        working-directory: apps/api
+        env:
+          DB_OWNER_USERNAME: horarios_owner
+          DB_OWNER_PASSWORD: ci-owner-solo-para-tests
+          DB_PLATFORM_USERNAME: horarios_platform
+          DB_PLATFORM_PASSWORD: ci-platform-solo-para-tests
+          E2E_MANIFEST: ${{ runner.temp }}/e2e-manifest.json
+        run: php tests/Fixtures/E2E/seed.php
+      - name: API real (tres procesos, sin credenciales de owner ni plataforma)
+        working-directory: apps/api
+        env:
+          E2E_MANIFEST: ${{ runner.temp }}/e2e-manifest.json
+          E2E_PORT_NONE: "8000"
+          E2E_PORT_A: "8001"
+          E2E_PORT_B: "8002"
+        run: |
+          nohup bash tests/Fixtures/E2E/start.sh > "$RUNNER_TEMP/api.log" 2>&1 &
+          for port in 8000 8001 8002; do
+            ok=0
+            for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:${port}/api/health" >/dev/null && ok=1 && break; sleep 1; done
+            if [ "$ok" != 1 ]; then cat "$RUNNER_TEMP/api.log"; exit 1; fi
+          done
       - name: SPA
         working-directory: apps/web
         run: |
@@ -94,5 +118,8 @@ jobs:
         working-directory: apps/web
         env:
           E2E_REAL: "1"
+          E2E_MANIFEST: ${{ runner.temp }}/e2e-manifest.json
           E2E_BASE_URL: http://127.0.0.1:5173
+          E2E_API_A_URL: http://127.0.0.1:8001
+          E2E_API_B_URL: http://127.0.0.1:8002
         run: npm run test:e2e:real

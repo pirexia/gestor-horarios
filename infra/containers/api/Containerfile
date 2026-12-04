@@ -46,6 +46,14 @@ RUN composer install \
 
 COPY . .
 
+# DEC-43 (REQ-CORE-050): la imagen de producción no lleva tests/ ni phpunit.xml (fixtures, migraciones de sonda, router
+# del E2E real). .dockerignore ya los excluye; esta comprobación hace que un .dockerignore roto falle la construcción
+# en vez de enviar a producción lo que solo sirve para probar.
+RUN if [ -e tests ] || [ -e phpunit.xml ]; then \
+        echo "La imagen de produccion no debe incluir tests/ ni phpunit.xml (DEC-43): revisa apps/api/.dockerignore." >&2; \
+        exit 1; \
+    fi
+
 # post-autoload-dump ejecuta artisan package:discover, que necesita el código
 # de la aplicación ya presente: por eso el COPY . . va antes. Los secretos no
 # se hornean en la imagen: se inyectan en tiempo de ejecución.

@@ -31,16 +31,14 @@ it('REQ-CORE-040 · QUEUE_CONNECTION=sync no aparece fuera de testing: el driver
     $root = dirname(__DIR__, 4);
     // En el contenedor de desarrollo solo se monta apps/api: allí se comprueba `.env.example`; en CI, el repositorio entero.
     $files = array_filter(array_merge([$root.'/compose.yaml', dirname(__DIR__, 2).'/.env.example'], glob($root.'/.github/workflows/*.yml') ?: []), 'is_file');
-    // El E2E real (ci-e2e-real.yml) sigue en `local` hasta el tramo 3c (DEC-31: pasa a APP_ENV=testing); entonces se quita de aquí.
-    $pending3c = ['.github/workflows/ci-e2e-real.yml'];
+    // Sin excepciones: el E2E real (ci-e2e-real.yml) usa la cola `database` real desde el tramo 3c (DEC-31).
 
     $offenders = [];
     foreach ($files as $file) {
         $content = (string) file_get_contents($file);
         $relative = str_replace([$root.'/', dirname(__DIR__, 2).'/'], ['', 'apps/api/'], $file);
         if (preg_match('/QUEUE_CONNECTION\s*[:=]\s*["\']?sync/', $content) === 1
-            && preg_match('/APP_ENV\s*[:=]\s*["\']?testing/', $content) !== 1
-            && ! in_array($relative, $pending3c, true)) {
+            && preg_match('/APP_ENV\s*[:=]\s*["\']?testing/', $content) !== 1) {
             $offenders[] = $relative;
         }
     }

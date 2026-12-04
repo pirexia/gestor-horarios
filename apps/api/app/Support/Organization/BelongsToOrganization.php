@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\Organization;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
 
 /**
  * Comportamiento de un modelo de organización (ADR-002 §5): scope global, `organization_id` rellenado desde el
@@ -54,20 +54,17 @@ trait BelongsToOrganization
     }
 
     /**
-     * Punto común de TODAS las consultas del modelo, con o sin scope global: `save`/`update`/`delete` de instancia,
-     * `increment`, `fresh`, `refresh`, `newQueryWithoutScopes()` y `newQueryWithoutRelationships()` construyen su
-     * consulta desde aquí. Añade el predicado de organización también a las que no aplican el scope (sec#1). Sin contexto
-     * lanza {@see OrganizationContextMissing}.
+     * El constructor de organización garantiza el predicado en TODAS las consultas del modelo, con o sin scope global
+     * (`save`/`update`/`delete` de instancia, `increment`, `fresh`, `refresh`, `newQueryWithoutScopes()`,
+     * `withoutGlobalScopes()`, `update`/`delete` masivos) y sin que un `orWhere()` posterior lo escape (sec#1).
+     * Un modelo de organización no declara su propio constructor Eloquent.
      *
-     * @return Builder<static>
+     * @param  Builder  $query
+     * @return OrganizationBuilder<static>
      */
-    public function newModelQuery()
+    public function newEloquentBuilder($query)
     {
-        return parent::newModelQuery()->where( // @phpstan-ignore return.type (el genérico de Builder<static> no se propaga por parent)
-            $this->qualifyColumn(OrganizationScope::COLUMN),
-            '=',
-            app(OrganizationContext::class)->organizationId(),
-        );
+        return new OrganizationBuilder($query); // @phpstan-ignore return.type (el genérico static no se propaga desde el trait)
     }
 
     /** `organization_id` nunca es asignable en masa, aunque un modelo lo liste en `$fillable`. */

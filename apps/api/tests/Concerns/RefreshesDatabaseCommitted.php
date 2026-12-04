@@ -36,17 +36,17 @@ trait RefreshesDatabaseCommitted
     {
         $owner = DB::connection('pgsql_owner');
         $owner->statement("set lock_timeout = '5s'");   // sin paralelismo: si hay colisión, fallar pronto (db#10)
-        foreach (['probe_parents', 'probe_children'] as $table) {
+        foreach (['probe_parents', 'probe_children', 'probe_parent_links'] as $table) {
             $owner->statement("alter table {$table} enable row level security");
         }
-        $owner->statement('truncate probe_children, probe_parents restart identity');
+        $owner->statement('truncate probe_parent_links, probe_children, probe_parents restart identity');
     }
 
     /** Desactiva RLS en las tablas de sonda (como owner). La restaura el vaciado final. */
     protected function disableProbeRls(): void
     {
         $owner = DB::connection('pgsql_owner');
-        foreach (['probe_parents', 'probe_children'] as $table) {
+        foreach (['probe_parents', 'probe_children', 'probe_parent_links'] as $table) {
             $owner->statement("alter table {$table} disable row level security");
         }
     }

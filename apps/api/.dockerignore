@@ -9,3 +9,11 @@ storage/framework/sessions/*
 storage/framework/views/*
 .phpunit.cache
 .git
+# DEC-43: nada de pruebas en la imagen (fixtures, migraciones de sonda, router del E2E real).
+tests
+phpunit.xml
+storage/framework/testing
+.phpunit.result.cache
+phpunit.xml.dist
+coverage
+auth.json

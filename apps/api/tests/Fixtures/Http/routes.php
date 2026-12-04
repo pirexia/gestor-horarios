@@ -9,7 +9,8 @@ use Tests\Fixtures\Http\ProbeParentController;
 | Rutas de prueba del aislamiento (paso 0.7; REQ-CORE-050, 051, 052 y 054)
 |--------------------------------------------------------------------------
 |
-| Solo se cargan con APP_ENV=testing (AppServiceProvider). No están en openapi.yaml: no son API del producto.
+| Las carga `TestingServiceProvider` (DEC-43: viven en tests/, no en routes/). Lo registran `Tests\TestCase` y, en el E2E real,
+| el router de `tests/Fixtures/E2E/server.php` (DEC-30), solo con APP_ENV=testing. No están en openapi.yaml: no son API del producto.
 | Patrón de la prueba de aislamiento estándar para el 1.1 (skill aislamiento-organizacion).
 |
 */
@@ -18,3 +19,6 @@ Route::prefix('api/_testing')->middleware(['api', ResolveOrganization::class])->
     Route::get('/probe-parents', [ProbeParentController::class, 'index']);
     Route::get('/probe-parents/{publicId}', [ProbeParentController::class, 'show']);
 });
+
+// Comprobación de que el proceso tiene APP_KEY y cifra (E2E con apps/api/.env oculto): sin organización, solo `api`.
+Route::prefix('api/_testing')->middleware(['api'])->get('/crypt-probe', fn () => response()->json(['ok' => decrypt(encrypt('e2e')) === 'e2e']));
