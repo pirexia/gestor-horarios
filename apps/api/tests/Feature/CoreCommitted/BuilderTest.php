@@ -153,3 +153,34 @@ it('REQ-CORE-002 · exists, count, agregados, whereHas, withCount, eager loading
     inOrganization(BU_B, fn () => expect(ProbeParent::query()->sum('visits'))->toBe(0));
     inOrganization(BU_A, fn () => expect(ProbeParent::query()->sum('visits'))->toBe(3));
 });
+
+it('REQ-CORE-002 · forceDelete masivo con filas en la papelera de A y de B solo borra las de A (incluidas las de la papelera)', function () {
+    // Papelera en las dos organizaciones: P-1 de A y P-1 y P-2 de B.
+    inOrganization(BU_A, function () {
+        ProbeChild::query()->delete();
+        ProbeSoftParent::query()->where('code', 'P-1')->delete();
+    });
+    inOrganization(BU_B, function () {
+        ProbeChild::query()->delete();
+        ProbeSoftParent::query()->whereIn('code', ['P-1', 'P-2'])->delete();
+        expect(ProbeSoftParent::onlyTrashed()->count())->toBe(2);
+    });
+
+    inOrganization(BU_A, function () {
+        expect(ProbeSoftParent::onlyTrashed()->count())->toBe(1)
+            // forceDelete no aplica el scope de papelera (como Laravel): borra la papelera propia y lo que dé el orWhere, de A solo.
+            ->and(ProbeSoftParent::withTrashed()->where('code', 'P-1')->orWhere('code', 'P-3')->forceDelete())->toBe(2)
+            ->and(ProbeSoftParent::withTrashed()->count())->toBe(1);
+    });
+
+    inOrganization(BU_B, function () {
+        expect(ProbeSoftParent::onlyTrashed()->count())->toBe(2)
+            ->and(ProbeSoftParent::withTrashed()->count())->toBe(3);
+    });
+});
+
+it('REQ-CORE-002 · forceDelete sin contexto de organización lanza OrganizationContextMissing', function () {
+    expect(fn () => ProbeSoftParent::query()->forceDelete())->toThrow(OrganizationContextMissing::class)
+        ->and(fn () => ProbeSoftParent::withTrashed()->forceDelete())->toThrow(OrganizationContextMissing::class)
+        ->and(fn () => (new ProbeParent)->newQueryWithoutScopes()->forceDelete())->toThrow(OrganizationContextMissing::class);
+});
