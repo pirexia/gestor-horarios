@@ -44,17 +44,45 @@ function moduleCodeFiles(): array
     return phpFilesUnder(base_path('app/Modules'), base_path('tests/Fixtures/Modules'));
 }
 
-it('REQ-CORE-055 · todo modelo de organización extiende el modelo base y oculta id y organization_id (T-17)', function () {
+/**
+ * Clases Eloquent NO abstractas declaradas en los ficheros dados. Reconoce `final`, `readonly` y `abstract` en cualquier
+ * orden (las abstractas base se saltan: no se instancian).
+ *
+ * @param  list<string>  $files
+ * @return list<class-string<Model>>
+ */
+function eloquentModelsIn(array $files): array
+{
     $models = [];
-    foreach (phpFilesUnder(base_path('app/Modules'), base_path('tests/Fixtures/Modules'), base_path('tests/Fixtures/Models')) as $file) {
+    foreach ($files as $file) {
         $source = (string) file_get_contents($file);
-        if (preg_match('/^namespace\s+([^;]+);/m', $source, $ns) && preg_match('/^(?:final\s+|abstract\s+)?class\s+(\w+)/m', $source, $cls)) {
+        if (preg_match('/^namespace\s+([^;]+);/m', $source, $ns) && preg_match('/^(?:(?:final|readonly|abstract)\s+)*class\s+(\w+)/m', $source, $cls)) {
             $class = $ns[1].'\\'.$cls[1];
-            if (class_exists($class) && is_subclass_of($class, Model::class)) {
+            if (class_exists($class) && is_subclass_of($class, Model::class) && ! (new ReflectionClass($class))->isAbstract()) {
                 $models[] = $class;
             }
         }
     }
+
+    return $models;
+}
+
+/**
+ * Ficheros donde puede haber modelos Eloquent de negocio: TODO `app/` salvo `app/Support` (el núcleo; ahí solo vive el
+ * modelo base abstracto), los módulos de prueba y los modelos de sonda.
+ *
+ * @return list<string>
+ */
+function modelCandidateFiles(): array
+{
+    return array_values(array_filter(
+        phpFilesUnder(base_path('app'), base_path('tests/Fixtures/Modules'), base_path('tests/Fixtures/Models')),
+        fn (string $file) => ! str_starts_with($file, base_path('app/Support').'/'),
+    ));
+}
+
+it('REQ-CORE-055 · todo modelo de organización extiende el modelo base y oculta id y organization_id (T-17)', function () {
+    $models = eloquentModelsIn(modelCandidateFiles());
 
     expect($models)->not->toBe([]);   // no es un verde vacío: las sondas existen
     foreach ($models as $model) {
@@ -85,6 +113,25 @@ function t17Files(): array
  */
 const T17_ALLOWLIST = [];
 
+/**
+ * Ficheros de `app/Support` que contienen (aunque sea en un comentario) construcciones prohibidas fuera de él, y por qué
+ * pueden: el núcleo implementa el aislamiento (modelo base, constructor, scope, esquema con RLS), la conexión de plataforma
+ * y su guarda, las colas por organización y el ping de salud. Lista exacta y ordenada.
+ */
+const T17_SUPPORT_EXPECTED = [
+    'app/Support/Console/PurgeOrganizationQueue.php',
+    'app/Support/Database/DatabasePing.php',
+    'app/Support/Database/OrganizationSchema.php',
+    'app/Support/Database/PlatformConnectionForbidden.php',
+    'app/Support/Database/PlatformConnectionGuard.php',
+    'app/Support/Organization/BelongsToOrganization.php',
+    'app/Support/Organization/OrganizationBuilder.php',
+    'app/Support/Organization/OrganizationScope.php',
+    'app/Support/Organization/PlatformActiveOrganizations.php',
+    'app/Support/Queue/Failed/SanitizingFailedJobProvider.php',
+    'app/Support/Queue/OrganizationQueue.php',
+];
+
 /*
  * Las construcciones siguientes salen del análisis de seguridad del constructor de organización (`OrganizationBuilder`):
  * o se saltan `applyScopes()`/`toBase()` (getQuery, getBaseQuery, forceDelete de Laravel, DB::, app('db'),
@@ -101,15 +148,17 @@ const T17_FORBIDDEN = [
     'withoutGlobalScope(s)' => '/withoutGlobalScopes?\s*\(/',
     'newQueryWithoutScope(s)' => '/newQueryWithoutScopes?\s*\(/',
     'newQueryWithoutRelationships' => '/newQueryWithoutRelationships\s*\(/',
-    'DB::table/select/statement/unprepared/raw/insert/update/delete' => '/\bDB::(table|select|selectOne|selectResultSets|cursor|scalar|statement|unprepared|raw|insert|update|delete|affectingStatement|connection|unprepared)\s*\(/',
+    'DB::table/select/statement/unprepared/raw/insert/update/delete' => '/\bDB\s*::\s*(table|select|selectOne|selectResultSets|cursor|scalar|statement|unprepared|raw|insert|update|delete|affectingStatement|connection|unprepared)\s*\(/',
     'consulta cruda (*Raw)' => '/->\s*(where|orWhere|select|orderBy|having|groupBy|from|join)Raw\s*\(/i',
     'getQuery/getBaseQuery (query builder base, sin predicado de organización)' => '/->\s*(getQuery|getBaseQuery)\s*\(/',
     'forceDelete (fuera de app/Support)' => '/forceDelete\s*\(/',
     'withoutGlobalScopesExcept' => '/withoutGlobalScopesExcept\s*\(/',
     'newEloquentBuilder/UseEloquentBuilder (otro constructor Eloquent)' => '/newEloquentBuilder|UseEloquentBuilder/',
-    '\\DB:: con barra inicial, app(\'db\') o getConnection()->table/select' => '/\\DB::|app\(\s*[\'"]db[\'"]\s*\)|->\s*getConnection\s*\(\s*\)\s*->\s*(table|select|statement|unprepared|insert|update|delete)\s*\(/',
+    '\\DB:: con barra inicial, app(\'db\') o getConnection()->table/select' => '/\\DB\s*::|app\(\s*[\'"]db[\'"]\s*\)|->\s*getConnection\s*\(\s*\)\s*->\s*(table|select|statement|unprepared|insert|update|delete)\s*\(/',
     'operación masiva o sin modelo que solo frena la RLS (updateOrInsert, updateFrom, truncate, insertOrIgnore, upsert)' => '/->\s*(updateOrInsert|updateFrom|truncate|insertOrIgnore|insertUsing|upsert)\s*\(/',
     'pivote sin modelo (attach, detach, sync, syncWithoutDetaching, toggle, updateExistingPivot)' => '/->\s*(attach|detach|sync|syncWithoutDetaching|toggle|updateExistingPivot)\s*\(/',
+    'subconsulta o unión que el constructor de organización no agrupa (union, unionAll, fromSub, havingRaw)' => '/->\s*(union|unionAll|fromSub|havingRaw)\s*\(/',
+    'conexión inyectada o resuelta por otra vía (resolve(\'db\'), app()->make(\'db\'), ConnectionResolverInterface, DatabaseManager, ConnectionInterface)' => '/resolve\(\s*[\'"]db[\'"]|app\(\s*\)\s*->\s*make\(\s*[\'"]db[\'"]|ConnectionResolverInterface|DatabaseManager|ConnectionInterface/',
     'conexión pgsql_platform o pgsql_owner' => '/pgsql_(platform|owner)/',
     'conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))' => '/connectUsing\s*\(|Config::set\(\s*[\'"]database|config\(\s*\[\s*[\'"]database|config\(\)->set\(\s*[\'"]database/',
 ];
@@ -119,8 +168,9 @@ function t17Violations(array $files): array
 {
     $result = [];
     foreach (T17_FORBIDDEN as $name => $pattern) {
+        // Sin distinguir mayúsculas: PHP no las distingue en nombres de método ni de clase (`db::table(` es `DB::table(`).
         $result[$name] = array_values(array_filter(
-            filesMatching($files, $pattern),
+            filesMatching($files, str_ends_with($pattern, '/') ? $pattern.'i' : $pattern),
             fn (string $file) => ! in_array($name, T17_ALLOWLIST[$file] ?? [], true),
         ));
     }
@@ -176,6 +226,18 @@ it('REQ-CORE-055 · el detector de T-17 detecta cada uso prohibido (control del 
     ['operación masiva o sin modelo que solo frena la RLS (updateOrInsert, updateFrom, truncate, insertOrIgnore, upsert)', '$q->upsert([], []);'],
     ['pivote sin modelo (attach, detach, sync, syncWithoutDetaching, toggle, updateExistingPivot)', '$p->roles()->attach(1);'],
     ['pivote sin modelo (attach, detach, sync, syncWithoutDetaching, toggle, updateExistingPivot)', '$p->roles()->sync([1]);'],
+    ['DB::table/select/statement/unprepared/raw/insert/update/delete', "db::table('t')->get();"],
+    ['DB::table/select/statement/unprepared/raw/insert/update/delete', "DB ::  select('select 1');"],
+    ['DB::table/select/statement/unprepared/raw/insert/update/delete', "DB  ::unprepared('x');"],
+    ['subconsulta o unión que el constructor de organización no agrupa (union, unionAll, fromSub, havingRaw)', '$q->union($other);'],
+    ['subconsulta o unión que el constructor de organización no agrupa (union, unionAll, fromSub, havingRaw)', '$q->unionAll($other);'],
+    ['subconsulta o unión que el constructor de organización no agrupa (union, unionAll, fromSub, havingRaw)', '$q->fromSub($other, "x");'],
+    ['subconsulta o unión que el constructor de organización no agrupa (union, unionAll, fromSub, havingRaw)', '$q->havingRaw("1=1");'],
+    ['conexión inyectada o resuelta por otra vía (resolve(\'db\'), app()->make(\'db\'), ConnectionResolverInterface, DatabaseManager, ConnectionInterface)', "resolve('db')->table('t');"],
+    ['conexión inyectada o resuelta por otra vía (resolve(\'db\'), app()->make(\'db\'), ConnectionResolverInterface, DatabaseManager, ConnectionInterface)', "app()->make('db');"],
+    ['conexión inyectada o resuelta por otra vía (resolve(\'db\'), app()->make(\'db\'), ConnectionResolverInterface, DatabaseManager, ConnectionInterface)', 'public function __construct(DatabaseManager $db) {}'],
+    ['conexión inyectada o resuelta por otra vía (resolve(\'db\'), app()->make(\'db\'), ConnectionResolverInterface, DatabaseManager, ConnectionInterface)', 'public function __construct(ConnectionInterface $c) {}'],
+    ['conexión inyectada o resuelta por otra vía (resolve(\'db\'), app()->make(\'db\'), ConnectionResolverInterface, DatabaseManager, ConnectionInterface)', 'use Illuminate\\Database\\ConnectionResolverInterface;'],
     ['conexión pgsql_platform o pgsql_owner', "DB::connection('pgsql_platform');"],
     ['conexión pgsql_platform o pgsql_owner', "config('database.connections.pgsql_owner');"],
     ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "DB::connectUsing('x', []);"],
@@ -204,16 +266,7 @@ it('REQ-CORE-050 · nada de app/ referencia clases de tests (Tests\\): lo de la 
 });
 
 it('REQ-CORE-002 · todo modelo de organización (también los de fixtures) usa OrganizationBuilder, declarado en el trait y no en el modelo', function () {
-    $models = [];
-    foreach (phpFilesUnder(base_path('app/Modules'), base_path('tests/Fixtures/Modules'), base_path('tests/Fixtures/Models')) as $file) {
-        $source = (string) file_get_contents($file);
-        if (preg_match('/^namespace\s+([^;]+);/m', $source, $ns) && preg_match('/^(?:final\s+|abstract\s+)?class\s+(\w+)/m', $source, $cls)) {
-            $class = $ns[1].'\\'.$cls[1];
-            if (class_exists($class) && is_subclass_of($class, OrganizationModel::class)) {
-                $models[] = $class;
-            }
-        }
-    }
+    $models = eloquentModelsIn(modelCandidateFiles());
 
     expect($models)->not->toBe([]);   // no es un verde vacío: las sondas existen
     foreach ($models as $model) {
@@ -234,4 +287,54 @@ it('REQ-CORE-002 · todo modelo de organización (también los de fixtures) usa 
         }
     };
     expect((new ReflectionMethod($rogue, 'newEloquentBuilder'))->getFileName())->not->toEndWith('BelongsToOrganization.php');
+});
+
+it('REQ-CORE-002 · el descubrimiento de modelos ve app/Models y app/Modules/<X>/Models (final, abstract) y salta las abstractas; uno sin el modelo base se detecta', function () {
+    $root = sys_get_temp_dir().'/models-'.bin2hex(random_bytes(4));
+    $suffix = bin2hex(random_bytes(3));
+    $files = [
+        'app/Models/Good.php' => "<?php\nnamespace Tmp{$suffix}\\Models;\nfinal class Good extends \\App\\Support\\Organization\\OrganizationModel {}",
+        'app/Modules/X/Models/Nested.php' => "<?php\nnamespace Tmp{$suffix}\\Modules\\X\\Models;\nclass Nested extends \\App\\Support\\Organization\\OrganizationModel {}",
+        'app/Models/Base.php' => "<?php\nnamespace Tmp{$suffix}\\Models;\nabstract class Base extends \\App\\Support\\Organization\\OrganizationModel {}",
+        'app/Models/Rogue.php' => "<?php\nnamespace Tmp{$suffix}\\Models;\nfinal class Rogue extends \\Illuminate\\Database\\Eloquent\\Model {}",
+    ];
+    foreach ($files as $relative => $code) {
+        is_dir(dirname($root.'/'.$relative)) || mkdir(dirname($root.'/'.$relative), 0777, true);
+        file_put_contents($root.'/'.$relative, $code);
+    }
+
+    try {
+        foreach (array_keys($files) as $relative) {
+            require_once $root.'/'.$relative;
+        }
+
+        $found = eloquentModelsIn(phpFilesUnder($root.'/app'));
+        sort($found);
+
+        expect($found)->toBe(["Tmp{$suffix}\\Models\\Good", "Tmp{$suffix}\\Models\\Rogue", "Tmp{$suffix}\\Modules\\X\\Models\\Nested"]);   // sin la abstracta
+
+        $withoutBuilder = array_values(array_filter($found, fn (string $c) => ! ((new $c)->newQuery() instanceof OrganizationBuilder)));
+        expect($withoutBuilder)->toBe(["Tmp{$suffix}\\Models\\Rogue"]);   // el que no usa el trait se detecta
+    } finally {
+        foreach (array_reverse(phpFilesUnder($root)) as $file) {
+            unlink($file);
+        }
+        foreach (['app/Models', 'app/Modules/X/Models', 'app/Modules/X', 'app/Modules', 'app'] as $dir) {
+            @rmdir($root.'/'.$dir);
+        }
+        @rmdir($root);
+    }
+});
+
+it('REQ-CORE-055 · fijar qué ficheros de app/Support contienen construcciones prohibidas: un fichero nuevo con DB:: o getQuery() en Support rompe este test', function () {
+    $inSupport = [];
+    foreach (t17Violations(phpFilesUnder(base_path('app/Support'))) as $name => $files) {
+        foreach ($files as $file) {
+            $inSupport[$file][] = $name;
+        }
+    }
+    ksort($inSupport);
+
+    // Lista cerrada: el núcleo que implementa el aislamiento. Añadir un fichero exige aprobación y revisión de seguridad.
+    expect(array_keys($inSupport))->toBe(T17_SUPPORT_EXPECTED);
 });
