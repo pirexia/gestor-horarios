@@ -16,6 +16,7 @@ return [
         'confirm' => 'Se borrarán los trabajos pendientes y fallidos de la organización. ¿Continuar?',
         'cancelled' => 'Purga cancelada: no se ha borrado nada.',
         'reserved_skipped' => 'Se omitieron :count trabajos reservados por un worker (usa --include-reserved para borrarlos también).',
+        'unattributable' => 'Hay :count trabajos sin organización atribuible (payload que no es JSON o sin organization_id): la purga solo cubre lo estampado con la organización.',
         'purged' => 'Purga terminada: :jobs trabajos pendientes y :failed_jobs fallidos borrados.',
     ],
 ];

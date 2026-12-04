@@ -20,8 +20,12 @@ use Illuminate\Support\Str;
  *
  * Comando de PLATAFORMA: corre con `horarios_platform` y no usa {@see RunsInOrganization} (no hay contexto de organización
  * que fijar). Traduce el `public_id` con {@see OrganizationResolver} y borra de `jobs` y `failed_jobs` las filas cuyo
- * `organization_id` de PRIMER nivel del payload es igual al ID interno: comparación de valor, nunca de subcadena (el
- * filtro `like` solo acota candidatas; la decisión la toma la igualdad exacta). `job_batches` no lleva organización y
+ * `organization_id` de PRIMER nivel del payload es igual al ID interno: comparación de valor entera (`===`), nunca de
+ * subcadena. SIN prefiltro SQL (#57): se recorren TODAS las filas y se decide con `json_decode` en PHP, porque un `like`
+ * dejaba sin purgar un payload no compacto, y esta es la ruta de la supresión RGPD. Tampoco se usa `::jsonb` (un `\u0000`
+ * rompería toda la sentencia). Los payloads que no son JSON o no llevan `organization_id` entero se IGNORAN y se cuentan
+ * como «no atribuibles»: la purga solo cubre lo estampado con la organización (el contrato de jobs lo garantiza para lo
+ * nuevo). `job_batches` no lleva organización y
  * se queda para la poda. Los trabajos ya reservados por un worker se OMITEN salvo `--include-reserved` (la spec no
  * lo dice: decisión de seguridad; la salida cuenta cuántos se omitieron). Confirmación siempre, salvo `--force`; el registro lleva el
  * actor (usuario del SO, host e instante). La salida y el registro llevan solo contadores y `event.category`, nunca payloads. La
@@ -78,9 +82,11 @@ final class PurgeOrganizationQueue extends Command
         $platform = $db->connection(PlatformConnectionGuard::CONNECTION);
         $deleted = [];
         $reserved = 0;
+        $unattributable = 0;
         foreach (self::TABLES as $table) {
-            [$deleted[$table], $skipped] = $this->purge($platform, $table, $organizationId, $includeReserved);
+            [$deleted[$table], $skipped, $unknown] = $this->purge($platform, $table, $organizationId, $includeReserved);
             $reserved += $skipped;
+            $unattributable += $unknown;
         }
 
         // Rastro del actor (la auditoría de aplicación llega con el 0.9): usuario del SO, host e instante, y solo contadores.
@@ -89,6 +95,7 @@ final class PurgeOrganizationQueue extends Command
             'jobs' => $deleted['jobs'],
             'failed_jobs' => $deleted['failed_jobs'],
             'reserved_skipped' => $reserved,
+            'unattributable' => $unattributable,
             'include_reserved' => $includeReserved,
             'os_user' => $this->osUser(),
             'host' => (string) gethostname(),
@@ -97,6 +104,9 @@ final class PurgeOrganizationQueue extends Command
         $this->components->info(__('organizations.queue.purged', ['jobs' => $deleted['jobs'], 'failed_jobs' => $deleted['failed_jobs']]));
         if ($reserved > 0) {
             $this->components->warn(__('organizations.queue.reserved_skipped', ['count' => $reserved]));
+        }
+        if ($unattributable > 0) {
+            $this->components->warn(__('organizations.queue.unattributable', ['count' => $unattributable]));
         }
 
         return self::SUCCESS;
@@ -109,21 +119,28 @@ final class PurgeOrganizationQueue extends Command
         return is_array($info) ? $info['name'] : get_current_user();
     }
 
-    /** @return array{int, int} [borradas, reservadas omitidas] */
+    /** @return array{int, int, int} [borradas, reservadas omitidas, no atribuibles] */
     private function purge(ConnectionInterface $platform, string $table, int $organizationId, bool $includeReserved): array
     {
         $ids = [];
         $skipped = 0;
-        // Una sola pasada por clave (`id > último`): el `like` no tiene índice y con LIMIT/OFFSET el coste sería cuadrático.
-        // Los trabajos reservados (en manos de un worker) solo se borran con --include-reserved. `failed_jobs` no los tiene.
+        $unattributable = 0;
+        // Una sola pasada por clave (`id > último`) sobre TODAS las filas: sin prefiltro (#57) y sin coste cuadrático. El
+        // `statement_timeout` de plataforma (15 min) acota cada consulta. Los trabajos reservados (en manos de un worker)
+        // solo se borran con --include-reserved. `failed_jobs` no los tiene.
         $reservable = $table === 'jobs';
         $platform->table($table)
-            ->where('payload', 'like', '%"organization_id":'.$organizationId.'%')
             ->select($reservable ? ['id', 'payload', 'reserved_at'] : ['id', 'payload'])
-            ->chunkById(500, function ($rows) use (&$ids, &$skipped, $organizationId, $reservable, $includeReserved): void {
+            ->chunkById(500, function ($rows) use (&$ids, &$skipped, &$unattributable, $organizationId, $reservable, $includeReserved): void {
                 foreach ($rows as $row) {
                     $payload = json_decode((string) $row->payload, true);
-                    if (! is_array($payload) || ($payload['organization_id'] ?? null) !== $organizationId) {
+                    $owner = is_array($payload) ? ($payload['organization_id'] ?? null) : null;
+                    if (! is_int($owner)) {
+                        $unattributable++;   // no JSON, sin organization_id o no entero: no se puede atribuir
+
+                        continue;
+                    }
+                    if ($owner !== $organizationId) {
                         continue;
                     }
                     if ($reservable && $row->reserved_at !== null && ! $includeReserved) {
@@ -140,6 +157,6 @@ final class PurgeOrganizationQueue extends Command
             $deleted += $platform->table($table)->whereIn('id', $chunk)->delete();
         }
 
-        return [$deleted, $skipped];
+        return [$deleted, $skipped, $unattributable];
     }
 }

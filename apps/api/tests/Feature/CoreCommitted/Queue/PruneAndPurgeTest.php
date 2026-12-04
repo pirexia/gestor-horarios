@@ -208,7 +208,7 @@ it('REQ-CORE-046 · los trabajos reservados por un worker se omiten (y se cuenta
     expect($this->pendingJobs())->toBe([]);
 });
 
-it('REQ-CORE-046 · contrato del prefiltro `like`: un payload reserializado con json_encode por defecto (barras y Unicode escapados) sigue emparejando', function () {
+it('REQ-CORE-046 · un payload reserializado con json_encode por defecto (barras y Unicode escapados) sigue emparejando', function () {
     $payload = json_encode(['uuid' => 'x', 'displayName' => 'App\\Jobs\\Ñandú/Prueba', 'data' => ['commandName' => 'App\\Jobs\\X'], 'organization_id' => PP_A]);
     expect($payload)->toContain('\\u00d1')->toContain('"organization_id":101');   // el escapado real, no el literal
     DB::connection('pgsql_owner')->table('jobs')->insert([['queue' => 'default', 'payload' => $payload, 'attempts' => 0, 'available_at' => time(), 'created_at' => time()]]);
@@ -216,6 +216,37 @@ it('REQ-CORE-046 · contrato del prefiltro `like`: un payload reserializado con 
     Artisan::call('organizations:purge-queue', ['--organization' => ProbeData::organizationPublicId(PP_A), '--force' => true]);
 
     expect($this->pendingJobs())->toBe([]);
+});
+
+it('REQ-CORE-046 · #57 · la purga es exhaustiva: payload no compacto, otro orden de claves, varias páginas, y cuenta lo no atribuible sin mostrar valores', function () {
+    $owner = DB::connection('pgsql_owner');
+    $row = fn (string $payload, int $n = 0) => ['queue' => 'default', 'payload' => $payload, 'attempts' => 0, 'available_at' => time(), 'created_at' => time() + $n];
+
+    // Más de dos páginas de 500 filas: la mitad de A (no compactas, con espacios y otro orden), la otra mitad de B.
+    $rows = [];
+    for ($i = 0; $i < 1200; $i++) {
+        $rows[] = $row($i % 2 === 0
+            ? '{ "data" : {"x":'.$i.'} , "organization_id" :   101 ,"uuid":"a'.$i.'" }'
+            : '{"uuid":"b'.$i.'","organization_id":202,"data":{"organization_id":101}}', $i);
+    }
+    foreach (array_chunk($rows, 200) as $chunk) {
+        $owner->table('jobs')->insert($chunk);
+    }
+    // No atribuibles: no JSON, JSON sin organization_id, organization_id como texto y un \u0000 que rompería un ::jsonb.
+    $owner->table('jobs')->insert([
+        $row('esto no es json'), $row('{"uuid":"n1","data":{}}'), $row('{"uuid":"n2","organization_id":"101"}'), $row('{"uuid":"n3","nota":"\u0000"}'),
+    ]);
+    insertFailedJob('{ "organization_id"  :101 }', 1);
+    insertFailedJob('basura', 1);
+
+    expect(Artisan::call('organizations:purge-queue', ['--organization' => ProbeData::organizationPublicId(PP_A), '--force' => true]))->toBe(0);
+
+    $left = $this->pendingJobs();
+    expect($left)->toHaveCount(600 + 4)
+        ->and(array_filter(organizationsOf($left), fn ($o) => $o === PP_A))->toBe([])   // ninguna de A
+        ->and(Artisan::output())->toContain(__('organizations.queue.unattributable', ['count' => 5]))   // 4 + 1 fallida
+        ->and(Artisan::output())->not->toContain('esto no es json')->not->toContain('basura')
+        ->and(remainingFailedUuids())->toHaveCount(1);   // la de basura (no atribuible) se conserva
 });
 
 it('REQ-CORE-045 · si un comando de la lista lanza, la conexión desviada se restaura al empezar el siguiente comando', function () {

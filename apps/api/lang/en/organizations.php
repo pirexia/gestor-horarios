@@ -16,6 +16,7 @@ return [
         'confirm' => 'The pending and failed jobs of the organization will be deleted. Continue?',
         'cancelled' => 'Purge cancelled: nothing was deleted.',
         'reserved_skipped' => 'Skipped :count jobs reserved by a worker (use --include-reserved to delete them too).',
+        'unattributable' => 'There are :count jobs with no attributable organization (payload that is not JSON or lacks organization_id): the purge only covers what is stamped with the organization.',
         'purged' => 'Purge finished: :jobs pending jobs and :failed_jobs failed jobs deleted.',
     ],
 ];

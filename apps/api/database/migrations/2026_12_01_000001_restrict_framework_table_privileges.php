@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\DB;
  *    horarios_platform, que conserva el DML para la poda).
  * `jobs` y `job_batches` quedan con el DML por defecto hasta el tramo de colas del paso 0.7.
  * Tablas y secuencias en la misma migración (un REVOKE incluye la secuencia, PE ADR-047 §4.4).
+ * Si falta un rol la migración FALLA (no basta un aviso: quedaría registrada sin haber recortado nada). Después, la
+ * migración 2026_12_04_000001 recorta a `horarios_platform` a SELECT y DELETE en las tablas de colas.
  */
 return new class extends Migration
 {
@@ -21,6 +23,12 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             DO $$
             BEGIN
+                IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'horarios_app') THEN
+                    RAISE EXCEPTION 'El rol horarios_app no existe: ejecuta infra/postgres/init-roles.sh como superusuario antes de migrar (SYSADMIN.md §5).';
+                END IF;
+                IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'horarios_platform') THEN
+                    RAISE EXCEPTION 'El rol horarios_platform no existe: ejecuta infra/postgres/init-roles.sh como superusuario antes de migrar (SYSADMIN.md §5).';
+                END IF;
                 IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'horarios_app') THEN
                     REVOKE INSERT, UPDATE, DELETE ON migrations FROM horarios_app;
                     REVOKE USAGE, UPDATE ON SEQUENCE migrations_id_seq FROM horarios_app;

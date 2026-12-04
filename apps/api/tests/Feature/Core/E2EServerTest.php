@@ -207,6 +207,11 @@ it('REQ-CORE-054 · compose: solo e2e-seed recibe credenciales de owner y plataf
     $services = Yaml::parse((string) file_get_contents($path))['services'];
     $credentials = ['DB_OWNER_USERNAME', 'DB_OWNER_PASSWORD', 'DB_PLATFORM_USERNAME', 'DB_PLATFORM_PASSWORD'];
 
+    // Prefijo de caché propio del E2E: no comparte claves de Redis con la API de desarrollo.
+    expect($services['e2e-api']['environment']['CACHE_PREFIX'])->toBe('horarios-e2e')
+        ->and($services['e2e-seed']['environment']['CACHE_PREFIX'])->toBe('horarios-e2e')
+        ->and($services['api']['environment']['CACHE_PREFIX'])->not->toBe('horarios-e2e');
+
     expect(array_keys($services['e2e-seed']['environment']))->toContain(...$credentials)
         ->and(array_intersect($credentials, array_keys($services['e2e-api']['environment'])))->toBe([]);
 });
@@ -316,4 +321,18 @@ it('REQ-CORE-050 · check-prod-image.sh detecta tests, phpunit, .env, .env.*, au
         $result = $run($dir);
         expect($result->getExitCode())->toBe(1, $path)->and($result->getErrorOutput())->toContain('DEC-43');
     }
+});
+
+it('REQ-CORE-029 · workflow ci-api: las credenciales de owner y plataforma solo existen en el paso de tests', function () {
+    $path = base_path('../../.github/workflows/ci-api.yml');
+    if (! is_file($path)) {
+        $this->markTestSkipped('El repositorio completo no está montado (en el contenedor solo está apps/api).');
+    }
+    $job = Yaml::parse((string) file_get_contents($path))['jobs']['api'];
+    $withCredentials = static fn (array $step): bool => preg_grep('/^DB_(OWNER|PLATFORM)_/', array_keys($step['env'] ?? [])) !== [];
+
+    expect(array_keys($job['env']))->not->toContain('DB_OWNER_USERNAME')->not->toContain('DB_PLATFORM_USERNAME');
+
+    $steps = array_values(array_filter($job['steps'], $withCredentials));
+    expect($steps)->toHaveCount(1)->and($steps[0]['run'])->toBe('composer test');
 });

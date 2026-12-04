@@ -28,7 +28,8 @@ Durante un despliegue conviven la versión anterior y la nueva. El esquema debe 
 
 ## Obligatorio en toda tabla de negocio
 
-- `organization_id` con índice compuesto que encabece las consultas frecuentes, y **política RLS** en la misma migración.
+- `organization_id` con índice compuesto que encabece las consultas frecuentes, y **política RLS** en la misma migración: se crea con `App\Support\Database\OrganizationSchema` (RLS forzada, `ON DELETE RESTRICT` e índice hijo en las FK compuestas). Una tabla sin `organization_id` solo si figura en `config/organizations.php` (`shared_tables`), y ampliarlo exige aprobación del usuario.
+- Las migraciones corren con `horarios_owner`: `podman compose --profile tools run --no-deps --rm tools php artisan migrate --database=pgsql_owner`.
 - `created_at`, `updated_at` y, donde la especificación lo pida, `deleted_at`, `created_by`, `updated_by`.
 - Claves foráneas y restricciones en la base de datos.
 - Tipos: instantes `TIMESTAMPTZ`; fechas civiles `date`; zona horaria IANA en `text`; importes en céntimos enteros; duraciones en minutos enteros (skill `tiempo-y-turnos`).
@@ -38,3 +39,7 @@ Durante un despliegue conviven la versión anterior y la nueva. El esquema debe 
 ## Datos de referencia
 
 Los catálogos sin `organization_id` (países, zonas horarias, festivos nacionales importados) se cargan con *seeders* idempotentes o jobs, nunca con `INSERT` dentro de la migración, salvo valores fijos del propio esquema (estados, tipos cerrados).
+
+## Topes de sesión de los roles (`infra/postgres/init-roles.sh`)
+
+`horarios_owner` (migraciones) trabaja con `lock_timeout` de 10 s: una migración que espera un bloqueo más de 10 s falla en lugar de bloquear la tabla; usa `CREATE INDEX CONCURRENTLY` y *backfills* troceados fuera de la transacción larga.

@@ -11,20 +11,23 @@ description: Usa esta skill al escribir, modificar o revisar código de backend 
 
 | Nivel | Qué es | Cómo se garantiza |
 |-------|--------|-------------------|
-| **Organización** | Frontera de datos | Scope global en el modelo base **y** RLS en PostgreSQL (`app.organization_id` por transacción). Nunca se cruza. |
+| **Organización** | Frontera de datos | **RLS en PostgreSQL (barrera primaria, D-48)** más el scope y el `OrganizationBuilder` de Eloquent (secundaria). Nunca se cruza. |
 | **Branch / equipo / propio** | Ámbito de permiso dentro de la organización | Resolutor de ámbito en la política (`permisos-y-roles`). Un equipo puede abarcar varios branches. |
 
 ## Reglas
 
-1. **El filtrado está en el framework, no en el controlador.** Scope global más RLS como segunda barrera.
+1. **El filtrado está en el framework, no en el controlador.** Tres capas (ADR-002 §1): **RLS** (primaria; `FORCE ROW LEVEL SECURITY`, política con `USING` y `WITH CHECK` sobre `app.current_organization_id()`), `OrganizationScope` (scope global) y `BelongsToOrganization`/`OrganizationBuilder`, que mantiene el predicado aun sin scope (`withoutGlobalScopes()`, `newQueryWithoutScopes()`, `update`/`delete` masivos) y en `forceDelete`, y rellena `organization_id` al crear. Las tablas se crean con `OrganizationSchema`.
+   - **El contexto** se fija solo con `OrganizationContext::runFor($id, fn)`: abre la transacción y ejecuta `set_config('app.organization_id', …, true)` (equivalente a `SET LOCAL`), y lo restaura al salir. **Sin contexto falla en cerrado**: `OrganizationContextMissing` en Eloquent y ninguna fila en RLS. Nunca se fija a mano.
+   - **Tres roles**: `horarios_owner` (solo migraciones), `horarios_app` (API y worker, sin `BYPASSRLS`) y `horarios_platform` (`BYPASSRLS`; solo consola, planificador y la lista cerrada de jobs de plataforma; **nunca HTTP ni jobs de organización**: lo impone `PlatformConnectionGuard`).
 2. **El `organization_id` nunca viene del cliente.** Se deduce de la sesión (D-36: una sola URL). Si aparece como parámetro de entrada, es un fallo.
-3. **Los contextos sin petición HTTP son los peligrosos**: jobs, comandos, tareas programadas (generar cuadrantes, cargar festivos, enviar recordatorios de guardia), listeners y seeders. El `organization_id` viaja en el payload y se fija al arrancar; un job que recorre todas las organizaciones fija y libera el contexto en cada iteración.
+3. **Los contextos sin petición HTTP son los peligrosos**: jobs, comandos, tareas programadas (generar cuadrantes, cargar festivos, enviar recordatorios de guardia), listeners y seeders. El `organization_id` viaja en el payload y el worker lo aplica (`OrganizationCallQueuedHandler`, skill `colas-y-workers`). Una tarea programada por organización no recorre datos en línea: usa `OrganizationDispatcher::dispatchForEach()`, que despacha un job por organización dentro de su `runFor()`. Un comando de organización recorre con `runFor()` por iteración.
 4. **404, no 403**, al pedir un recurso de otra organización: no revelar su existencia. Se registra el intento.
 5. **Ninguna consulta cruzada** salvo en el backoffice de plataforma (módulo BO, aplicación aparte; patrón del ADR-046 de plataforma-educativa), que solo ve métricas agregadas y accede a datos con *break-glass* auditado.
 6. **Datos compartidos de catálogo** (festivos nacionales de Nager.Date, zonas horarias, países) viven en tablas sin `organization_id`, de solo lectura para las organizaciones. Los festivos locales y los cargados por CSV son de la organización.
-7. **Redis y colas**: claves con prefijo de organización; ninguna caché compartida que mezcle datos de dos organizaciones.
+7. **Redis y colas**: claves con prefijo de organización; ninguna caché compartida que mezcle datos de dos organizaciones. Los almacenes `redis` y `database` resuelven el prefijo en cada operación (`{prefijo}:o{id}:` y `{prefijo}:platform:` sin contexto); `OrganizationCacheGuard` rechaza otros drivers (solo `array` en `testing`).
 
-8. **El modelo no es la única barrera, y no todas las operaciones pasan por el scope** (paso 0.7). `insert`/`upsert`/`update` masivos y `DB::table()` se saltan los eventos y el scope: los para RLS (`WITH CHECK`), y hay test con RLS activa que lo prueba. Las operaciones sobre una **instancia** (`save`, `update`, `delete`, `increment`, `fresh`, `refresh`) tampoco pasan por el scope: el modelo base las controla por evento y con el predicado de `newModelQuery()`. `organization_id` e `id` van en `$hidden`. Fuera de `app/Support`, prohibidos `withoutGlobalScope(s)`, `newQueryWithoutScope(s)`, `DB::table/select/statement/unprepared`, `*Raw` y las conexiones `pgsql_platform`/`pgsql_owner` (lista blanca explícita en el test de arquitectura).
+8. **El Builder no lo cubre todo; lo demás solo lo frena la RLS** (paso 0.7). Sin predicado de organización quedan `insert`/`upsert`/`updateOrInsert`/`insertOrIgnore`, `update(['organization_id' => …])` masivo (el predicado fija la fila de origen, no el valor nuevo), pivotes sin modelo (`attach`, `sync`…), `DB::table()`, `getQuery()`, SQL crudo y `unions`/`fromSub`: los para `WITH CHECK`/`USING`, y hay tests con RLS activa. Las operaciones sobre una **instancia** (`save`, `update`, `delete`, `increment`, `fresh`, `refresh`) las controla el modelo base por evento y con el predicado del Builder. `organization_id` e `id` van en `$hidden`; `organization_id` nunca es asignable en masa.
+   - **T-17** (`tests/Feature/Core/ArchitectureTest.php`): fuera de `app/Support` están prohibidos `withoutGlobalScope(s)`, `newQueryWithoutScope(s)`, `DB::…`, `*Raw`, `getQuery`, `forceDelete`, otro constructor Eloquent, pivotes sin modelo, `upsert`/`updateOrInsert`/`truncate`, `union`/`fromSub` y las conexiones `pgsql_platform`/`pgsql_owner`. `T17_ALLOWLIST` está **vacía** (DEC-28): una excepción exige aprobación del usuario y su test de aislamiento.
 9. **Caché**: el prefijo se resuelve por operación (también en repositorios retenidos); solo `redis` y `database` están admitidos. Sesión y limitador no se resuelven con contexto cambiante (1.2).
 10. **`organization_id` referencia la raíz con `ON DELETE RESTRICT`** (DEC-25) y toda FK compuesta lleva su índice hijo `(organization_id, columna)`: lo hace `OrganizationSchema`.
 
@@ -39,3 +42,6 @@ description: Usa esta skill al escribir, modificar o revisar código de backend 
 ## Test obligatorio
 
 Todo módulo incluye un test que crea **dos organizaciones** con datos equivalentes y comprueba que, autenticado en la primera, ningún endpoint del módulo devuelve, modifica ni cuenta datos de la segunda. Y un segundo test de ámbito: un Gestor de equipo no ve otro equipo y un Admin de branch no ve otro branch. Sin ellos, el módulo no está terminado.
+
+Los tests corren con RLS real (`horarios_app`, sin `BYPASSRLS`), en el contenedor de herramientas, que es el único con las credenciales de `horarios_owner` y `horarios_platform`:
+`podman compose --profile tools run --no-deps --rm tools vendor/bin/pest` (migraciones: `… tools php artisan migrate --database=pgsql_owner`).

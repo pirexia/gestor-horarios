@@ -196,6 +196,8 @@ services:
     environment:
       <<: *api-env
       APP_ENV: testing
+      # Prefijo propio: sin él heredaría `horarios` y las claves de Redis del E2E se mezclarían con las de la API de desarrollo.
+      CACHE_PREFIX: horarios-e2e
       DB_DATABASE: horarios_test
       DB_OWNER_USERNAME: horarios_owner
       DB_OWNER_PASSWORD: ${HORARIOS_OWNER_PASSWORD:?falta HORARIOS_OWNER_PASSWORD en .env}
@@ -219,6 +221,8 @@ services:
     environment:
       <<: *api-env
       APP_ENV: testing
+      # Prefijo propio: sin él heredaría `horarios` y las claves de Redis del E2E se mezclarían con las de la API de desarrollo.
+      CACHE_PREFIX: horarios-e2e
       # Clave SOLO del E2E (datos sintéticos; no es un secreto): apps/api/.env está oculto más abajo y Laravel la necesita
       # para cifrar. Se puede sustituir con E2E_APP_KEY. NO copiarla a staging ni a producción (allí, una clave generada y
       # fuera de Git). Puede aparecer como falso positivo en un escáner de secretos.
