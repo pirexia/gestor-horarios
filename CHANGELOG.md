@@ -4,6 +4,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 
 ## [Sin publicar]
 
+- **Corrección: alertas de Dependabot en minimatch y glob (#59)**: `overrides` acotados a `js-beautify` en `apps/web/package.json` (glob 13.0.7 → 14.0.7, minimatch anidado 10.2.6 → 11.0.10), porque `npm update` no basta (el parche de minimatch solo existe en 11.x y el de glob exige salto mayor, y el único camino de `npm audit fix --force` degradaría `@vue/test-utils`). Solo dependencias transitivas de desarrollo (`@vue/test-utils` → `js-beautify`); no llegan a producción. Retirar los `overrides` cuando `js-beautify` publique una versión con glob y minimatch corregidos.
+
 ### Paso 0.7 · Núcleo multi-organización (2026-12-02 a 2026-12-04; ADR-002, spec `docs/specs/0.7-nucleo-multiorganizacion.md`)
 - **Roles y RLS** (tramo 1, #32): `horarios_owner`, `horarios_app` y `horarios_platform` (`infra/postgres/init-roles.sh`), RLS con `FORCE` y `WITH CHECK`, `OrganizationSchema` y catálogo de RLS; toda la suite y la API como `horarios_app`. [REQ-CORE-004 a 036]
 - **Contexto y ORM** (tramo 2, #44): `OrganizationContext`/`runFor()`, `OrganizationScope`, `BelongsToOrganization`, resolutores, caché con prefijo por organización, comandos de consola con contexto y regla T-17. FK de `organization_id` a la raíz con `ON DELETE RESTRICT` (DEC-25, D-48). [REQ-CORE-001 a 053]
