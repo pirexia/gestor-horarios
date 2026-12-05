@@ -21,13 +21,13 @@ Un Gestor de equipo tiene `cuadrante · publicar · equipo`, no `· organizacion
 
 ## Roles predefinidos (§5 del plan, D-15)
 
-Admin de organización, RRHH, Admin de branch, Gestor de equipo, Coordinador de guardias, Empleado, Auditor/DPO y Visualizador. **Son clonables y editables**: el código nunca comprueba el nombre de un rol, siempre el permiso.
+Admin de organización, RRHH, Admin de branch, Gestor de equipo, Coordinador de guardias, Empleado, Auditor/DPO y Visualizador. **Son clonables, pero no editables ni borrables** (spec 0.8, DEC-72 y DEC-79; ADR-003): cada organización tiene su copia, un disparador de base de datos la protege y la personalización se hace clonando. El código nunca comprueba el nombre de un rol, siempre el permiso.
 
 ## Reglas no negociables
 
 1. **Denegar por defecto.**
 2. **Verificación en cada endpoint, en el servidor.** Ocultar un botón no es seguridad.
-3. **Deny sobrescribe allow.** En multi-rol gana lo más restrictivo.
+3. **Sin permisos de denegación** (spec 0.8, DEC-64): los permisos solo suman; el ámbito vive en `role_permissions` y la asignación fija dónde se aplica. El ámbito `equipo` no se admite hasta el paso 1.9 (DEC-71).
 4. **Nadie concede lo que no tiene**: un Admin de branch no puede crear un rol con ámbito `organizacion`.
 5. **Datos de salud aparte**: permiso propio (`ausencias.motivo · ver`), solo en RRHH por defecto, con auditoría de lectura (`INV-008`).
 6. **Roles personalizados de primera**: toda regla funciona sobre un rol que todavía no existe.
