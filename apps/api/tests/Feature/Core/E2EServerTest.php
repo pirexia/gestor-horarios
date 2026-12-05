@@ -186,7 +186,7 @@ it('REQ-CORE-054 · start.sh se niega a arrancar las APIs con credenciales de ow
     file_put_contents($manifest, '{"organizations":{"A":{"internalId":1},"B":{"internalId":2}}}');
 
     $process = new Process(['bash', 'tests/Fixtures/E2E/start.sh'], base_path(), array_merge(
-        ['APP_ENV' => 'testing', 'E2E_TEST_HARNESS' => '1', 'E2E_ENV_DIR' => base_path('tests/Fixtures'), 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2', 'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false],
+        ['APP_ENV' => 'testing', 'E2E_TEST_HARNESS' => '1', 'E2E_ENV_DIR' => base_path('tests/Fixtures'), 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2', 'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false, 'DB_RESOLVER_USERNAME' => false, 'DB_RESOLVER_PASSWORD' => false],
         $environment,
     ));
     $process->run();
@@ -196,6 +196,7 @@ it('REQ-CORE-054 · start.sh se niega a arrancar las APIs con credenciales de ow
 })->with([
     'owner' => [['DB_OWNER_PASSWORD' => 'x'], 'DB_OWNER_PASSWORD'],
     'plataforma' => [['DB_PLATFORM_USERNAME' => 'x'], 'DB_PLATFORM_USERNAME'],
+    'resolutor' => [['DB_RESOLVER_PASSWORD' => 'x'], 'DB_RESOLVER_PASSWORD'],
     'sin manifiesto' => [['E2E_MANIFEST' => '/no/existe.json'], 'no existe el manifiesto'],
 ]);
 
@@ -205,7 +206,7 @@ it('REQ-CORE-054 · compose: solo e2e-seed recibe credenciales de owner y plataf
         $this->markTestSkipped('El repositorio completo no está montado (en el contenedor solo está apps/api).');
     }
     $services = Yaml::parse((string) file_get_contents($path))['services'];
-    $credentials = ['DB_OWNER_USERNAME', 'DB_OWNER_PASSWORD', 'DB_PLATFORM_USERNAME', 'DB_PLATFORM_PASSWORD'];
+    $credentials = ['DB_OWNER_USERNAME', 'DB_OWNER_PASSWORD', 'DB_PLATFORM_USERNAME', 'DB_PLATFORM_PASSWORD', 'DB_RESOLVER_USERNAME', 'DB_RESOLVER_PASSWORD'];
 
     // Prefijo de caché propio del E2E: no comparte claves de Redis con la API de desarrollo.
     expect($services['e2e-api']['environment']['CACHE_PREFIX'])->toBe('horarios-e2e')
@@ -214,6 +215,11 @@ it('REQ-CORE-054 · compose: solo e2e-seed recibe credenciales de owner y plataf
 
     expect(array_keys($services['e2e-seed']['environment']))->toContain(...$credentials)
         ->and(array_intersect($credentials, array_keys($services['e2e-api']['environment'])))->toBe([]);
+
+    // Cuarto rol (D-50): solo `tools` y `e2e-seed` reciben `DB_RESOLVER_*`; ni la API, ni el worker, ni el planificador, ni e2e-api.
+    $resolver = ['DB_RESOLVER_USERNAME', 'DB_RESOLVER_PASSWORD'];
+    $receivers = array_keys(array_filter($services, fn (array $service) => array_intersect($resolver, array_keys($service['environment'] ?? [])) !== []));
+    expect($receivers)->toEqualCanonicalizing(['tools', 'e2e-seed']);
 });
 
 it('REQ-CORE-054 · workflow: las credenciales de owner y plataforma solo existen en el paso de siembra', function () {
@@ -222,9 +228,9 @@ it('REQ-CORE-054 · workflow: las credenciales de owner y plataforma solo existe
         $this->markTestSkipped('El repositorio completo no está montado (en el contenedor solo está apps/api).');
     }
     $job = Yaml::parse((string) file_get_contents($path))['jobs']['e2e-real'];
-    $withCredentials = static fn (array $step): bool => preg_grep('/^DB_(OWNER|PLATFORM)_/', array_keys($step['env'] ?? [])) !== [];
+    $withCredentials = static fn (array $step): bool => preg_grep('/^DB_(OWNER|PLATFORM|RESOLVER)_/', array_keys($step['env'] ?? [])) !== [];
 
-    expect(array_keys($job['env']))->not->toContain('DB_OWNER_USERNAME')->not->toContain('DB_PLATFORM_USERNAME');
+    expect(array_keys($job['env']))->not->toContain('DB_OWNER_USERNAME')->not->toContain('DB_PLATFORM_USERNAME')->not->toContain('DB_RESOLVER_USERNAME');
 
     $seeding = array_values(array_filter($job['steps'], $withCredentials));
     expect($seeding)->toHaveCount(1)
@@ -241,7 +247,7 @@ it('REQ-CORE-054 · start.sh se niega a arrancar si .env o .env.testing definen 
 
     $process = new Process(['bash', 'tests/Fixtures/E2E/start.sh'], base_path(), [
         'APP_ENV' => 'testing', 'E2E_TEST_HARNESS' => '1', 'E2E_ENV_DIR' => $dir, 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2',
-        'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false,
+        'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false, 'DB_RESOLVER_USERNAME' => false, 'DB_RESOLVER_PASSWORD' => false,
     ]);
     $process->run();
     array_map('unlink', glob($dir.'/.env*') ?: []);
@@ -256,6 +262,8 @@ it('REQ-CORE-054 · start.sh se niega a arrancar si .env o .env.testing definen 
     '.env con export' => ['.env', 'export DB_PLATFORM_PASSWORD=secreto-sintetico'],
     '.env con usuario owner' => ['.env', 'DB_USERNAME="horarios_owner"'],
     '.env con usuario plataforma' => ['.env', "DB_USERNAME='horarios_platform'"],
+    '.env con resolutor' => ['.env', 'DB_RESOLVER_PASSWORD=secreto-sintetico'],
+    '.env con usuario resolutor' => ['.env', 'DB_USERNAME="horarios_resolver"'],
     '.env con DB_URL' => ['.env', 'DB_URL=postgres://secreto-sintetico@host/db'],
 ]);
 
@@ -264,7 +272,7 @@ it('REQ-CORE-054 · start.sh no admite E2E_ENV_DIR fuera de los tests (APP_ENV=t
     file_put_contents($manifest, '{"organizations":{"A":{"internalId":1},"B":{"internalId":2}}}');
 
     $process = new Process(['bash', base_path('tests/Fixtures/E2E/start.sh')], sys_get_temp_dir(), array_merge(
-        ['E2E_ENV_DIR' => base_path('tests/Fixtures'), 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2', 'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false],
+        ['E2E_ENV_DIR' => base_path('tests/Fixtures'), 'E2E_MANIFEST' => $manifest, 'E2E_PORT_A' => '1', 'E2E_PORT_B' => '2', 'DB_OWNER_USERNAME' => false, 'DB_OWNER_PASSWORD' => false, 'DB_PLATFORM_USERNAME' => false, 'DB_PLATFORM_PASSWORD' => false, 'DB_RESOLVER_USERNAME' => false, 'DB_RESOLVER_PASSWORD' => false],
         $environment,
     ));
     $process->run();
@@ -329,9 +337,9 @@ it('REQ-CORE-029 · workflow ci-api: las credenciales de owner y plataforma solo
         $this->markTestSkipped('El repositorio completo no está montado (en el contenedor solo está apps/api).');
     }
     $job = Yaml::parse((string) file_get_contents($path))['jobs']['api'];
-    $withCredentials = static fn (array $step): bool => preg_grep('/^DB_(OWNER|PLATFORM)_/', array_keys($step['env'] ?? [])) !== [];
+    $withCredentials = static fn (array $step): bool => preg_grep('/^DB_(OWNER|PLATFORM|RESOLVER)_/', array_keys($step['env'] ?? [])) !== [];
 
-    expect(array_keys($job['env']))->not->toContain('DB_OWNER_USERNAME')->not->toContain('DB_PLATFORM_USERNAME');
+    expect(array_keys($job['env']))->not->toContain('DB_OWNER_USERNAME')->not->toContain('DB_PLATFORM_USERNAME')->not->toContain('DB_RESOLVER_USERNAME');
 
     $steps = array_values(array_filter($job['steps'], $withCredentials));
     expect($steps)->toHaveCount(1)->and($steps[0]['run'])->toBe('composer test');

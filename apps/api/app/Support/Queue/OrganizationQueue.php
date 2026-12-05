@@ -8,6 +8,7 @@ use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Organization\OrganizationContext;
 use App\Support\Queue\Failed\SanitizingFailedJobProvider;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Queue\CallQueuedHandler;
 use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobProcessing;
@@ -78,8 +79,8 @@ final class OrganizationQueue
             }
         });
 
-        $events->listen(JobAttempted::class, static function (): void {
-            DB::purge(PlatformConnectionGuard::CONNECTION);
+        $events->listen(JobAttempted::class, static function () use ($app): void {
+            PlatformConnectionGuard::purgeAll($app->make(DatabaseManager::class));
         });
     }
 }

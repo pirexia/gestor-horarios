@@ -1,0 +1,264 @@
+<?php
+
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\ProbeData;
+use Tests\Support\RlsCatalog;
+
+// Paso 0.8 · Entrega 1 · Privilegios explícitos y cuarto rol (INV-001, INV-015). REQ-CORE-061 en lo que NO depende de
+// `organizations` (la raíz y sus privilegios por columna llegan con la entrega 2). Spec §5.3 y §5.6; ADR-003 §7 y §8.
+// El detector se prueba con sabotajes en tablas y valores por defecto malos, dentro de una transacción que se revierte.
+
+const PRIV_DML = ['DELETE', 'INSERT', 'SELECT', 'UPDATE'];
+
+/**
+ * LISTA CERRADA de privilegios sobre el esquema migrado de pruebas (spec §5.6 y la sonda del 0.7). Escrita aquí a propósito:
+ * si una migración concede de más (o de menos), el test lo dice. La entrega 2 añade las tablas del núcleo.
+ *
+ * @return array<string, array<string, list<string>>>
+ */
+function closedPrivilegeList(): array
+{
+    $queue = ['horarios_app' => PRIV_DML, 'horarios_platform' => ['DELETE', 'SELECT']];
+    $list = [
+        'jobs' => $queue,
+        'job_batches' => $queue,
+        'failed_jobs' => ['horarios_app' => ['INSERT'], 'horarios_platform' => ['DELETE', 'SELECT']],
+        'migrations' => ['horarios_app' => ['SELECT'], 'horarios_platform' => ['SELECT']],
+        'jobs_id_seq' => ['horarios_app' => ['USAGE']],
+        'failed_jobs_id_seq' => ['horarios_app' => ['USAGE']],
+    ];
+    // Sonda del 0.7 (DEC-74): la plataforma traduce y enumera con ella (DEC-23), así que ambos roles tienen el DML completo.
+    foreach (['probe_organizations', 'probe_parents', 'probe_children', 'probe_parent_links'] as $probe) {
+        $list[$probe] = ['horarios_app' => PRIV_DML, 'horarios_platform' => PRIV_DML];
+        $list["{$probe}_id_seq"] = ['horarios_app' => ['USAGE'], 'horarios_platform' => ['USAGE']];
+    }
+
+    return $list;
+}
+
+it('REQ-CORE-061 · los privilegios de horarios_app, horarios_platform y horarios_resolver sobre todas las tablas, secuencias y columnas coinciden con la lista cerrada', function () {
+    expect(RlsCatalog::privilegeViolations(closedPrivilegeList()))->toBe([]);
+});
+
+it('REQ-CORE-061 · el detector de privilegios rechaza una concesión de más a cualquier rol o a PUBLIC, y una que falte', function (string $grant, string $needle) {
+    ProbeData::ownerSandbox(function () use ($grant, $needle) {
+        DB::statement($grant);
+
+        $violations = RlsCatalog::privilegeViolations(closedPrivilegeList(), 'pgsql_owner');
+        expect(implode(' ', $violations))->toContain($needle);
+    });
+})->with([
+    'resolutor lee una tabla' => ['grant select on probe_parents to horarios_resolver', 'horarios_resolver'],
+    'resolutor lee una columna' => ['grant select (id, public_id) on probe_organizations to horarios_resolver', 'probe_organizations.id'],
+    'plataforma inserta en colas' => ['grant insert on jobs to horarios_platform', 'jobs: horarios_platform'],
+    'aplicación lee failed_jobs' => ['grant select on failed_jobs to horarios_app', 'failed_jobs: horarios_app'],
+    'aplicación con TRUNCATE' => ['grant truncate on probe_parents to horarios_app', 'probe_parents: horarios_app'],
+    'PUBLIC lee migrations' => ['grant select on migrations to public', 'migrations: PUBLIC'],
+    'plataforma con la secuencia de colas' => ['grant usage on sequence jobs_id_seq to horarios_platform', 'jobs_id_seq: horarios_platform'],
+    'resolutor con una secuencia' => ['grant usage on sequence probe_parents_id_seq to horarios_resolver', 'probe_parents_id_seq: horarios_resolver'],
+    'falta algo esperado' => ['revoke delete on jobs from horarios_platform', 'jobs: horarios_platform'],
+]);
+
+it('REQ-CORE-061 · el detector de privilegios rechaza una tabla nueva sin concesión explícita a un rol que no debe tenerla y detecta la que PUBLIC hereda', function () {
+    ProbeData::ownerSandbox(function () {
+        DB::statement('create table priv_new (id bigint primary key)');
+        // Una tabla nueva, sin GRANT, no da nada a ningún rol de la aplicación: la lista cerrada la acepta como «sin nada».
+        expect(RlsCatalog::privilegeViolations(closedPrivilegeList(), 'pgsql_owner'))->toBe([]);
+
+        DB::statement('grant select on priv_new to horarios_app');
+        expect(implode(' ', RlsCatalog::privilegeViolations(closedPrivilegeList(), 'pgsql_owner')))->toContain('priv_new: horarios_app');
+    });
+});
+
+it('REQ-CORE-061 · EXECUTE sobre app.current_organization_id() es solo de horarios_app y horarios_platform: ni PUBLIC ni horarios_resolver (DEC-88)', function () {
+    $closed = ['app.current_organization_id()' => ['horarios_app', 'horarios_platform']];
+    expect(RlsCatalog::functionViolations($closed))->toBe([]);
+
+    // No es un verde vacío: la función existe y la usa la política de toda tabla de organización.
+    expect(DB::selectOne("select count(*) as n from pg_proc where proname = 'current_organization_id' and pronamespace = 'app'::regnamespace")->n)->toBe(1)
+        ->and(DB::selectOne("select has_function_privilege('horarios_app', 'app.current_organization_id()', 'EXECUTE') as ok")->ok)->toBeTrue()
+        ->and(DB::selectOne("select has_function_privilege('horarios_platform', 'app.current_organization_id()', 'EXECUTE') as ok")->ok)->toBeTrue()
+        ->and(DB::selectOne("select has_function_privilege('horarios_resolver', 'app.current_organization_id()', 'EXECUTE') as ok")->ok)->toBeFalse();
+});
+
+it('REQ-CORE-061 · el detector de EXECUTE rechaza devolver EXECUTE a PUBLIC, concederlo al resolutor o a otra función nueva', function (string $statement, string $needle) {
+    ProbeData::ownerSandbox(function () use ($statement, $needle) {
+        DB::unprepared($statement);
+
+        $violations = RlsCatalog::functionViolations(['app.current_organization_id()' => ['horarios_app', 'horarios_platform']], 'pgsql_owner');
+        expect(implode(' ', $violations))->toContain($needle);
+    });
+})->with([
+    'PUBLIC en la función de contexto' => ['grant execute on function app.current_organization_id() to public', 'PUBLIC'],
+    'resolutor en la función de contexto' => ['grant execute on function app.current_organization_id() to horarios_resolver', 'horarios_resolver'],
+    'falta el de la aplicación' => ['revoke execute on function app.current_organization_id() from horarios_app', 'horarios_app'],
+    // Una función nueva, sin REVOKE: con los valores por defecto del script nace sin PUBLIC; si alguien los quita, aparece.
+    'función nueva ejecutable por PUBLIC' => ['create function public.priv_fn() returns int language sql as $$ select 1 $$; grant execute on function public.priv_fn() to public', 'priv_fn'],
+]);
+
+it('REQ-CORE-061 · una función nueva de horarios_owner nace SIN EXECUTE para PUBLIC por los valores por defecto del script (DEC-88)', function () {
+    ProbeData::ownerSandbox(function () {
+        DB::statement('create function public.priv_born() returns int language sql as $$ select 1 $$');
+
+        expect(DB::selectOne("select has_function_privilege('horarios_app', 'public.priv_born()', 'EXECUTE') as ok")->ok)->toBeFalse()
+            ->and(DB::selectOne("select has_function_privilege('horarios_resolver', 'public.priv_born()', 'EXECUTE') as ok")->ok)->toBeFalse()
+            ->and(RlsCatalog::functionViolations(['app.current_organization_id()' => ['horarios_app', 'horarios_platform']], 'pgsql_owner'))->toBe([]);
+    });
+});
+
+it('REQ-CORE-061 · pg_default_acl no concede nada a horarios_app, horarios_platform, horarios_resolver ni PUBLIC (salvo la autoconcesión al propietario) y retira EXECUTE de PUBLIC en las funciones de owner y platform', function () {
+    expect(RlsCatalog::defaultAclViolations())->toBe([]);
+
+    // No es un verde vacío: la entrada de funciones existe para los dos propietarios.
+    $owners = array_column(DB::select("select pg_get_userbyid(defaclrole) as owner from pg_default_acl where defaclobjtype = 'f' and defaclnamespace = 0"), 'owner');
+    expect($owners)->toContain('horarios_owner', 'horarios_platform');
+});
+
+it('REQ-CORE-061 · el detector de pg_default_acl rechaza los valores por defecto antiguos y la entrada de funciones que falta', function (string $statement, string $needle) {
+    ProbeData::ownerSandbox(function () use ($statement, $needle) {
+        DB::statement($statement);
+
+        expect(implode(' ', RlsCatalog::defaultAclViolations('pgsql_owner')))->toContain($needle);
+    });
+})->with([
+    'tablas para la aplicación' => ['alter default privileges for role horarios_owner in schema public grant select, insert, update, delete on tables to horarios_app', 'horarios_app'],
+    'tablas para la plataforma' => ['alter default privileges for role horarios_owner in schema public grant select on tables to horarios_platform', 'horarios_platform'],
+    'secuencias para el resolutor' => ['alter default privileges for role horarios_owner in schema public grant usage on sequences to horarios_resolver', 'horarios_resolver'],
+    'tablas para PUBLIC' => ['alter default privileges for role horarios_owner in schema public grant select on tables to public', 'PUBLIC'],
+    'funciones para PUBLIC (se pierde el REVOKE)' => ['alter default privileges for role horarios_owner grant execute on functions to public', 'falta ALTER DEFAULT PRIVILEGES FOR ROLE horarios_owner'],
+    'funciones para la aplicación' => ['alter default privileges for role horarios_owner grant execute on functions to horarios_app', 'horarios_app'],
+]);
+
+it('REQ-CORE-061 · la autoconcesión al propietario no cuenta, y cualquier otra entrada de horarios_platform sí (control del detector con filas inyectadas)', function () {
+    $row = fn (string $owner, string $grantee, string $type = 'f', string $schema = '-', string $privilege = 'EXECUTE'): object => (object) compact('owner', 'type', 'schema', 'grantee', 'privilege');
+
+    $clean = [$row('horarios_owner', 'horarios_owner'), $row('horarios_platform', 'horarios_platform')];
+    expect(RlsCatalog::defaultAclViolations(null, $clean))->toBe([]);
+
+    // La autoconcesión de tablas del propietario tampoco es una concesión a otro rol.
+    expect(RlsCatalog::defaultAclViolations(null, [...$clean, $row('horarios_owner', 'horarios_owner', 'r', 'public', 'SELECT')]))->toBe([]);
+
+    foreach ([
+        $row('horarios_platform', 'horarios_app'),                     // platform concede EXECUTE a la aplicación
+        $row('horarios_platform', 'PUBLIC'),                           // o a PUBLIC
+        $row('horarios_platform', 'horarios_resolver'),                // o al resolutor
+        $row('horarios_owner', 'horarios_platform', 'r', 'public', 'SELECT'),   // owner da tablas a la plataforma
+    ] as $offender) {
+        expect(RlsCatalog::defaultAclViolations(null, [...$clean, $offender]))->toHaveCount(1);
+    }
+
+    // Sin la entrada de funciones de horarios_platform (se perdió el REVOKE), también falla.
+    expect(implode(' ', RlsCatalog::defaultAclViolations(null, [$row('horarios_owner', 'horarios_owner')])))->toContain('FOR ROLE horarios_platform');
+});
+
+it('REQ-CORE-061 · la migración de privilegios de colas deja exactamente el inventario de la spec §5.6 y su reversión devuelve el estado anterior', function () {
+    $file = base_path('database/migrations/2026_12_05_000001_grant_explicit_queue_table_privileges.php');
+    $migration = require $file;
+
+    ProbeData::ownerSandbox(function () use ($migration) {
+        $closed = closedPrivilegeList();
+        expect(RlsCatalog::privilegeViolations($closed, 'pgsql_owner'))->toBe([]);
+
+        // Reversión: vuelve el SELECT sobre las secuencias que dejaban los valores por defecto (estado previo, sin tocar las tablas).
+        $migration->down();
+        $afterDown = RlsCatalog::privilegeViolations($closed, 'pgsql_owner');
+        expect(implode(' ', $afterDown))->toContain('jobs_id_seq: horarios_platform')->toContain('migrations_id_seq: horarios_app');
+
+        // Idempotente y reafirma: tras `up()` (incluso repetido) vuelve a la lista cerrada.
+        $migration->up();
+        $migration->up();
+        expect(RlsCatalog::privilegeViolations($closed, 'pgsql_owner'))->toBe([]);
+    });
+});
+
+it('REQ-CORE-061 · la migración de privilegios de colas repara una base donde faltan o sobran privilegios (reafirma, no solo concede)', function () {
+    $migration = require base_path('database/migrations/2026_12_05_000001_grant_explicit_queue_table_privileges.php');
+
+    ProbeData::ownerSandbox(function () use ($migration) {
+        DB::statement('revoke all on jobs, job_batches, failed_jobs, migrations from horarios_app, horarios_platform');   // base nueva, sin valores por defecto
+        DB::statement('grant insert, update on jobs to horarios_platform');                                                // y un exceso heredado
+        DB::statement('grant select on failed_jobs to horarios_app');
+
+        $migration->up();
+
+        expect(RlsCatalog::privilegeViolations(closedPrivilegeList(), 'pgsql_owner'))->toBe([]);
+    });
+});
+
+it('REQ-CORE-061 · horarios_resolver: LOGIN y BYPASSRLS, sin SUPERUSER, CREATEROLE, CREATEDB ni REPLICATION, no es propietario de nada ni miembro de ningún rol', function () {
+    $role = DB::selectOne(
+        'select rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication, rolinherit from pg_roles where rolname = ?',
+        ['horarios_resolver'],
+    );
+    expect($role->rolcanlogin)->toBeTrue()
+        ->and($role->rolbypassrls)->toBeTrue()
+        ->and($role->rolsuper)->toBeFalse()
+        ->and($role->rolcreaterole)->toBeFalse()
+        ->and($role->rolcreatedb)->toBeFalse()
+        ->and($role->rolreplication)->toBeFalse();
+
+    expect(DB::selectOne("select count(*) as n from pg_class where relowner = 'horarios_resolver'::regrole")->n)->toBe(0)
+        ->and(DB::selectOne("select count(*) as n from pg_proc where proowner = 'horarios_resolver'::regrole")->n)->toBe(0)
+        ->and(DB::selectOne("select count(*) as n from pg_namespace where nspowner = 'horarios_resolver'::regrole")->n)->toBe(0)
+        ->and(DB::selectOne("select count(*) as n from pg_auth_members where member = 'horarios_resolver'::regrole")->n)->toBe(0);
+});
+
+it('REQ-CORE-061 · horarios_resolver: CONNECT a la base y USAGE de public, sin USAGE del esquema app ni CREATE ni TEMPORARY, y sin privilegios por defecto', function () {
+    $has = fn (string $sql): bool => DB::selectOne("select {$sql} as ok")->ok;
+
+    expect($has("has_database_privilege('horarios_resolver', current_database(), 'CONNECT')"))->toBeTrue()
+        ->and($has("has_database_privilege('horarios_resolver', current_database(), 'TEMPORARY')"))->toBeFalse()
+        ->and($has("has_database_privilege('horarios_resolver', current_database(), 'CREATE')"))->toBeFalse()
+        ->and($has("has_schema_privilege('horarios_resolver', 'public', 'USAGE')"))->toBeTrue()
+        ->and($has("has_schema_privilege('horarios_resolver', 'public', 'CREATE')"))->toBeFalse()
+        ->and($has("has_schema_privilege('horarios_resolver', 'app', 'USAGE')"))->toBeFalse()
+        ->and($has("has_schema_privilege('horarios_resolver', 'app', 'CREATE')"))->toBeFalse();
+});
+
+it('REQ-CORE-061 · la conexión pgsql_resolver entra como horarios_resolver con BYPASSRLS, no es la de la API ni la del worker y no tiene url', function () {
+    expect(config('database.connections.pgsql_resolver.username'))->toBe('horarios_resolver')
+        ->and(config('database.connections.pgsql_resolver.url'))->toBeNull()
+        ->and(config('database.default'))->not->toBe('pgsql_resolver');
+    foreach (['queue.connections.database.connection', 'queue.failed.database', 'queue.batching.database'] as $key) {
+        expect(config($key))->not->toBe('pgsql_resolver', "{$key} no puede apuntar al resolutor");
+    }
+
+    $resolver = DB::connection('pgsql_resolver');
+    $me = $resolver->selectOne('select current_user as u, (select rolbypassrls from pg_roles where rolname = current_user) as bypass, (select rolsuper from pg_roles where rolname = current_user) as su');
+    expect($me->u)->toBe('horarios_resolver')->and($me->bypass)->toBeTrue()->and($me->su)->toBeFalse();
+});
+
+it('REQ-CORE-061 · horarios_resolver no lee ninguna tabla de sonda ni del framework ni llama a la función de contexto (PostgreSQL lo rechaza)', function (string $sql) {
+    $state = null;
+    try {
+        DB::connection('pgsql_resolver')->select($sql);
+    } catch (QueryException $e) {
+        $state = $e->errorInfo[0];
+    }
+    expect($state)->toBe('42501');   // insufficient_privilege
+})->with([
+    'sonda: toda la fila de la raíz' => ['select * from probe_organizations'],
+    'sonda: una columna de la raíz' => ['select id from probe_organizations'],
+    'sonda: tabla de organización' => ['select count(*) from probe_parents'],
+    'colas' => ['select count(*) from jobs'],
+    'migraciones' => ['select count(*) from migrations'],
+    'función de contexto' => ['select app.current_organization_id()'],
+    'secuencia' => ["select nextval('probe_parents_id_seq')"],
+]);
+
+it('REQ-CORE-061 · horarios_app y horarios_platform ejecutan la función de contexto con su EXECUTE explícito (sin depender de PUBLIC)', function () {
+    expect(DB::selectOne('select app.current_organization_id() as id')->id)->toBeNull()
+        ->and(DB::connection('pgsql_platform')->selectOne('select app.current_organization_id() as id')->id)->toBeNull();
+});
+
+it('REQ-CORE-061 · una tabla de sonda escrita a mano sin GRANT es inaccesible para horarios_app (falla en cerrado, DEC-86)', function () {
+    $hasPrivilege = false;
+    ProbeData::ownerSandbox(function () use (&$hasPrivilege) {
+        DB::statement('create table priv_hand (id bigint primary key, note text)');
+        $hasPrivilege = DB::selectOne("select has_table_privilege('horarios_app', 'priv_hand', 'SELECT') as ok")->ok
+            || DB::selectOne("select has_table_privilege('horarios_platform', 'priv_hand', 'SELECT') as ok")->ok
+            || DB::selectOne("select has_table_privilege('horarios_resolver', 'priv_hand', 'SELECT') as ok")->ok;
+    });
+    expect($hasPrivilege)->toBeFalse();
+});

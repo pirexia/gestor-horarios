@@ -7,14 +7,17 @@ namespace App\Support\Database;
 use Closure;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
- * Ayudante de migración de tablas de organización (ADR-002 §3-§5, REQ-CORE-035).
+ * Ayudante de migración de tablas de organización (ADR-002 §3-§5, REQ-CORE-035; ADR-003 §4, §5, §7 y §12).
  *
  * Una tabla de organización se crea SIEMPRE con este ayudante, en un solo sitio y sin pasos manuales:
  * `id`, `organization_id NOT NULL DEFAULT app.current_organization_id()` con clave foránea a la tabla raíz
- * `ON DELETE RESTRICT` (DEC-25), `UNIQUE (organization_id, id)`, y la política `organization_isolation` con `ENABLE` + `FORCE` y el mismo predicado en `USING` y `WITH CHECK`.
- * Se ejecuta con la conexión de `horarios_owner` (`migrate --database=pgsql_owner`).
+ * `ON DELETE RESTRICT` (DEC-25), `UNIQUE (organization_id, id)`, `public_id` ULID en minúsculas (DEC-54, salvo la lista
+ * cerrada {@see self::TABLES_WITHOUT_PUBLIC_ID}), la política `organization_isolation` con `ENABLE` + `FORCE` y el mismo
+ * predicado en `USING` y `WITH CHECK`, y los privilegios EXPLÍCITOS de `horarios_app` (DEC-82 y DEC-86: el script de roles
+ * ya no concede nada por defecto). Se ejecuta con la conexión de `horarios_owner` (`migrate --database=pgsql_owner`).
  *
  * Prohibido, en cualquier variante: un predicado que conceda filas sin contexto (`OR … IS NULL`).
  * El test de catálogo compara el predicado literal.
@@ -30,33 +33,146 @@ final class OrganizationSchema
     public const ROOT_PREDICATE = 'id = app.current_organization_id()';
 
     /**
+     * Tablas de organización que NO se exponen por identificador y por eso no llevan `public_id` (DEC-54 y DEC-81): lista
+     * cerrada, que vigila el test de catálogo (REQ-CORE-063). Ampliarla exige una decisión.
+     */
+    public const TABLES_WITHOUT_PUBLIC_ID = ['role_permissions', 'module_subscriptions', 'audit_logs'];
+
+    /** Formato del `public_id` (DEC-54): ULID de 26 caracteres en MINÚSCULAS (alfabeto de Crockford). */
+    public const PUBLIC_ID_PATTERN = '^[0-7][0-9a-hjkmnp-tv-z]{25}$';
+
+    /** Rol que concede el ayudante (DEC-86): el único que accede a las tablas de organización. */
+    public const APP_ROLE = 'horarios_app';
+
+    /**
+     * Privilegios de tabla que el ayudante puede conceder a `horarios_app`. Nunca `TRUNCATE` (se salta RLS), `REFERENCES`
+     * ni `TRIGGER`; cada migración ajusta el conjunto a lo de la especificación.
+     */
+    public const GRANTABLE_PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
+
+    /** Conjunto habitual de {@see self::create()}: sin `DELETE` (borrado lógico, INV-004). */
+    public const DEFAULT_PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE'];
+
+    /** Conjunto habitual de {@see self::createPartitioned()}: solo anexar (DEC-51, ADR-003 §12). */
+    public const APPEND_ONLY_PRIVILEGES = ['SELECT', 'INSERT'];
+
+    /** Acciones de borrado admitidas en una FK entre tablas de organización (DEC-50): nunca CASCADE, SET NULL ni SET DEFAULT. */
+    public const FOREIGN_ACTIONS = ['no action', 'restrict'];
+
+    /**
      * Crea una tabla de organización. `$rootTable` es la tabla raíz de organizaciones (en el 0.8, `organizations`; en la
      * sonda del 0.7, `probe_organizations`): `organization_id` la referencia con `ON DELETE RESTRICT` (DEC-25), de modo
      * que un contexto inexistente no puede escribir filas huérfanas y una organización con datos no se borra por
      * accidente. La raíz debe crearse antes (orden de migraciones). El callback añade el resto de columnas, índices y
      * claves foráneas (estas últimas con {@see self::foreign()}).
      *
+     * `public_id` se añade por defecto; solo se omite si la tabla figura en {@see self::TABLES_WITHOUT_PUBLIC_ID}
+     * (o `$publicId = false`, solo para tablas de sonda con identificador propio: el catálogo lo vigila).
+     * `$privileges` es lo que se concede a `horarios_app` (DEC-86).
+     *
      * @param  Closure(Blueprint): void  $columns
+     * @param  list<string>  $privileges
      */
-    public static function create(string $table, string $rootTable, Closure $columns): void
+    public static function create(string $table, string $rootTable, Closure $columns, array $privileges = self::DEFAULT_PRIVILEGES, bool $publicId = true): void
     {
-        DB::connection()->getSchemaBuilder()->create($table, static function (Blueprint $blueprint) use ($rootTable, $columns): void {
+        $withPublicId = $publicId && ! in_array($table, self::TABLES_WITHOUT_PUBLIC_ID, true);
+
+        DB::connection()->getSchemaBuilder()->create($table, static function (Blueprint $blueprint) use ($rootTable, $columns, $withPublicId): void {
             $blueprint->id();
-            $blueprint->unsignedBigInteger('organization_id')
-                ->default(DB::raw('app.current_organization_id()'));
-            $blueprint->unique(['organization_id', 'id']);
-            $blueprint->foreign('organization_id')->references('id')->on($rootTable)->restrictOnDelete();
+            self::addOrganizationColumn($blueprint, $rootTable);
+            if ($withPublicId) {
+                self::addPublicIdColumn($blueprint);
+            }
 
             $columns($blueprint);
         });
 
+        if ($withPublicId) {
+            self::addPublicIdCheck($table);
+        }
         self::enableRls($table);
+        self::grant($table, $privileges);
+    }
+
+    /**
+     * Crea una tabla de organización PARTICIONADA por rango de `$partitionColumn` (DEC-51, ADR-003 §12): la clave de
+     * partición forma parte de la clave primaria `(id, <clave>)` y de la unicidad compuesta
+     * `UNIQUE (organization_id, id, <clave>)` (PostgreSQL exige que toda unicidad incluya la clave de partición). La tabla
+     * padre lleva RLS forzada, la FK `RESTRICT` a la raíz y privilegios explícitos de solo anexar; cada partición se crea
+     * después con {@see self::partition()}. Sin partición `DEFAULT`: una fila fuera de rango falla de forma visible.
+     * No lleva `public_id` salvo que el callback lo añada: las particionadas no se exponen por identificador (DEC-81).
+     *
+     * @param  Closure(Blueprint): void  $columns  Debe definir `$partitionColumn`.
+     * @param  list<string>  $privileges
+     */
+    public static function createPartitioned(string $table, string $rootTable, string $partitionColumn, Closure $columns, array $privileges = self::APPEND_ONLY_PRIVILEGES): void
+    {
+        $connection = DB::connection();
+        $connection->getSchemaBuilder(); // inicializa la gramática de esquema si aún no lo está
+
+        $blueprint = new Blueprint($connection, $table);
+        $blueprint->create();
+        $blueprint->bigInteger('id')->generatedAs()->always();
+        self::addOrganizationColumn($blueprint, $rootTable, withUnique: false);
+        $columns($blueprint);
+        $blueprint->primary(['id', $partitionColumn]);
+        $blueprint->unique(['organization_id', 'id', $partitionColumn]);
+
+        $statements = $blueprint->toSql();
+        // Laravel no tiene constructor de particiones: la cláusula se añade a la sentencia `create table`.
+        $statements[0] .= ' partition by range ('.$connection->getSchemaGrammar()->wrap($partitionColumn).')';
+        foreach ($statements as $statement) {
+            $connection->statement($statement);
+        }
+
+        self::enableRls($table);
+        self::grant($table, $privileges);
+    }
+
+    /**
+     * Crea una partición `[$from, $to)` de una tabla creada con {@see self::createPartitioned()}, le aplica RLS forzada
+     * con la política única (una partición no hereda la política para el acceso directo, ADR-002 §3) y le concede
+     * EXPLÍCITAMENTE los mismos privilegios de tabla que tiene el padre (sin depender de valores por defecto, DEC-82).
+     * Los límites se escriben CON desplazamiento explícito (`2026-01-01 00:00:00+00`): son instantes UTC y no dependen del
+     * `TimeZone` de la sesión que migra (DEC-51, spec §7).
+     */
+    public static function partition(string $parent, string $name, string $from, string $to): void
+    {
+        $connection = DB::connection();
+        $connection->getSchemaBuilder();
+        $grammar = $connection->getSchemaGrammar();
+
+        foreach ([$from, $to] as $bound) {
+            if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[+-]\d{2}(:\d{2})?$/', $bound) !== 1) {
+                throw new InvalidArgumentException("El límite de partición «{$bound}» debe llevar desplazamiento explícito (p. ej. 2026-01-01 00:00:00+00).");
+            }
+        }
+
+        DB::statement(sprintf(
+            "CREATE TABLE %s PARTITION OF %s FOR VALUES FROM ('%s') TO ('%s')",
+            $grammar->wrapTable($name),
+            $grammar->wrapTable($parent),
+            $from,
+            $to,
+        ));
+
+        self::enableRls($name);
+
+        $granted = array_values(array_filter(
+            self::GRANTABLE_PRIVILEGES,
+            static fn (string $privilege): bool => (bool) DB::selectOne(
+                'select has_table_privilege(?, ?::regclass, ?) as granted',
+                [self::APP_ROLE, $parent, $privilege],
+            )?->granted,
+        ));
+        self::grant($name, $granted);
     }
 
     /**
      * Crea la tabla raíz de organizaciones (sin `organization_id`: la fila ES la organización), con RLS forzada y la
      * política propia de ADR-002 §3 (`USING (id = app.current_organization_id())`). El alta y el listado van por
-     * `horarios_platform`. Es una tabla compartida del registro de `config/organizations.php`.
+     * `horarios_platform`. Es una tabla compartida del registro de `config/organizations.php`. No concede ningún privilegio:
+     * los de la raíz son por columna y los fija su propia migración (DEC-59).
      *
      * @param  Closure(Blueprint): void  $columns
      */
@@ -76,13 +192,26 @@ final class OrganizationSchema
      * referencial. Crea también el índice del lado hijo `(organization_id, <columna>)` que PostgreSQL no crea solo
      * (sin él, borrar o actualizar el padre recorre toda la tabla hija); `$withIndex = false` lo omite cuando la
      * tabla ya tiene otro índice que empieza por esas dos columnas (el test de catálogo lo exige igualmente).
+     *
+     * `$nullable` admite una columna anulable (DEC-50, p. ej. `role_assignments.branch_id`): la FK es `MATCH SIMPLE`
+     * (la de PostgreSQL por defecto), de modo que con la columna a `NULL` no se comprueba y con valor debe existir en la
+     * misma organización. `$onDelete` solo admite `no action` (por defecto) o `restrict`: `CASCADE`, `SET NULL` y
+     * `SET DEFAULT` borrarían o anularían filas sin pasar por el ORM ni dejar auditoría (INV-003, INV-004).
      */
-    public static function foreign(Blueprint $blueprint, string $column, string $parentTable, bool $withIndex = true): void
+    public static function foreign(Blueprint $blueprint, string $column, string $parentTable, bool $withIndex = true, bool $nullable = false, string $onDelete = 'no action'): void
     {
-        $blueprint->unsignedBigInteger($column);
-        $blueprint->foreign(['organization_id', $column])
+        $action = strtolower(trim($onDelete));
+        if (! in_array($action, self::FOREIGN_ACTIONS, true)) {
+            throw new InvalidArgumentException("Acción de borrado «{$onDelete}» no admitida en una FK de organización: solo ".implode(' o ', self::FOREIGN_ACTIONS).' (DEC-50).');
+        }
+
+        $blueprint->unsignedBigInteger($column)->nullable($nullable);
+        $foreign = $blueprint->foreign(['organization_id', $column])
             ->references(['organization_id', 'id'])
             ->on($parentTable);
+        if ($action === 'restrict') {
+            $foreign->restrictOnDelete();
+        }
 
         if ($withIndex) {
             $blueprint->index(['organization_id', $column]);
@@ -107,8 +236,67 @@ final class OrganizationSchema
         );
     }
 
+    /**
+     * Concede a `horarios_app` los privilegios indicados sobre la tabla y, si puede insertar, el uso de la secuencia de su
+     * `id` (sin él el `nextval()` del `DEFAULT` falla). Solo `SELECT`, `INSERT`, `UPDATE` y `DELETE`: cualquier otro valor
+     * lanza. Los privilegios por columna (`UPDATE (col)`) los concede la migración de la tabla, no el ayudante.
+     *
+     * @param  list<string>  $privileges
+     */
+    public static function grant(string $table, array $privileges): void
+    {
+        $privileges = array_values(array_unique(array_map('strtoupper', $privileges)));
+        $invalid = array_diff($privileges, self::GRANTABLE_PRIVILEGES);
+        if ($invalid !== []) {
+            throw new InvalidArgumentException('Privilegio no concedible por el ayudante: '.implode(', ', $invalid).' (solo '.implode(', ', self::GRANTABLE_PRIVILEGES).').');
+        }
+        if ($privileges === []) {
+            return;
+        }
+
+        $connection = DB::connection();
+        $connection->getSchemaBuilder();
+        $wrapped = $connection->getSchemaGrammar()->wrapTable($table);
+        $role = self::APP_ROLE;
+
+        DB::statement('GRANT '.implode(', ', $privileges)." ON TABLE {$wrapped} TO {$role}");
+
+        if (in_array('INSERT', $privileges, true)) {
+            $sequence = DB::selectOne('select pg_get_serial_sequence(?, ?) as name', [$table, 'id'])?->name;
+            if (is_string($sequence)) {
+                DB::statement("GRANT USAGE ON SEQUENCE {$sequence} TO {$role}");
+            }
+        }
+    }
+
     public static function drop(string $table): void
     {
         DB::connection()->getSchemaBuilder()->dropIfExists($table);
+    }
+
+    private static function addOrganizationColumn(Blueprint $blueprint, string $rootTable, bool $withUnique = true): void
+    {
+        $blueprint->unsignedBigInteger('organization_id')
+            ->default(DB::raw('app.current_organization_id()'));
+        if ($withUnique) {
+            $blueprint->unique(['organization_id', 'id']);
+        }
+        $blueprint->foreign('organization_id')->references('id')->on($rootTable)->restrictOnDelete();
+    }
+
+    private static function addPublicIdColumn(Blueprint $blueprint): void
+    {
+        $blueprint->text('public_id');
+        $blueprint->unique(['organization_id', 'public_id']);
+    }
+
+    private static function addPublicIdCheck(string $table): void
+    {
+        $connection = DB::connection();
+        $connection->getSchemaBuilder();
+        $wrapped = $connection->getSchemaGrammar()->wrapTable($table);
+        $pattern = self::PUBLIC_ID_PATTERN;
+
+        DB::statement("ALTER TABLE {$wrapped} ADD CONSTRAINT {$table}_public_id_format CHECK (public_id ~ '{$pattern}')");
     }
 }

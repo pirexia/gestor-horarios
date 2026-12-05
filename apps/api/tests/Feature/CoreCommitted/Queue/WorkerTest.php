@@ -212,6 +212,27 @@ it('REQ-CORE-056 · una conexión de plataforma ya resuelta ANTES del trabajo no
     expect($this->failedJobs()[0]->exception)->toContain('PlatformConnectionForbidden');
 });
 
+it('REQ-CORE-073 · un trabajo de organización que intenta resolver pgsql_resolver recibe la excepción de la guarda y no se abre la conexión', function () {
+    DB::purge('pgsql_resolver');
+    dispatchAs(WK_A, new ProbeOrganizationJob('resolver'));
+
+    $this->runWorker();
+
+    expect($this->failedJobs())->toHaveCount(1);
+    expect($this->failedJobs()[0]->exception)->toContain('PlatformConnectionForbidden');
+    expect(array_key_exists('pgsql_resolver', DB::getConnections()))->toBeFalse();
+});
+
+it('REQ-CORE-073 · una conexión del resolutor ya resuelta ANTES del trabajo no la hereda el trabajo de organización: se purga al entrar y al salir', function () {
+    expect(DB::connection('pgsql_resolver')->selectOne('select current_user as u')->u)->toBe('horarios_resolver');   // resuelta fuera del worker
+    dispatchAs(WK_A, new ProbeOrganizationJob('resolver'));
+
+    $this->runWorker();
+
+    expect($this->failedJobs())->toHaveCount(1);
+    expect($this->failedJobs()[0]->exception)->toContain('PlatformConnectionForbidden');
+});
+
 it('REQ-CORE-040 · un payload cuyo commandName dice «plataforma» pero cuyo comando serializado es de organización falla sin ejecutarse y sin reintentos (sec B6)', function () {
     dispatchAs(null, new ProbeOrganizationJob('write', 'P-DISFRAZADO'));   // sin organización, para que solo lo salvase pasar por plataforma
     $row = $this->pendingJobs()[0];

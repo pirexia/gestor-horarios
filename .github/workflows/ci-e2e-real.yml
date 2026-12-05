@@ -63,6 +63,7 @@ jobs:
           HORARIOS_OWNER_PASSWORD: ci-owner-solo-para-tests
           HORARIOS_APP_PASSWORD: ci-app-solo-para-tests
           HORARIOS_PLATFORM_PASSWORD: ci-platform-solo-para-tests
+          HORARIOS_RESOLVER_PASSWORD: ci-resolver-solo-para-tests
         run: bash "$GITHUB_WORKSPACE/infra/postgres/init-roles.sh"
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -90,6 +91,8 @@ jobs:
           DB_OWNER_PASSWORD: ci-owner-solo-para-tests
           DB_PLATFORM_USERNAME: horarios_platform
           DB_PLATFORM_PASSWORD: ci-platform-solo-para-tests
+          DB_RESOLVER_USERNAME: horarios_resolver
+          DB_RESOLVER_PASSWORD: ci-resolver-solo-para-tests
           E2E_MANIFEST: ${{ runner.temp }}/e2e-manifest.json
         run: php tests/Fixtures/E2E/seed.php
       - name: API real (tres procesos, sin credenciales de owner ni plataforma)

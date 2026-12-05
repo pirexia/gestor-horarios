@@ -13,11 +13,12 @@ use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Routing\Events\Routing;
 
 /**
- * Guarda de la conexión `pgsql_platform` (ADR-002 §2, REQ-CORE-032).
+ * Guarda de las conexiones privilegiadas con BYPASSRLS (ADR-002 §2, REQ-CORE-032; ADR-003 §8, REQ-CORE-061):
+ * `pgsql_platform` y, desde el 0.8, `pgsql_resolver` (lista cerrada {@see self::CONNECTIONS}).
  *
- * `horarios_platform` tiene BYPASSRLS: solo comandos, tareas y jobs de plataforma, nunca una petición HTTP.
- * La conexión se resuelve a través de esta guarda, que lanza una excepción si el proceso atiende una petición
- * y no abre la conexión. «Atender una petición» es: no correr en consola (PHP-FPM, `artisan serve`) o que el
+ * `horarios_platform` y `horarios_resolver` tienen BYPASSRLS: solo comandos, tareas y jobs de plataforma (el resolutor,
+ * solo consola), nunca una petición HTTP. Cada conexión se resuelve a través de esta guarda, que lanza una excepción si
+ * el proceso atiende una petición y no abre la conexión. «Atender una petición» es: no correr en consola (PHP-FPM, `artisan serve`) o que el
  * núcleo HTTP haya empezado a manejar una petición (`requestStartedAt()`, que también cubre un middleware global
  * y las peticiones simuladas de los tests).
  *
@@ -36,6 +37,17 @@ final class PlatformConnectionGuard
     /** Rol de PostgreSQL de esa conexión (ADR-002 D1). */
     public const ROLE = 'horarios_platform';
 
+    /** Conexión del cuarto rol, solo lectura de `organizations (id, public_id)` (D-50, DEC-75). */
+    public const RESOLVER_CONNECTION = 'pgsql_resolver';
+
+    public const RESOLVER_ROLE = 'horarios_resolver';
+
+    /** Lista cerrada de conexiones vetadas en HTTP y en trabajos de organización: conexión => rol. */
+    public const CONNECTIONS = [
+        self::CONNECTION => self::ROLE,
+        self::RESOLVER_CONNECTION => self::RESOLVER_ROLE,
+    ];
+
     /** Trabajos de organización en curso en este proceso (DEC-41, REQ-CORE-056); lo fijan y limpian los manejadores del worker. */
     private int $organizationJobs = 0;
 
@@ -49,26 +61,36 @@ final class PlatformConnectionGuard
         $app->booted(static function () use ($app, $guard): void {
             /** @var DatabaseManager $db */
             $db = $app->make('db');
-            $db->extend(self::CONNECTION, static function (array $config, string $name) use ($app, $guard): Connection {
-                if ($guard->servingHttpRequest()) {
-                    throw PlatformConnectionForbidden::duringHttpRequest();
-                }
+            foreach (array_keys(self::CONNECTIONS) as $connection) {
+                $db->extend($connection, static function (array $config, string $name) use ($app, $guard): Connection {
+                    if ($guard->servingHttpRequest()) {
+                        throw PlatformConnectionForbidden::duringHttpRequest($name);
+                    }
 
-                if ($guard->processingOrganizationJob()) {
-                    throw PlatformConnectionForbidden::duringOrganizationJob();
-                }
+                    if ($guard->processingOrganizationJob()) {
+                        throw PlatformConnectionForbidden::duringOrganizationJob($name);
+                    }
 
-                /** @var ConnectionFactory $factory */
-                $factory = $app->make('db.factory');
+                    /** @var ConnectionFactory $factory */
+                    $factory = $app->make('db.factory');
 
-                return $factory->make($config, $name);
-            });
+                    return $factory->make($config, $name);
+                });
+            }
 
             $events = $app->make('events');
             // Una conexión resuelta antes (consola, tests) no debe reutilizarse dentro de una petición.
-            $events->listen(Routing::class, static fn () => $db->purge(self::CONNECTION));
-            $events->listen(RequestHandled::class, static fn () => $db->purge(self::CONNECTION));
+            $events->listen(Routing::class, static fn () => self::purgeAll($db));
+            $events->listen(RequestHandled::class, static fn () => self::purgeAll($db));
         });
+    }
+
+    /** Cierra las conexiones privilegiadas ya resueltas (nunca se heredan entre peticiones ni entre trabajos). */
+    public static function purgeAll(DatabaseManager $db): void
+    {
+        foreach (array_keys(self::CONNECTIONS) as $connection) {
+            $db->purge($connection);
+        }
     }
 
     /** Un trabajo de organización entra en ejecución (DEC-41): hasta que salga, `pgsql_platform` no puede resolverse. */
@@ -76,7 +98,7 @@ final class PlatformConnectionGuard
     {
         // Una conexión resuelta ANTES (fuera de un trabajo) no debe heredarla el trabajo de organización (sec B3).
         if ($this->organizationJobs === 0) {
-            $this->app->make('db')->purge(self::CONNECTION);
+            self::purgeAll($this->app->make(DatabaseManager::class));
         }
 
         $this->organizationJobs++;

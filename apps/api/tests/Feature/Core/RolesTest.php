@@ -270,6 +270,8 @@ it('REQ-CORE-007 · REQ-CORE-044 · las migraciones de privilegios FALLAN si fal
     ['2026_12_01_000001_restrict_framework_table_privileges.php', 'horarios_app'],
     ['2026_12_03_000001_set_queue_table_privileges.php', 'horarios_app'],
     ['2026_12_04_000001_trim_platform_queue_privileges.php', 'horarios_platform'],
+    ['2026_12_05_000001_grant_explicit_queue_table_privileges.php', 'horarios_app'],
+    ['2026_12_05_000001_grant_explicit_queue_table_privileges.php', 'horarios_platform'],
 ]);
 
 it('REQ-CORE-007 · ni horarios_app ni horarios_platform escriben en la tabla migrations', function () {
@@ -302,12 +304,22 @@ it('REQ-CORE-011 · init-roles.sh: HORARIOS_CI solo admite 1 y avisa; las contra
         ->toContain("ALTER ROLE horarios_owner SET lock_timeout = '10s';")
         ->toContain("ALTER ROLE horarios_platform SET idle_in_transaction_session_timeout = '5min';")
         ->toContain('REVOKE INSERT, UPDATE ON public.%I FROM horarios_platform');
+
+    // Paso 0.8 (DEC-82, DEC-86, DEC-88, D-50): privilegios explícitos y cuarto rol. Ningún valor por defecto concede nada.
+    expect($source)->toContain('ALTER ROLE horarios_resolver LOGIN NOSUPERUSER BYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L')
+        ->toContain('ALTER DEFAULT PRIVILEGES FOR ROLE horarios_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;')
+        ->toContain('ALTER DEFAULT PRIVILEGES FOR ROLE horarios_platform REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;')
+        ->toContain('REVOKE EXECUTE ON FUNCTION app.current_organization_id() FROM PUBLIC;')
+        ->toContain('GRANT EXECUTE ON FUNCTION app.current_organization_id() TO horarios_app, horarios_platform;')
+        ->not->toContain('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES')
+        ->not->toContain('GRANT USAGE, SELECT ON SEQUENCES');
+    expect(preg_match('/ALTER DEFAULT PRIVILEGES[^;]*\bGRANT\b/s', $source))->toBe(0);   // ningún GRANT por defecto, a ningún rol
     // Los SET de registro van ANTES de cualquier ALTER ROLE ... PASSWORD.
     expect(strpos($source, "SET log_statement = 'none';"))->toBeLessThan((int) strpos($source, 'PASSWORD %L'));
 
     $run = function (array $env) use ($script): ProcessResult|Process {
         $process = new Process(['bash', $script], null, array_merge(
-            ['HORARIOS_OWNER_PASSWORD' => 'corta', 'HORARIOS_APP_PASSWORD' => 'corta', 'HORARIOS_PLATFORM_PASSWORD' => 'corta', 'PGHOST' => '127.0.0.1', 'PGPORT' => '1', 'HORARIOS_CI' => false],
+            ['HORARIOS_OWNER_PASSWORD' => 'corta', 'HORARIOS_APP_PASSWORD' => 'corta', 'HORARIOS_PLATFORM_PASSWORD' => 'corta', 'HORARIOS_RESOLVER_PASSWORD' => 'corta', 'PGHOST' => '127.0.0.1', 'PGPORT' => '1', 'HORARIOS_CI' => false],
             $env,
         ));
         $process->run();
@@ -317,6 +329,9 @@ it('REQ-CORE-011 · init-roles.sh: HORARIOS_CI solo admite 1 y avisa; las contra
 
     $invalid = $run(['HORARIOS_CI' => 'true']);
     expect($invalid->getExitCode())->toBe(1)->and($invalid->getErrorOutput())->toContain('HORARIOS_CI solo admite el valor 1');
+
+    $withoutResolver = $run(['HORARIOS_RESOLVER_PASSWORD' => false]);   // el cuarto rol exige su propia contraseña (D-50)
+    expect($withoutResolver->getExitCode())->not->toBe(0)->and($withoutResolver->getErrorOutput())->toContain('falta HORARIOS_RESOLVER_PASSWORD');
 
     $short = $run([]);   // sin HORARIOS_CI, una contraseña corta se rechaza
     expect($short->getExitCode())->toBe(1)->and($short->getErrorOutput())->toContain('al menos 16 caracteres');

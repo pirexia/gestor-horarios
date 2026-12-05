@@ -162,7 +162,7 @@ const T17_FORBIDDEN = [
     'subconsulta o unión que el constructor de organización no agrupa (union, unionAll, fromSub, havingRaw)' => '/->\s*(union|unionAll|fromSub|havingRaw)\s*\(/',
     'conexión inyectada o resuelta por otra vía (resolve(\'db\'), app()->make(\'db\'), ConnectionResolverInterface, DatabaseManager, ConnectionInterface)' => '/resolve\(\s*[\'"]db[\'"]|app\(\s*\)\s*->\s*make\(\s*[\'"]db[\'"]|ConnectionResolverInterface|DatabaseManager|ConnectionInterface/',
     'caché sin aislar por convención (Cache::store/driver/flush, Redis::, cache()->store, cache:clear)' => '/\bCache\s*::\s*(store|driver|flush|extend|purge|forgetDriver)\s*\(|\bRedis\s*::|(\bcache\s*\(\s*\)|app\(\s*[\'"]cache[\'"]\s*\)|resolve\(\s*[\'"]cache[\'"]\s*\))\s*->\s*(store|driver|flush)\s*\(|[\'"](cache|optimize):clear[\'"]/',
-    'conexión pgsql_platform o pgsql_owner' => '/pgsql_(platform|owner)/',
+    'conexión pgsql_platform, pgsql_owner o pgsql_resolver' => '/pgsql_(platform|owner|resolver)/',
     'conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))' => '/connectUsing\s*\(|Config::set\(\s*[\'"]database|config\(\s*\[\s*[\'"]database|config\(\)->set\(\s*[\'"]database/',
 ];
 
@@ -252,8 +252,9 @@ it('REQ-CORE-055 · el detector de T-17 detecta cada uso prohibido (control del 
     ['caché sin aislar por convención (Cache::store/driver/flush, Redis::, cache()->store, cache:clear)', "app('cache')->flush();"],
     ['caché sin aislar por convención (Cache::store/driver/flush, Redis::, cache()->store, cache:clear)', "Artisan::call('cache:clear');"],
     ['caché sin aislar por convención (Cache::store/driver/flush, Redis::, cache()->store, cache:clear)', "\$this->call('optimize:clear');"],
-    ['conexión pgsql_platform o pgsql_owner', "DB::connection('pgsql_platform');"],
-    ['conexión pgsql_platform o pgsql_owner', "config('database.connections.pgsql_owner');"],
+    ['conexión pgsql_platform, pgsql_owner o pgsql_resolver', "DB::connection('pgsql_platform');"],
+    ['conexión pgsql_platform, pgsql_owner o pgsql_resolver', "config('database.connections.pgsql_owner');"],
+    ['conexión pgsql_platform, pgsql_owner o pgsql_resolver', "DB::connection('pgsql_resolver');"],
     ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "DB::connectUsing('x', []);"],
     ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "Config::set('database.default', 'x');"],
     ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "config(['database.default' => 'x']);"],

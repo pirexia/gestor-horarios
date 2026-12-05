@@ -172,7 +172,7 @@ it('REQ-CORE-035 · una tabla creada solo con el ayudante cumple REQ-CORE-008, 0
     ProbeData::ownerSandbox(function () {
         ProbeData::seedOrganizations();
         OrganizationSchema::create('helper_parent', 'probe_organizations', function (Blueprint $table) {
-            $table->string('code');
+            $table->text('code');
         });
         OrganizationSchema::create('helper_child', 'probe_organizations', function (Blueprint $table) {
             OrganizationSchema::foreign($table, 'parent_id', 'helper_parent');
@@ -182,7 +182,7 @@ it('REQ-CORE-035 · una tabla creada solo con el ayudante cumple REQ-CORE-008, 0
         expect($violations)->toBe(array_fill_keys(array_keys($violations), []));
 
         ProbeData::context(ProbeData::ORG_A, 'pgsql_owner');
-        DB::insert("insert into helper_parent (code) values ('H-1')");
+        DB::insert("insert into helper_parent (public_id, code) values ('01arz3ndektsv4rrffq69g5fav', 'H-1')");
         expect(DB::selectOne('select organization_id from helper_parent')->organization_id)->toBe(ProbeData::ORG_A);
     });
 });
@@ -232,6 +232,8 @@ it('REQ-CORE-036 · toda partición de una tabla de organización necesita su pr
 
         OrganizationSchema::enableRls('part_child');
         $violations = RlsCatalog::violations('pgsql_owner', ['part_parent', 'part_child']);
+        // El detector de public_id (REQ-CORE-063, 0.8) no es de este test: la tabla de arriba se creó a mano sin él.
+        unset($violations['public_id']);
         expect($violations)->toBe(array_fill_keys(array_keys($violations), []));
     });
 });

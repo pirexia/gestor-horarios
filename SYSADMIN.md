@@ -54,32 +54,34 @@ Puertos de PE que no se deben usar: 5432, 6379, 8000, 5173, 3900, 9000.
 - **Comprobación**: `curl -s localhost:8010/api/health` devuelve `{"status":"ok"}`; la misma respuesta a través de la web en `localhost:5183/api/health`.
 - **Laravel Boost** (MCP de Claude Code): `.mcp.json` ejecuta `podman exec -i … horarios-api php artisan boost:mcp`; necesita el contenedor `horarios-api` en marcha. No ejecutes `boost:install`: escribe `CLAUDE.md` y `AGENTS.md` en `apps/api`.
 
-## 5. Roles de PostgreSQL (ADR-002 D1, paso 0.7)
+## 5. Roles de PostgreSQL (ADR-002 D1, paso 0.7; cuarto rol y privilegios explícitos, paso 0.8)
 
-La aplicación no se conecta nunca como el superusuario de la imagen: un superusuario ignora RLS incluso con `FORCE`, y cualquier test de aislamiento daría verde sin políticas. Hay tres roles, sin `SUPERUSER`:
+La aplicación no se conecta nunca como el superusuario de la imagen: un superusuario ignora RLS incluso con `FORCE`, y cualquier test de aislamiento daría verde sin políticas. Hay cuatro roles, sin `SUPERUSER` (el cuarto, `horarios_resolver`, es de D-50, paso 0.8):
 
 | Rol | Uso | Atributos |
 |-----|-----|-----------|
 | `horarios_owner` | Propietario del esquema. **Solo migraciones** (`--database=pgsql_owner`) | `LOGIN`; sin `BYPASSRLS`: `FORCE` RLS también le alcanza |
 | `horarios_app` | **API, worker y toda la suite de tests** (conexión por defecto `pgsql`) | `LOGIN`; sin `BYPASSRLS`, `CREATEROLE` ni `CREATEDB`; solo `SELECT, INSERT, UPDATE, DELETE` (nunca `TRUNCATE`, `REFERENCES` ni `TRIGGER`); sin `TEMPORARY` |
 | `horarios_platform` | Solo comandos artisan, tareas programadas y jobs de plataforma; **nunca una petición HTTP** (conexión `pgsql_platform`, con guarda) | `LOGIN`, `BYPASSRLS` |
+| `horarios_resolver` | Solo traduce el `public_id` de una organización a su ID interno, **solo en consola** (conexión `pgsql_resolver`, con la misma guarda que la de plataforma: vetada en HTTP y en trabajos de organización) | `LOGIN`, `BYPASSRLS`; sin `SUPERUSER`, `CREATEROLE`, `CREATEDB` ni `REPLICATION`; no es propietario de nada; `CONNECT` y `USAGE` de `public`; sin privilegios por defecto. Su único privilegio de tabla, `SELECT (id, public_id)` en `organizations`, llega con esa tabla (entrega 2 del 0.8) |
 
-Los crea `infra/postgres/init-roles.sh`, que además crea las bases (`$POSTGRES_DB` y `horarios_test`) con `horarios_owner` como propietario, el esquema `app`, la función `app.current_organization_id()` y los privilegios por defecto sobre tablas y secuencias. Es **idempotente**: se puede ejecutar las veces que haga falta y reafirma los atributos y las contraseñas.
+Los crea `infra/postgres/init-roles.sh`, que además crea las bases (`$POSTGRES_DB` y `horarios_test`) con `horarios_owner` como propietario, el esquema `app` y la función `app.current_organization_id()` (con `EXECUTE` explícito solo para `horarios_app` y `horarios_platform`). **Ya no concede privilegios por defecto sobre tablas ni secuencias a ningún rol** (DEC-82, DEC-86) y retira `EXECUTE` de `PUBLIC` en las funciones nuevas de `horarios_owner` y `horarios_platform` (DEC-88). Es **idempotente**: se puede ejecutar las veces que haga falta y reafirma los atributos y las contraseñas.
 
-**Variables** (en `.env`, nunca en Git): `HORARIOS_OWNER_PASSWORD`, `HORARIOS_APP_PASSWORD` y `HORARIOS_PLATFORM_PASSWORD`, de **al menos 16 caracteres** (el script se niega a menos; p. ej. `openssl rand -hex 16`). Solo en CI se admiten más cortas, con `HORARIOS_CI=1` y valores sintéticos.
+**Variables** (en `.env`, nunca en Git): `HORARIOS_OWNER_PASSWORD`, `HORARIOS_APP_PASSWORD`, `HORARIOS_PLATFORM_PASSWORD` y `HORARIOS_RESOLVER_PASSWORD`, de **al menos 16 caracteres** (el script se niega a menos; p. ej. `openssl rand -hex 16`). Solo en CI se admiten más cortas, con `HORARIOS_CI=1` y valores sintéticos.
 
 **Quién recibe qué credencial** (compose):
 
-| Contenedor | `DB_USERNAME` | `DB_OWNER_*` | `DB_PLATFORM_*` |
-|------------|---------------|--------------|-----------------|
-| `postgres` | — (las tres contraseñas, solo para el script) | — | — |
-| `api` y `worker` | `horarios_app` | no | no (DEC-41 A: el worker las recibirá cuando exista el primer job de plataforma, con su propio worker) |
-| `scheduler` (perfil `worker`: `schedule:work`) | `horarios_app` | no | sí (enumera organizaciones y poda con `horarios_platform`) |
-| `tools` (perfil `tools`: migraciones y suite) | `horarios_app` | sí | sí |
+| Contenedor | `DB_USERNAME` | `DB_OWNER_*` | `DB_PLATFORM_*` | `DB_RESOLVER_*` |
+|------------|---------------|--------------|-----------------|-----------------|
+| `postgres` | — (las cuatro contraseñas, solo para el script) | — | — | — |
+| `api` y `worker` | `horarios_app` | no | no (DEC-41 A: el worker las recibirá cuando exista el primer job de plataforma, con su propio worker) | no |
+| `scheduler` (perfil `worker`: `schedule:work`) | `horarios_app` | no | sí (enumera organizaciones y poda con `horarios_platform`) | no |
+| `tools` (perfil `tools`: migraciones, suite y comandos con `--organization`) | `horarios_app` | sí | sí | sí |
+| `e2e-seed` (perfil `e2e`) | `horarios_app` | sí | sí | sí |
 
-En producción las migraciones corren en una unidad de un solo uso con el secreto de `horarios_owner` (paso 0.12). Un test de contenido (`tests/Unit/CredentialIsolationTest.php`) falla si `app/`, `routes/` o `bootstrap/` mencionan `PDO(`, `DB::build`, `connectUsing`, `pgsql_platform`, `DB_PLATFORM_` o `DB_OWNER_` fuera de `App\Support\Database`; `DB_URL` solo alimenta la conexión por defecto.
+En producción las migraciones corren en una unidad de un solo uso con el secreto de `horarios_owner` (paso 0.12). Un test de contenido (`tests/Unit/CredentialIsolationTest.php`) falla si `app/`, `routes/` o `bootstrap/` mencionan `PDO(`, `DB::build`, `connectUsing`, `pgsql_platform`, `pgsql_resolver`, `DB_PLATFORM_`, `DB_RESOLVER_` o `DB_OWNER_` fuera de `App\Support\Database`; `DB_URL` solo alimenta la conexión por defecto.
 
-**Privilegios** (script + migraciones `2026_12_01_000001`, `2026_12_03_000001` y `2026_12_04_000001`): `horarios_app` y `horarios_platform` tienen `SELECT, INSERT, UPDATE, DELETE` por defecto en las tablas nuevas del propietario, y nunca `TRUNCATE`, `REFERENCES` ni `TRIGGER`. Recortes: ninguno de los dos escribe en `migrations`; en `failed_jobs`, `horarios_app` solo `INSERT` (el worker registra el fallo) y `horarios_platform` recibe el DML por defecto, que la migración `2026_12_04_000001` (issue #56) recorta en las tablas de colas a solo `SELECT` y `DELETE` (poda, purga y `queue:failed`), sin `INSERT` ni `UPDATE`. La migración `2026_12_03_000001` (tramo 3a) fija de forma explícita, sin depender de los privilegios por defecto: `horarios_app` con DML en `jobs` y `job_batches` y uso de las secuencias de `jobs` y `failed_jobs`; `horarios_platform` con `SELECT` y `DELETE` en las tres tablas de colas; nadie con `TRUNCATE`.
+**Privilegios explícitos, sin valores por defecto** (paso 0.8; script + migraciones `2026_12_01_000001`, `2026_12_03_000001`, `2026_12_04_000001` y `2026_12_05_000001`): una tabla nueva nace **inaccesible** para `horarios_app`, `horarios_platform` y `horarios_resolver` hasta que su migración concede lo mínimo (`App\Support\Database\OrganizationSchema` concede a `horarios_app` `SELECT, INSERT, UPDATE` y el uso de la secuencia de `id`; las particionadas, solo `SELECT, INSERT`). Nunca `TRUNCATE`, `REFERENCES` ni `TRIGGER`. Un test de catálogo compara con una lista cerrada los privilegios de los tres roles y de `PUBLIC` sobre todas las tablas, secuencias, columnas y funciones, y comprueba `pg_default_acl`. **Sobre una base ya inicializada**, repetir `init-roles.sh` retira las entradas de `pg_default_acl` de la versión anterior pero **no retira lo ya concedido a las tablas existentes**: lo reafirman las migraciones (la `2026_12_05_000001` fija de forma explícita y con reversión las tablas de colas y `migrations`). Hasta esa migración, lo que sigue describe el estado heredado del 0.7: Recortes: ninguno de los dos escribe en `migrations`; en `failed_jobs`, `horarios_app` solo `INSERT` (el worker registra el fallo) y `horarios_platform` recibe el DML por defecto, que la migración `2026_12_04_000001` (issue #56) recorta en las tablas de colas a solo `SELECT` y `DELETE` (poda, purga y `queue:failed`), sin `INSERT` ni `UPDATE`. La migración `2026_12_03_000001` (tramo 3a) fija de forma explícita, sin depender de los privilegios por defecto: `horarios_app` con DML en `jobs` y `job_batches` y uso de las secuencias de `jobs` y `failed_jobs`; `horarios_platform` con `SELECT` y `DELETE` en las tres tablas de colas; nadie con `TRUNCATE`.
 
 ### Volumen nuevo
 
@@ -87,7 +89,7 @@ En producción las migraciones corren en una unidad de un solo uso con el secret
 
 ### Volumen ya existente (aplicación a mano)
 
-Un volumen ya inicializado **no** reaplica el script. Con las tres variables en `.env`:
+Un volumen ya inicializado **no** reaplica el script. Con las cuatro variables en `.env` (desde el paso 0.8 hay que **añadir `HORARIOS_RESOLVER_PASSWORD`**, o compose se niega a arrancar):
 
 ```bash
 podman compose up -d --no-deps postgres      # recrea el contenedor (el volumen se conserva) para que reciba las variables
@@ -99,7 +101,7 @@ Si `podman compose up -d --no-deps postgres` falla porque `api` o `web` dependen
 
 ```bash
 set -a; . ./.env; set +a
-podman exec -i -e HORARIOS_OWNER_PASSWORD -e HORARIOS_APP_PASSWORD -e HORARIOS_PLATFORM_PASSWORD horarios-postgres bash -s < infra/postgres/init-roles.sh
+podman exec -i -e HORARIOS_OWNER_PASSWORD -e HORARIOS_APP_PASSWORD -e HORARIOS_PLATFORM_PASSWORD -e HORARIOS_RESOLVER_PASSWORD horarios-postgres bash -s < infra/postgres/init-roles.sh
 ```
 
 Verificado en desarrollo (2026-12-02). Después de operar con `podman compose` conviene comprobar `podman ps -a`: durante esa verificación desaparecieron `horarios-web` y `horarios-mailpit` y se paró `horarios-api` (causa sin diagnosticar); `podman compose up -d` los recupera.
