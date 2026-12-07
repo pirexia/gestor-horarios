@@ -235,6 +235,42 @@ it('REQ-CORE-065 · una FK de foreign() con columna anulable admite NULL, con va
     });
 });
 
+it('REQ-CORE-065 · foreign() nombra la FK y el índice de forma explícita y determinista, sin pasar de 63 caracteres ni colisionar', function () {
+    ProbeData::ownerSandbox(function () {
+        OrganizationSchema::create('fk_parent', 'probe_organizations', fn (Blueprint $table) => $table->text('label')->nullable());
+        $child = 'fk_child_rather_long_name';
+        // Dos columnas que solo difieren al final: con el nombre truncado por PostgreSQL colisionarían.
+        $columns = ['substitute_responsible_person_primary_id', 'substitute_responsible_person_backup_id'];
+        $build = function () use ($child, $columns): array {
+            OrganizationSchema::create($child, 'probe_organizations', function (Blueprint $table) use ($columns) {
+                foreach ($columns as $column) {
+                    OrganizationSchema::foreign($table, $column, 'fk_parent');
+                }
+                OrganizationSchema::foreign($table, 'short_id', 'fk_parent');
+            });
+
+            return [
+                'foreign' => array_column(DB::select("select conname from pg_constraint where conrelid = ?::regclass and contype = 'f' and array_length(conkey, 1) = 2 order by conname", [$child]), 'conname'),
+                'index' => array_column(DB::select('select c.relname from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = ?::regclass and not i.indisunique order by c.relname', [$child]), 'relname'),
+            ];
+        };
+
+        $first = $build();
+        OrganizationSchema::drop($child);
+        expect($build())->toBe($first);   // determinista
+
+        foreach (['foreign', 'index'] as $kind) {
+            expect($first[$kind])->toHaveCount(3)->and(array_unique($first[$kind]))->toHaveCount(3);
+            foreach ($first[$kind] as $name) {
+                expect(strlen($name))->toBeLessThanOrEqual(63)->and($name)->toEndWith("_{$kind}");
+            }
+            // El que cabe conserva el nombre habitual; los largos llevan el hash corto antes del sufijo.
+            expect($first[$kind])->toContain("{$child}_organization_id_short_id_{$kind}")
+                ->and(preg_grep("/_[0-9a-f]{8}_{$kind}$/", $first[$kind]))->toHaveCount(2);
+        }
+    });
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 // REQ-CORE-066 · Convenciones de tipos
 // ---------------------------------------------------------------------------------------------------------------------

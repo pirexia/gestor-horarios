@@ -86,6 +86,17 @@ ALTER ROLE horarios_platform SET idle_in_transaction_session_timeout = '5min';
 -- BYPASSRLS porque la raíz tiene RLS forzada y el resolutor trabaja sin contexto; lo limita el privilegio por columnas
 -- (`SELECT (id, public_id)` en `organizations`, que concede la migración de la tabla). No es propietario de nada.
 SELECT format('ALTER ROLE horarios_resolver LOGIN NOSUPERUSER BYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD %L', :'resolver_pw') \gexec
+-- Topes del resolutor: solo hace una lectura de una fila por índice, desde un comando de consola. Más estrictos que los de
+-- horarios_app (5min) y horarios_platform (15min), porque ningún uso legítimo se acerca: 30 s por sentencia, 1 min de
+-- transacción ociosa y 10 conexiones simultáneas (de sobra para los comandos y la suite, y un tope si se filtra la
+-- credencial de un rol con BYPASSRLS). Se aplican a las sesiones NUEVAS.
+ALTER ROLE horarios_resolver CONNECTION LIMIT 10;
+ALTER ROLE horarios_resolver SET statement_timeout = '30s';
+ALTER ROLE horarios_resolver SET idle_in_transaction_session_timeout = '1min';
+
+-- Las bases de mantenimiento no son de la aplicación: sin CONNECT para PUBLIC, ninguno de los cuatro roles entra en ellas.
+-- El superusuario (este script, la imagen, CI) no se ve afectado, y las bases nuevas no heredan la ACL de template1.
+REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
 SQL
 
 # 2. Cada base de datos: propietario, acceso, esquema `app`, función y privilegios por defecto.

@@ -262,3 +262,17 @@ it('REQ-CORE-061 · una tabla de sonda escrita a mano sin GRANT es inaccesible p
     });
     expect($hasPrivilege)->toBeFalse();
 });
+
+it('REQ-CORE-061 · horarios_resolver tiene tope de sentencia, de transacción ociosa y de conexiones (init-roles.sh)', function () {
+    $role = DB::selectOne("select coalesce(rolconfig::text, '{}') as config, rolconnlimit from pg_roles where rolname = 'horarios_resolver'");
+
+    expect($role->config)->toContain('statement_timeout=30s')->toContain('idle_in_transaction_session_timeout=1min')
+        ->and($role->rolconnlimit)->toBe(10)
+        ->and(DB::connection('pgsql_resolver')->selectOne('show statement_timeout')->statement_timeout)->toBe('30s');
+});
+
+it('REQ-CORE-061 · ningún rol de la aplicación puede conectarse a las bases de mantenimiento postgres y template1', function (string $database) {
+    foreach (['horarios_owner', 'horarios_app', 'horarios_platform', 'horarios_resolver'] as $role) {
+        expect(DB::selectOne('select has_database_privilege(?, ?, ?) as ok', [$role, $database, 'CONNECT'])->ok)->toBeFalse("{$role} en {$database}");
+    }
+})->with(['postgres', 'template1']);

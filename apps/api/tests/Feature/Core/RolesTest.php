@@ -311,6 +311,10 @@ it('REQ-CORE-011 · init-roles.sh: HORARIOS_CI solo admite 1 y avisa; las contra
         ->toContain('ALTER DEFAULT PRIVILEGES FOR ROLE horarios_platform REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;')
         ->toContain('REVOKE EXECUTE ON FUNCTION app.current_organization_id() FROM PUBLIC;')
         ->toContain('GRANT EXECUTE ON FUNCTION app.current_organization_id() TO horarios_app, horarios_platform;')
+        ->toContain('ALTER ROLE horarios_resolver CONNECTION LIMIT 10;')
+        ->toContain("ALTER ROLE horarios_resolver SET statement_timeout = '30s';")
+        ->toContain("ALTER ROLE horarios_resolver SET idle_in_transaction_session_timeout = '1min';")
+        ->toContain('REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;')
         ->not->toContain('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES')
         ->not->toContain('GRANT USAGE, SELECT ON SEQUENCES');
     expect(preg_match('/ALTER DEFAULT PRIVILEGES[^;]*\bGRANT\b/s', $source))->toBe(0);   // ningún GRANT por defecto, a ningún rol

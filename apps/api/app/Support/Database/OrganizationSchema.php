@@ -59,6 +59,9 @@ final class OrganizationSchema
     /** Acciones de borrado admitidas en una FK entre tablas de organización (DEC-50): nunca CASCADE, SET NULL ni SET DEFAULT. */
     public const FOREIGN_ACTIONS = ['no action', 'restrict'];
 
+    /** Longitud máxima de un identificador de PostgreSQL (`NAMEDATALEN - 1`). */
+    private const MAX_IDENTIFIER_LENGTH = 63;
+
     /**
      * Crea una tabla de organización. `$rootTable` es la tabla raíz de organizaciones (en el 0.8, `organizations`; en la
      * sonda del 0.7, `probe_organizations`): `organization_id` la referencia con `ON DELETE RESTRICT` (DEC-25), de modo
@@ -102,6 +105,10 @@ final class OrganizationSchema
      * después con {@see self::partition()}. Sin partición `DEFAULT`: una fila fuera de rango falla de forma visible.
      * No lleva `public_id` salvo que el callback lo añada: las particionadas no se exponen por identificador (DEC-81).
      *
+     * Ninguna FK puede apuntar a una tabla particionada: {@see self::foreign()} apunta a `(organization_id, id)` y aquí no
+     * existe esa unicidad (lleva además la clave de partición). Válido mientras las particionadas sean hojas del modelo
+     * (nada las referencia, DEC-51).
+     *
      * @param  Closure(Blueprint): void  $columns  Debe definir `$partitionColumn`.
      * @param  list<string>  $privileges
      */
@@ -135,6 +142,11 @@ final class OrganizationSchema
      * EXPLÍCITAMENTE los mismos privilegios de tabla que tiene el padre (sin depender de valores por defecto, DEC-82).
      * Los límites se escriben CON desplazamiento explícito (`2026-01-01 00:00:00+00`): son instantes UTC y no dependen del
      * `TimeZone` de la sesión que migra (DEC-51, spec §7).
+     *
+     * No usa `CREATE TABLE … PARTITION OF`, que toma `ACCESS EXCLUSIVE` sobre el padre y detiene lecturas y escrituras:
+     * crea la tabla suelta (`LIKE padre INCLUDING ALL`), la protege y la une con `ATTACH PARTITION`, que solo toma
+     * `SHARE UPDATE EXCLUSIVE` en el padre. La identidad de `id` se excluye de la copia (PostgreSQL no deja unir una tabla
+     * con identidad propia): la partición usa la del padre al unirse. La FK a la raíz la clona el propio `ATTACH`.
      */
     public static function partition(string $parent, string $name, string $from, string $to): void
     {
@@ -149,13 +161,12 @@ final class OrganizationSchema
         }
 
         DB::statement(sprintf(
-            "CREATE TABLE %s PARTITION OF %s FOR VALUES FROM ('%s') TO ('%s')",
+            'CREATE TABLE %s (LIKE %s INCLUDING ALL EXCLUDING IDENTITY)',
             $grammar->wrapTable($name),
             $grammar->wrapTable($parent),
-            $from,
-            $to,
         ));
 
+        // RLS y privilegios ANTES de unir: la partición nunca es alcanzable a través del padre sin protegerse.
         self::enableRls($name);
 
         $granted = array_values(array_filter(
@@ -166,6 +177,14 @@ final class OrganizationSchema
             )?->granted,
         ));
         self::grant($name, $granted);
+
+        DB::statement(sprintf(
+            "ALTER TABLE %s ATTACH PARTITION %s FOR VALUES FROM ('%s') TO ('%s')",
+            $grammar->wrapTable($parent),
+            $grammar->wrapTable($name),
+            $from,
+            $to,
+        ));
     }
 
     /**
@@ -195,7 +214,8 @@ final class OrganizationSchema
      *
      * `$nullable` admite una columna anulable (DEC-50, p. ej. `role_assignments.branch_id`): la FK es `MATCH SIMPLE`
      * (la de PostgreSQL por defecto), de modo que con la columna a `NULL` no se comprueba y con valor debe existir en la
-     * misma organización. `$onDelete` solo admite `no action` (por defecto) o `restrict`: `CASCADE`, `SET NULL` y
+     * misma organización. Los nombres de la FK y del índice son explícitos, deterministas y de 63 caracteres como máximo
+     * ({@see self::constraintName()}). `$onDelete` solo admite `no action` (por defecto) o `restrict`: `CASCADE`, `SET NULL` y
      * `SET DEFAULT` borrarían o anularían filas sin pasar por el ORM ni dejar auditoría (INV-003, INV-004).
      */
     public static function foreign(Blueprint $blueprint, string $column, string $parentTable, bool $withIndex = true, bool $nullable = false, string $onDelete = 'no action'): void
@@ -206,7 +226,7 @@ final class OrganizationSchema
         }
 
         $blueprint->unsignedBigInteger($column)->nullable($nullable);
-        $foreign = $blueprint->foreign(['organization_id', $column])
+        $foreign = $blueprint->foreign(['organization_id', $column], self::constraintName($blueprint->getTable(), $column, 'foreign'))
             ->references(['organization_id', 'id'])
             ->on($parentTable);
         if ($action === 'restrict') {
@@ -214,7 +234,7 @@ final class OrganizationSchema
         }
 
         if ($withIndex) {
-            $blueprint->index(['organization_id', $column]);
+            $blueprint->index(['organization_id', $column], self::constraintName($blueprint->getTable(), $column, 'index'));
         }
     }
 
@@ -272,6 +292,24 @@ final class OrganizationSchema
     public static function drop(string $table): void
     {
         DB::connection()->getSchemaBuilder()->dropIfExists($table);
+    }
+
+    /**
+     * Nombre de la FK o del índice de {@see self::foreign()}: `<tabla>_organization_id_<columna>_<sufijo>` (el de Laravel).
+     * PostgreSQL TRUNCA en silencio a 63 bytes, y dos columnas con el mismo comienzo colisionarían: cuando no cabe, se
+     * recorta el nombre y se le añade un hash corto del nombre completo antes del sufijo.
+     */
+    private static function constraintName(string $table, string $column, string $suffix): string
+    {
+        $stem = str_replace(['-', '.'], '_', strtolower("{$table}_organization_id_{$column}"));
+        $name = "{$stem}_{$suffix}";
+        if (strlen($name) <= self::MAX_IDENTIFIER_LENGTH) {
+            return $name;
+        }
+
+        $tail = '_'.substr(hash('sha256', $name), 0, 8).'_'.$suffix;
+
+        return substr($stem, 0, self::MAX_IDENTIFIER_LENGTH - strlen($tail)).$tail;
     }
 
     private static function addOrganizationColumn(Blueprint $blueprint, string $rootTable, bool $withUnique = true): void
