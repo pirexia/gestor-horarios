@@ -24,6 +24,7 @@ use Throwable;
  *  - write-and-fail: la crea y después lanza (REQ-CORE-039).
  *  - leave-transaction: deja una transacción abierta (REQ-CORE-038).
  *  - platform: intenta resolver `pgsql_platform` (REQ-CORE-056).
+ *  - resolver: intenta resolver `pgsql_resolver` (REQ-CORE-073, D-50).
  *  - check-fail: INSERT que viola un CHECK con `$value` ligado (la línea DETAIL «Failing row contains» lleva valores).
  *  - unique-fail: dos INSERT con el mismo código `$value` (la línea DETAIL «Key (…)=(…)» lleva el valor).
  *  - trace-fail: lanza desde una función que recibe `$value` como argumento (REQ-CORE-043 b).
@@ -55,6 +56,7 @@ final class ProbeOrganizationJob implements OrganizationJob, ShouldQueue
             'write-and-fail' => $this->writeAndFail(),
             'leave-transaction' => DB::beginTransaction(),
             'platform' => DB::connection('pgsql_platform')->selectOne('select 1'),
+            'resolver' => DB::connection('pgsql_resolver')->selectOne('select 1'),
             'check-fail' => DB::insert('insert into probe_parents (public_id, code, secret_note) values (?, ?, ?)', ['no-es-un-ulid', 'P-X', $this->value]),
             'unique-fail' => $this->uniqueFail(),
             'trace-fail' => self::explode($this->value),

@@ -4,6 +4,7 @@ use App\Support\Database\OrganizationSchema;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\ProbeGrants;
 
 /**
  * Tablas de sonda del paso 0.7 (spec §10, REQ-CORE-020): solo existen en tests, creadas CON el ayudante de
@@ -23,7 +24,7 @@ return new class extends Migration
             $table->timestampTz('updated_at')->useCurrent();
 
             $table->unique(['organization_id', 'code']);
-        });
+        }, publicId: false);   // identificador propio de sonda (mayúsculas): no es el `public_id` de DEC-54
         DB::statement("alter table probe_parents add constraint probe_parents_public_id_ulid check (public_id ~ '^[0-9A-HJKMNP-TV-Z]{26}\$')");
 
         OrganizationSchema::create('probe_children', 'probe_organizations', function (Blueprint $table) {
@@ -31,7 +32,8 @@ return new class extends Migration
             $table->text('label');
             $table->timestampTz('created_at')->useCurrent();
             $table->timestampTz('updated_at')->useCurrent();
-        });
+        }, publicId: false);
+        ProbeGrants::grant('probe_parents', 'probe_children');
     }
 
     public function down(): void

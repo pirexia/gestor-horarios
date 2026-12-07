@@ -3,7 +3,7 @@
 // Paso 0.7 · REQ-CORE-031 (INV-001, INV-015): el código de la aplicación no abre conexiones propias ni toca las
 // credenciales de owner o platform. Solo `config/` las lee y solo `App\Support\Database` resuelve la de plataforma.
 
-const FORBIDDEN_TOKENS = ['PDO(', 'DB::build', 'connectUsing', 'pgsql_platform', 'DB_PLATFORM_', 'DB_OWNER_'];
+const FORBIDDEN_TOKENS = ['PDO(', 'DB::build', 'connectUsing', 'pgsql_platform', 'DB_PLATFORM_', 'DB_OWNER_', 'pgsql_resolver', 'DB_RESOLVER_'];
 
 /**
  * @param  list<string>  $directories

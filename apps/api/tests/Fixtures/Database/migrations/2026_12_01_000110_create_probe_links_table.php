@@ -3,6 +3,7 @@
 use App\Support\Database\OrganizationSchema;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Tests\Support\ProbeGrants;
 
 /**
  * Tabla pivote de sonda (REQ-CORE-002, REQ-CORE-003): enlaza dos filas de `probe_parents` y se usa SIN modelo
@@ -17,7 +18,8 @@ return new class extends Migration
             OrganizationSchema::foreign($table, 'parent_id', 'probe_parents');
             OrganizationSchema::foreign($table, 'linked_id', 'probe_parents');
             $table->unique(['organization_id', 'parent_id', 'linked_id']);
-        });
+        }, publicId: false);
+        ProbeGrants::grant('probe_parent_links');
     }
 
     public function down(): void

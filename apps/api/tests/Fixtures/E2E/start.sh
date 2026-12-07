@@ -23,7 +23,7 @@ router="tests/Fixtures/E2E/server.php"
 api_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$api_root"
 
-for name in DB_OWNER_USERNAME DB_OWNER_PASSWORD DB_PLATFORM_USERNAME DB_PLATFORM_PASSWORD; do
+for name in DB_OWNER_USERNAME DB_OWNER_PASSWORD DB_PLATFORM_USERNAME DB_PLATFORM_PASSWORD DB_RESOLVER_USERNAME DB_RESOLVER_PASSWORD; do
     if [ -n "${!name:-}" ]; then
         echo "start.sh: se niega a arrancar las APIs con ${name} en el entorno (solo la siembra las recibe)." >&2
         exit 1
@@ -31,8 +31,8 @@ for name in DB_OWNER_USERNAME DB_OWNER_PASSWORD DB_PLATFORM_USERNAME DB_PLATFORM
 done
 
 # Laravel lee también `.env` y `.env.testing`: unas credenciales ahí llegarían a los procesos de API aunque el entorno
-# esté limpio. Se rechazan sin mostrar valores: las variables DB_OWNER_* y DB_PLATFORM_*, cualquier valor
-# `horarios_owner`/`horarios_platform` (p. ej. DB_USERNAME) y DB_URL (que lleva usuario y contraseña).
+# esté limpio. Se rechazan sin mostrar valores: las variables DB_OWNER_*, DB_PLATFORM_* y DB_RESOLVER_*, cualquier valor
+# `horarios_owner`/`horarios_platform`/`horarios_resolver` (p. ej. DB_USERNAME) y DB_URL (que lleva usuario y contraseña).
 # Los ficheros se buscan en la raíz de la API. E2E_ENV_DIR solo lo aceptan los tests (APP_ENV=testing y
 # E2E_TEST_HARNESS=1): en otro caso, un directorio alternativo sería una forma de esquivar esta comprobación.
 env_dir="$api_root"
@@ -46,8 +46,8 @@ fi
 for file in .env .env.testing; do
     path="${env_dir}/${file}"
     [ -f "$path" ] || continue
-    if grep -Eq '^[[:space:]]*(export[[:space:]]+)?(DB_(OWNER|PLATFORM)_|DB_URL[[:space:]]*=)' "$path" \
-        || grep -Eq "^[^#]*=[[:space:]]*[\"']?horarios_(owner|platform)([^A-Za-z0-9_]|\$)" "$path"; then
+    if grep -Eq '^[[:space:]]*(export[[:space:]]+)?(DB_(OWNER|PLATFORM|RESOLVER)_|DB_URL[[:space:]]*=)' "$path" \
+        || grep -Eq "^[^#]*=[[:space:]]*[\"']?horarios_(owner|platform|resolver)([^A-Za-z0-9_]|\$)" "$path"; then
         echo "start.sh: se niega a arrancar las APIs: ${file} define credenciales de owner o de plataforma, o DB_URL (solo la siembra las recibe)." >&2
         exit 1
     fi

@@ -36,6 +36,8 @@ Durante un despliegue conviven la versión anterior y la nueva. El esquema debe 
 - `public_id` ULID en toda entidad expuesta.
 - Tablas de alto crecimiento (asignaciones diarias de cuadrante, asignaciones de guardia, auditoría, notificaciones): índice por `(organization_id, fecha)` y particionado por año si el volumen lo justifica (3000 personas × 365 días ≈ 1,1 M filas/año solo de cuadrante).
 
+- Particiones: solo con `OrganizationSchema::partition()`, que usa `ATTACH PARTITION` (`SHARE UPDATE EXCLUSIVE` en el padre; `CREATE TABLE … PARTITION OF` tomaría `ACCESS EXCLUSIVE` y detendría la tabla). Créalas **por adelantado** por migración (año en curso y siguiente): sin partición `DEFAULT`, una fila fuera de rango falla.
+
 ## Datos de referencia
 
 Los catálogos sin `organization_id` (países, zonas horarias, festivos nacionales importados) se cargan con *seeders* idempotentes o jobs, nunca con `INSERT` dentro de la migración, salvo valores fijos del propio esquema (estados, tipos cerrados).

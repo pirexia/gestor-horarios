@@ -4,6 +4,7 @@ use App\Support\Database\OrganizationSchema;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\ProbeGrants;
 
 /**
  * Raíz de organizaciones de SONDA (DEC-23, REQ-CORE-020): solo existe en tests. Con `public_id` ULID y la política de
@@ -20,6 +21,7 @@ return new class extends Migration
             $table->timestampTz('updated_at')->useCurrent();
         });
         DB::statement("alter table probe_organizations add constraint probe_organizations_public_id_ulid check (public_id ~ '^[0-9A-HJKMNP-TV-Z]{26}\$')");
+        ProbeGrants::grant('probe_organizations');
     }
 
     public function down(): void

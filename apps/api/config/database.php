@@ -113,6 +113,11 @@ return [
         // La guarda de `PlatformConnectionGuard` impide resolverla mientras se atiende una petición (REQ-CORE-032).
         'pgsql_platform' => $pgsql('DB_PLATFORM_USERNAME', 'DB_PLATFORM_PASSWORD', 'horarios_platform'),
 
+        // horarios_resolver (BYPASSRLS, solo `SELECT (id, public_id)` en `organizations`; D-50, DEC-75): solo consola, para
+        // traducir el `public_id` de una organización. Misma guarda que la de plataforma (vetada en HTTP y en trabajos de
+        // organización). Ni la API ni el worker reciben sus credenciales.
+        'pgsql_resolver' => $pgsql('DB_RESOLVER_USERNAME', 'DB_RESOLVER_PASSWORD', 'horarios_resolver'),
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),
