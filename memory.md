@@ -12,7 +12,7 @@
 
 ## Trabajo en curso
 
-**Paso 0.8, implementación sin empezar.** Pendientes registrados que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003 (entre ellos, el vehículo con el que una migración recorre organizaciones para rellenos de datos, P-07). `modulo-nuevo` (skill) dice que el ayudante añade `public_id`: será cierto al implementar DEC-54; actualizarla entonces.
+**Paso 0.8, entrega 1 de 4 (cimientos de esquema) implementada** en `feature/CORE-cimientos-esquema` (2026-12-07; commits `8de44a4` y `762b0bc`; 472/472 Pest; `db-reviewer` y `security-reviewer` pasados sin críticos ni altos, medios corregidos). Queda el PR a `develop` y las entregas 2 a 4. Quien tenga el volumen de PostgreSQL ya creado añade `HORARIOS_RESOLVER_PASSWORD` a `.env` y repite `init-roles.sh` (SYSADMIN §5). Pendientes registrados que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003 (entre ellos, el vehículo con el que una migración recorre organizaciones para rellenos de datos, P-07). `modulo-nuevo` (skill) dice que el ayudante añade `public_id`: será cierto al implementar DEC-54; actualizarla entonces.
 
 ## Siguiente paso concreto
 
