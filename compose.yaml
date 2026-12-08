@@ -182,13 +182,16 @@ services:
 
   # E2E real de aislamiento (perfil `e2e`, paso 0.7, DEC-30 a DEC-33; REQ-CORE-054). SOLO LOCAL Y TEMPORAL: las APIs de
   # A y B no tienen autenticación (la organización sale de una variable del proceso) y quedan accesibles desde
-  # `horarios-net`; con APP_DEBUG verdadero devuelven trazas. Páralas al terminar. Dos pasos:
+  # `horarios-net`; con APP_DEBUG verdadero devuelven trazas. Páralas al terminar. Pasos (detalle en SYSADMIN.md §5):
   #   1. podman compose --profile e2e run --no-deps --rm e2e-seed     (un solo uso: migra y siembra `horarios_test`;
   #      Pest la recrea, no se ejecutan a la vez)
   #   2. podman compose --profile e2e up -d --no-deps e2e-api          (A en 8021, B en 8022 y, sin variable, 8023)
-  #   E2E_REAL=1 E2E_MANIFEST=$PWD/apps/api/storage/framework/testing/e2e-manifest.json \
-  #     E2E_API_A_URL=http://127.0.0.1:8021 E2E_API_B_URL=http://127.0.0.1:8022 E2E_BASE_URL=http://127.0.0.1:8023 npm run test:e2e:real   (en apps/web)
-  #   podman compose --profile e2e stop e2e-api
+  #   3. En apps/web, en otra terminal. 8023 es la API sin SPA: la SPA la sirve un Vite que le reenvía /api (como en CI):
+  #      API_PROXY_TARGET=http://127.0.0.1:8023 npx vite --host 127.0.0.1 --port 5184 --strictPort
+  #   4. En apps/web:
+  #      E2E_REAL=1 E2E_MANIFEST=$PWD/../api/storage/framework/testing/e2e-manifest.json \
+  #        E2E_API_A_URL=http://127.0.0.1:8021 E2E_API_B_URL=http://127.0.0.1:8022 E2E_BASE_URL=http://127.0.0.1:5184 npm run test:e2e:real
+  #   5. Parar Vite y: podman compose --profile e2e stop e2e-api
   # Solo e2e-seed recibe DB_OWNER_*, DB_PLATFORM_* y DB_RESOLVER_* (ADR-002 D1, D-50); e2e-api solo las de horarios_app.
   e2e-seed:
     profiles: [e2e]

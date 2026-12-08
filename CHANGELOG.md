@@ -15,6 +15,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 - **Usuarios e identidades** (entrega 3): `users` y `user_identities`, correo normalizado único en toda la plataforma (D-49) y normalizador único; vínculos de identidad inmutables (DEC-91). [REQ-AUTH-001 a 006]
 - **Permisos y roles** (entrega 3): catálogos `modules`, `permissions`, `role_templates` y `role_template_permissions`; `roles`, `role_permissions` y `role_assignments`, con los roles de sistema protegidos por disparador y el ámbito validado en servidor. [REQ-PERM-001 a 006, REQ-CORE-075]
 - **Sincronización de plantillas** (entrega 3): comando `roles:sync-templates`, de ejecución única, con bloqueo por organización (SYSADMIN). El ayudante de esquema deja de conceder `UPDATE` de tabla por defecto (#85). [REQ-PERM-002, REQ-CORE-061]
+- **Suscripciones de módulos** (entrega 4): `module_subscriptions`; la plataforma da de alta y la organización solo activa o desactiva. [REQ-CORE-076]
+- **Auditoría particionada** (entrega 4): `audit_logs` de solo anexar, particionada por año de `occurred_at` (2026 a 2028, límites en UTC, sin `DEFAULT`), con los mismos privilegios en el padre y en cada partición; ningún rol de la aplicación puede crear tablas ni particiones. [REQ-CORE-077 a 079]
+- **E2E real sobre `branches`** (entrega 4): aislamiento entre organizaciones en listado y detalle contra una tabla real. [REQ-CORE-082]
+- **Correcciones de revisión** (entrega 4): el `down()` de las migraciones de auditoría se niega a borrar particiones con datos almacenados; procedimiento local del E2E real corregido (la SPA va por Vite, no por la API del puerto 8023); `SYSADMIN.md` al día con los privilegios por defecto; `RUNBOOK.md` nuevo con la partición anual. [REQ-CORE-079]
 
 ### Paso 0.7 · Núcleo multi-organización (2026-12-02 a 2026-12-04; ADR-002, spec `docs/specs/0.7-nucleo-multiorganizacion.md`)
 - **Roles y RLS** (tramo 1, #32): `horarios_owner`, `horarios_app` y `horarios_platform` (`infra/postgres/init-roles.sh`), RLS con `FORCE` y `WITH CHECK`, `OrganizationSchema` y catálogo de RLS; toda la suite y la API como `horarios_app`. [REQ-CORE-004 a 036]

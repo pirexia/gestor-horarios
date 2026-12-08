@@ -27,7 +27,8 @@ Laravel 13 (PHP 8.4) · Vue 3 + TypeScript + Vite · Tailwind + shadcn-vue · Po
 | [`CLAUDE.md`](CLAUDE.md) | Normas de trabajo del proyecto |
 | [`SYSADMIN.md`](SYSADMIN.md) | Entorno, servicios, roles de base de datos y operación |
 | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por versión |
-| `ARCHITECTURE.md`, `SECURITY.md`, `PRIVACY.md`, `RUNBOOK.md`, `CONTRIBUTING.md` | Paso 0.11 |
+| [`RUNBOOK.md`](RUNBOOK.md) | Procedimientos de operación: particiones anuales de auditoría (el resto, en el paso 0.11) |
+| `ARCHITECTURE.md`, `SECURITY.md`, `PRIVACY.md`, `CONTRIBUTING.md` | Paso 0.11 |
 
 ## Seguridad
 
