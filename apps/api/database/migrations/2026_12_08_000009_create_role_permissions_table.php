@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\DB;
  *     visible, se rechaza: entre la consulta y la comprobación de la FK podría confirmarse un rol de sistema nuevo.
  *   - `FOR SHARE` bloquea la fila del rol hasta el final de la transacción: un cambio concurrente de `system_key` no se
  *     cuela entre la comprobación y la confirmación (`horarios_app` puede pedirlo: tiene `UPDATE` de columnas en `roles`).
+ *   - Consecuencia de ese `FOR SHARE`: dos transacciones que escriben concesiones del mismo rol y DESPUÉS actualizan su
+ *     fila en `roles` se interbloquean (`40P01`; PostgreSQL aborta una). Regla para quien edite un rol: bloquear primero
+ *     su fila (`lockForUpdate()`) y escribir las concesiones después.
  *   - Salta antes el disparador de organización archivada (orden alfabético).
  * - `UPDATE` por columna: nunca `id`, `organization_id` ni `created_at`.
  *

@@ -33,7 +33,12 @@ return new class extends Migration
                 ADD CONSTRAINT permissions_key_format CHECK (key ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'),
                 ADD CONSTRAINT permissions_applicable_scopes_check CHECK (
                     cardinality(applicable_scopes) >= 1
+                    AND array_ndims(applicable_scopes) = 1
                     AND applicable_scopes <@ ARRAY['organizacion', 'branch', 'equipo', 'propio']
+                    -- Sin repetidos (un CHECK no admite subconsultas): hay tantos elementos como ámbitos distintos presentes.
+                    AND cardinality(applicable_scopes) =
+                        ('organizacion' = ANY (applicable_scopes))::int + ('branch' = ANY (applicable_scopes))::int
+                        + ('equipo' = ANY (applicable_scopes))::int + ('propio' = ANY (applicable_scopes))::int
                 );
             SQL);
         OrganizationSchema::grant('permissions', ['SELECT']);

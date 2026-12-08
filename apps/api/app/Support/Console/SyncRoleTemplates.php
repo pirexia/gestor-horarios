@@ -32,9 +32,13 @@ use Throwable;
  * Iguala los `role_permissions` de los roles de sistema con la plantilla (altas, cambios de ámbito y bajas); no toca
  * roles propios y NO crea roles de sistema (el alta de organización es del 1.6).
  *
+ * Una sola ejecución a la vez: bloqueo consultivo de SESIÓN en la conexión de `horarios_owner`, tomado sin esperar antes
+ * de enumerar y de leer las plantillas, y soltado siempre al salir (la conexión puede reutilizarse en el mismo proceso).
+ *
  * Fallos, nunca en silencio (código de salida distinto de cero):
- * - Una concesión de plantilla con un ámbito que su permiso no admite: no se escribe en ninguna organización.
+ * - Otra ejecución en curso: no se lee ni se escribe nada.
  * - La conexión de plataforma sin su rol: no se escribe nada (enumeraría cero organizaciones).
+ * - Una concesión de plantilla con un ámbito que su permiso no admite: no se escribe en ninguna organización.
  * - Error en una organización: su transacción se revierte entera y se sigue con las demás.
  * - Organización sin alguno de los roles de sistema: se sincronizan los que tiene y se avisa.
  *
@@ -46,6 +50,8 @@ final class SyncRoleTemplates extends Command
     public const CATEGORY = 'roles.templates_synced';
 
     private const OWNER_CONNECTION = 'pgsql_owner';
+
+    private const RUN_LOCK = 'roles:sync-templates';
 
     private const SYNCABLE_STATUSES = ['activa', 'suspendida'];
 
@@ -78,7 +84,34 @@ final class SyncRoleTemplates extends Command
             'grants_changed' => 0,
             'grants_removed' => 0,
             'invalid_template_grants' => 0,
+            'platform_unavailable' => 0,
+            'lock_busy' => 0,
         ];
+
+        if (! $owner->selectOne('select pg_try_advisory_lock(hashtextextended(?, 0)) as acquired', [self::RUN_LOCK])->acquired) {
+            $this->components->error(__('roles.console.lock_busy'));
+            $counters['lock_busy'] = 1;
+
+            return $this->finish($counters);
+        }
+
+        try {
+            return $this->synchronizeAll($db, $owner, $context, $scopes, $counters);
+        } finally {
+            $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [self::RUN_LOCK]);
+        }
+    }
+
+    /** @param  array<string, int>  $counters */
+    private function synchronizeAll(DatabaseManager $db, Connection $owner, OrganizationContext $context, PermissionScopes $scopes, array $counters): int
+    {
+        $organizations = $this->enumerate($db);
+        if ($organizations === null) {
+            $this->components->error(__('roles.console.platform_unavailable'));
+            $counters['platform_unavailable'] = 1;
+
+            return $this->finish($counters);
+        }
 
         [$templates, $invalid] = $this->templates($owner, $scopes);
         if ($invalid !== []) {
@@ -90,13 +123,6 @@ final class SyncRoleTemplates extends Command
             $counters['invalid_template_grants'] = count($invalid);
 
             return $this->finish($counters);
-        }
-
-        $organizations = $this->enumerate($db);
-        if ($organizations === null) {
-            $this->components->error(__('roles.console.platform_unavailable'));
-
-            return self::FAILURE;
         }
 
         foreach ($organizations as $organizationId => $status) {
@@ -271,7 +297,8 @@ final class SyncRoleTemplates extends Command
     /** @param  array<string, int>  $counters */
     private function finish(array $counters): int
     {
-        $failed = $counters['organizations_failed'] + $counters['organizations_incomplete'] + $counters['invalid_template_grants'] > 0;
+        $failed = $counters['organizations_failed'] + $counters['organizations_incomplete'] + $counters['invalid_template_grants']
+            + $counters['platform_unavailable'] + $counters['lock_busy'] > 0;
 
         Log::log($failed ? 'error' : 'info', self::CATEGORY, ['event.category' => self::CATEGORY] + $counters);
 

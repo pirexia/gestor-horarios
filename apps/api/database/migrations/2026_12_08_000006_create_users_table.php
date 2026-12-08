@@ -43,6 +43,7 @@ return new class extends Migration
                     email_normalized = lower(email_normalized)
                     AND email_normalized !~ '^\s|\s$'
                     AND strpos(email_normalized, '@') > 0
+                    AND email_normalized IS NFC NORMALIZED
                 );
 
             GRANT UPDATE (email, email_normalized, status, locale, updated_at) ON users TO horarios_app;

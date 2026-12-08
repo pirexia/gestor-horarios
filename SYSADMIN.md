@@ -173,6 +173,7 @@ Iguala los permisos de los roles de sistema de las organizaciones `activa` y `su
 
 | Causa | Efecto | Qué hacer |
 |-------|--------|-----------|
+| Ya hay otra ejecución en curso (bloqueo consultivo de sesión) | No se lee ni se escribe nada | Esperar a que termine y repetir |
 | Una plantilla concede un permiso con un ámbito que no admite | No se escribe en ninguna organización | Corregir la migración del módulo y repetir |
 | La conexión de plataforma no tiene su rol, o una conexión no responde | No se escribe nada | Revisar `DB_PLATFORM_*`, `DB_OWNER_*` y PostgreSQL |
 | Falla una organización (p. ej. `lock_timeout` de 10 s porque se está cambiando su estado) | Sus cambios se revierten; las demás se sincronizan | Resolver la causa (SQLSTATE de la salida) y repetir |

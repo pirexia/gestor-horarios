@@ -13,6 +13,7 @@ return [
         'visualizador' => 'Visualizador',
     ],
     'console' => [
+        'lock_busy' => 'Ya hay otra ejecución de la sincronización de plantillas en curso. No se ha escrito nada: espera a que termine y repite.',
         'invalid_template_grant' => 'La plantilla «:role» concede el permiso «:permission» con el ámbito «:scope», que no admite. No se ha escrito nada en ninguna organización.',
         'platform_unavailable' => 'La conexión de plataforma no tiene el rol previsto (horarios_platform con BYPASSRLS): enumerar organizaciones devolvería cero filas en silencio. Revisa sus credenciales en el proceso que ejecuta el comando. No se ha escrito nada.',
         'organization_failed' => 'Falló la sincronización de la organización con ID interno :id (:error). Sus cambios se han revertido; las demás organizaciones continúan.',

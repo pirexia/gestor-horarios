@@ -13,6 +13,7 @@ return [
         'visualizador' => 'Visualizador',
     ],
     'console' => [
+        'lock_busy' => 'Já está em curso outra execução da sincronização de modelos. Nada foi escrito: aguarde que termine e repita.',
         'invalid_template_grant' => 'O modelo «:role» concede a permissão «:permission» com o âmbito «:scope», que esta não admite. Nada foi escrito em nenhuma organização.',
         'platform_unavailable' => 'A ligação de plataforma não tem a função prevista (horarios_platform com BYPASSRLS): listar organizações devolveria zero linhas sem aviso. Verifique as credenciais no processo que executa o comando. Nada foi escrito.',
         'organization_failed' => 'Falhou a sincronização da organização com o ID interno :id (:error). As suas alterações foram revertidas; as restantes organizações continuam.',

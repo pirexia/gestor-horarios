@@ -95,13 +95,14 @@ it('REQ-AUTH-003 · email conserva lo escrito y email_normalized guarda la forma
     });
 });
 
-it('REQ-AUTH-003 · la base de datos rechaza un email_normalized con mayúsculas, espacios en los extremos o sin @', function (string $value) {
+it('REQ-AUTH-003 · la base de datos rechaza un email_normalized con mayúsculas, espacios en los extremos, sin @ o sin forma NFC', function (string $value) {
     inOrganization(US_A, function () use ($value) {
         expect(userState($this->personA, ['email_normalized' => $value]))->toBe('23514');
     });
 })->with([
     'mayúscula' => ['Persona.a1@example.com'],
     'mayúscula no ASCII' => ["\u{00C1}ngel@example.com"],
+    'forma descompuesta (no NFC)' => ["jose\u{0301}.a1@example.com"],
     'espacio inicial' => [' persona.a1@example.com'],
     'espacio final' => ['persona.a1@example.com '],
     'tabulador final' => ["persona.a1@example.com\t"],

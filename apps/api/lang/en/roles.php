@@ -13,6 +13,7 @@ return [
         'visualizador' => 'Viewer',
     ],
     'console' => [
+        'lock_busy' => 'Another template synchronization is already running. Nothing was written: wait for it to finish and run it again.',
         'invalid_template_grant' => 'Template ":role" grants permission ":permission" with scope ":scope", which it does not allow. Nothing was written in any organization.',
         'platform_unavailable' => 'The platform connection does not have the expected role (horarios_platform with BYPASSRLS): listing organizations would silently return no rows. Check its credentials in the process running the command. Nothing was written.',
         'organization_failed' => 'Synchronization failed for the organization with internal ID :id (:error). Its changes were rolled back; the other organizations continue.',

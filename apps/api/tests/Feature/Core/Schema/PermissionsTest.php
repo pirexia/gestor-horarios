@@ -41,7 +41,7 @@ it('REQ-PERM-001 · rechaza una clave que no sigue modulo.recurso.accion', funct
     'parte vacía' => ['fic..ver'], 'espacio final' => ['fic.cuadrante.ver '], 'comodín' => ['fic.cuadrante.*'],
 ]);
 
-it('REQ-PERM-001 · rechaza unos applicable_scopes vacíos, nulos o con un valor fuera de los cuatro ámbitos', function (string $scopes, string $state) {
+it('REQ-PERM-001 · rechaza unos applicable_scopes vacíos, nulos, repetidos, de varias dimensiones o fuera de los cuatro ámbitos', function (string $scopes, string $state) {
     ProbeData::ownerSandbox(function () use ($scopes, $state) {
         expect(permissionState(permissionModule(), 'fic.cuadrante.ver', $scopes))->toBe($state);
     });
@@ -51,6 +51,9 @@ it('REQ-PERM-001 · rechaza unos applicable_scopes vacíos, nulos o con un valor
     'uno válido y uno inventado' => ['{propio,global}', '23514'],
     'elemento nulo' => ['{NULL}', '23514'],
     'mayúsculas' => ['{Propio}', '23514'],
+    'ámbito repetido' => ['{propio,propio}', '23514'],
+    'repetido entre otros' => ['{branch,propio,branch}', '23514'],
+    'dos dimensiones' => ['{{branch,propio}}', '23514'],
 ]);
 
 it('REQ-PERM-001 · un permiso exige un módulo existente y el módulo referenciado no se borra', function () {

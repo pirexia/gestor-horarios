@@ -136,6 +136,7 @@ it('REQ-PERM-002 · sincroniza las organizaciones activa y suspendida: altas, ca
             'organizations_synced' => 2, 'organizations_skipped' => 0, 'organizations_failed' => 0,
             'organizations_incomplete' => 0, 'system_roles_missing' => 0,
             'grants_added' => 4, 'grants_changed' => 2, 'grants_removed' => 2, 'invalid_template_grants' => 0,
+            'platform_unavailable' => 0, 'lock_busy' => 0,
         ]);
 });
 
@@ -200,12 +201,68 @@ it('REQ-PERM-002 · con la conexión de plataforma sin su rol no enumera cero en
         "{$key}.password" => config('database.connections.pgsql.password'),
     ]);
     DB::purge(PlatformConnectionGuard::CONNECTION);
+    // La guarda de plataforma va antes que las plantillas: la concesión inválida ni se llega a leer.
+    syTemplate('visualizador', CoreData::permission('fic.guardia.ver', '{propio}'), 'organizacion');
 
-    [$exit, $output] = sySync();
+    [$exit, $output, $logs] = sySync();
 
     expect($exit)->not->toBe(0)
         ->and($output)->toContain('horarios_platform')
-        ->and(syRows(SY_A))->toBe($before);
+        ->and(syRows(SY_A))->toBe($before)
+        ->and($logs)->toHaveCount(1)
+        ->and($logs[0]->level)->toBe('error')
+        ->and($logs[0]->context)->toMatchArray(['event.category' => 'roles.templates_synced', 'platform_unavailable' => 1, 'invalid_template_grants' => 0]);
+});
+
+/** Pide el bloqueo de ejecución única desde la conexión de aplicación (otra sesión) y, si lo obtiene, lo suelta. */
+function syRunLockIsFree(): bool
+{
+    $app = DB::connection('pgsql');
+    $free = (bool) $app->selectOne("select pg_try_advisory_lock(hashtextextended('roles:sync-templates', 0)) as ok")->ok;
+    if ($free) {
+        $app->select("select pg_advisory_unlock(hashtextextended('roles:sync-templates', 0))");
+    }
+
+    return $free;
+}
+
+it('REQ-PERM-002 · con otra ejecución en curso sale con error sin leer plantillas ni escribir, y registra el rechazo', function () {
+    syRoles(SY_A, $this->view);
+    $before = syRows(SY_A);
+    // Concesión inválida: si el comando leyera las plantillas antes de pedir el bloqueo, la contaría.
+    syTemplate('visualizador', CoreData::permission('fic.guardia.ver', '{propio}'), 'organizacion');
+    $other = DB::connection('pgsql');   // segunda sesión: el comando usa la de horarios_owner
+    $other->select("select pg_advisory_lock(hashtextextended('roles:sync-templates', 0))");
+
+    try {
+        [$exit, $output, $logs] = sySync();
+        // El rechazado no suelta el bloqueo ajeno.
+        $stillHeld = $other->selectOne("select count(*) as n from pg_locks where locktype = 'advisory' and granted and pid = pg_backend_pid()")->n;
+    } finally {
+        $other->select("select pg_advisory_unlock(hashtextextended('roles:sync-templates', 0))");
+    }
+
+    expect($exit)->not->toBe(0)
+        ->and($output)->toContain(__('roles.console.lock_busy'))
+        ->and($stillHeld)->toBe(1)
+        ->and(syRows(SY_A))->toBe($before)
+        ->and($logs)->toHaveCount(1)
+        ->and($logs[0]->level)->toBe('error')
+        ->and($logs[0]->context)->toMatchArray(['lock_busy' => 1, 'invalid_template_grants' => 0, 'organizations_synced' => 0]);
+});
+
+it('REQ-PERM-002 · suelta el bloqueo de ejecución al terminar, también cuando falla con una excepción', function () {
+    syRoles(SY_A, $this->view);
+    syRoles(SY_B, $this->view);
+
+    [$exit] = sySync();
+    expect($exit)->toBe(0)->and(syRunLockIsFree())->toBeTrue();
+
+    config(['database.connections.'.PlatformConnectionGuard::CONNECTION.'.password' => 'contrasena-erronea-sintetica']);
+    DB::purge(PlatformConnectionGuard::CONNECTION);
+
+    expect(fn () => Artisan::call('roles:sync-templates'))->toThrow(Exception::class)
+        ->and(syRunLockIsFree())->toBeTrue();
 });
 
 it('REQ-PERM-002 · una concesión de plantilla con un ámbito que el permiso no admite aborta antes de escribir en ninguna organización', function () {
