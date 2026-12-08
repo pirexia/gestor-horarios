@@ -59,8 +59,11 @@ final class OrganizationSchema
      */
     public const GRANTABLE_PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
 
-    /** Conjunto habitual de {@see self::create()}: sin `DELETE` (borrado lógico, INV-004). */
-    public const DEFAULT_PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE'];
+    /**
+     * Conjunto habitual de {@see self::create()}: sin `DELETE` (borrado lógico, INV-004) y sin `UPDATE` de tabla (issue #85):
+     * cada migración concede `UPDATE` POR COLUMNA, todas menos `id`, `public_id`, `organization_id` y `created_at` (spec 0.8 §5).
+     */
+    public const DEFAULT_PRIVILEGES = ['SELECT', 'INSERT'];
 
     /** Conjunto habitual de {@see self::createPartitioned()}: solo anexar (DEC-51, ADR-003 §12). */
     public const APPEND_ONLY_PRIVILEGES = ['SELECT', 'INSERT'];

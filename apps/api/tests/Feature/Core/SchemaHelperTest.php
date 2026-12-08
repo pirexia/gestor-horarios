@@ -337,11 +337,12 @@ function schemaTablePrivileges(string $role, string $table): array
     ));
 }
 
-it('REQ-CORE-061 · el ayudante concede a horarios_app solo SELECT, INSERT y UPDATE y el uso de la secuencia, y nada a la plataforma ni al resolutor (DEC-82, DEC-86)', function () {
+it('REQ-CORE-061 · el ayudante concede a horarios_app solo SELECT, INSERT y el uso de la secuencia, sin UPDATE de tabla ni de columna, y nada a la plataforma ni al resolutor (DEC-82, DEC-86; issue #85)', function () {
     ProbeData::ownerSandbox(function () {
         OrganizationSchema::create('grant_default', 'probe_organizations', fn (Blueprint $table) => $table->text('label')->nullable());
 
-        expect(schemaTablePrivileges('horarios_app', 'grant_default'))->toBe(['SELECT', 'INSERT', 'UPDATE'])
+        expect(schemaTablePrivileges('horarios_app', 'grant_default'))->toBe(['SELECT', 'INSERT'])
+            ->and(DB::selectOne("select has_any_column_privilege('horarios_app', 'grant_default', 'UPDATE') as ok")->ok)->toBeFalse()
             ->and(schemaTablePrivileges('horarios_platform', 'grant_default'))->toBe([])
             ->and(schemaTablePrivileges('horarios_resolver', 'grant_default'))->toBe([])
             ->and(DB::selectOne("select has_sequence_privilege('horarios_app', pg_get_serial_sequence('grant_default', 'id'), 'USAGE') as ok")->ok)->toBeTrue()
