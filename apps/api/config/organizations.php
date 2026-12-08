@@ -29,6 +29,10 @@ return [
         'job_batches' => 'framework',
         'failed_jobs' => 'framework',
         'organizations' => 'raiz',
+        'modules' => 'catalogo',
+        'permissions' => 'catalogo',
+        'role_templates' => 'catalogo',
+        'role_template_permissions' => 'catalogo',
     ],
 
     /*

@@ -147,6 +147,10 @@ it('REQ-CORE-034 · REQ-CORE-080 · el registro de tablas compartidas es exactam
         'job_batches' => 'framework',
         'failed_jobs' => 'framework',
         'organizations' => 'raiz',
+        'modules' => 'catalogo',
+        'permissions' => 'catalogo',
+        'role_templates' => 'catalogo',
+        'role_template_permissions' => 'catalogo',
     ])->and(config('organizations.security_definer_functions'))->toBe([]);
 });
 
@@ -240,11 +244,12 @@ it('REQ-CORE-036 · toda partición de una tabla de organización necesita su pr
 });
 
 /**
- * Columnas aprobadas de las tablas personales (spec 0.8 §5.1; REQ-CORE-072, INV-008). `users` y `user_identities` se
- * añaden con las migraciones que las crean. Ampliar la lista exige aprobación.
+ * Columnas aprobadas de las tablas personales (spec 0.8 §5.1; REQ-CORE-072, INV-008). Ampliar la lista exige aprobación.
  */
 const PERSONAL_COLUMNS = [
     'people' => ['created_at', 'deleted_at', 'family_name', 'given_name', 'id', 'organization_id', 'public_id', 'updated_at'],
+    'users' => ['created_at', 'email', 'email_normalized', 'id', 'locale', 'organization_id', 'person_id', 'public_id', 'status', 'updated_at'],
+    'user_identities' => ['created_at', 'entra_object_id', 'entra_tenant_id', 'id', 'linked_at', 'organization_id', 'provider', 'public_id', 'updated_at', 'user_id'],
 ];
 
 /** @return list<string> */
@@ -256,19 +261,19 @@ function columnsOf(string $table, ?string $connection = null): array
     ), 'column_name');
 }
 
-it('REQ-CORE-072 · las columnas de people son exactamente las aprobadas', function () {
+it('REQ-CORE-072 · las columnas de people, users y user_identities son exactamente las aprobadas', function () {
     foreach (PERSONAL_COLUMNS as $table => $approved) {
         expect(columnsOf($table))->toBe($approved);
     }
 });
 
-it('REQ-CORE-072 · una columna nueva de salud, domicilio, documento, nacimiento, geolocalización o credenciales rompe la lista', function (string $column) {
-    ProbeData::ownerSandbox(function () use ($column) {
-        DB::statement("alter table people add column {$column} text");
+it('REQ-CORE-072 · una columna nueva de salud, domicilio, documento, nacimiento, geolocalización o credenciales rompe la lista', function (string $table, string $column) {
+    ProbeData::ownerSandbox(function () use ($table, $column) {
+        DB::statement("alter table {$table} add column {$column} text");
 
-        expect(columnsOf('people', 'pgsql_owner'))->not->toBe(PERSONAL_COLUMNS['people']);
+        expect(columnsOf($table, 'pgsql_owner'))->not->toBe(PERSONAL_COLUMNS[$table]);
     });
-})->with(['health_note', 'home_address', 'national_id', 'birth_date', 'latitude', 'password_hash']);
+})->with(['people', 'users', 'user_identities'])->with(['health_note', 'home_address', 'national_id', 'birth_date', 'latitude', 'password_hash']);
 
 it('REQ-CORE-083 · toda unicidad de las tablas de organización incluye organization_id, también el índice parcial de branches', function () {
     expect(RlsCatalog::violations()['global_unique'])->toBe([])
@@ -296,3 +301,17 @@ it('REQ-CORE-083 · el catálogo rechaza una unicidad sin organization_id: restr
     'organization_id solo como columna incluida' => ['create unique index on uniq_bad (code) include (organization_id)'],
     'clave primaria natural' => ['alter table uniq_bad drop constraint uniq_bad_pkey; alter table uniq_bad add primary key (code)'],
 ]);
+
+it('REQ-CORE-083 · las dos unicidades globales de la lista cerrada existen y son totales, y otra unicidad sin organization_id en users o user_identities falla', function () {
+    foreach (['users_email_normalized_unique' => '(email_normalized)', 'user_identities_entra_tenant_id_entra_object_id_unique' => '(entra_tenant_id, entra_object_id)'] as $index => $columns) {
+        expect(DB::selectOne('select indexdef from pg_indexes where indexname = ?', [$index])->indexdef)
+            ->toContain('UNIQUE')->toContain($columns)->not->toContain('WHERE');
+    }
+
+    ProbeData::ownerSandbox(function () {
+        DB::statement('alter table users add constraint users_email_unique unique (email)');
+        DB::statement('create unique index user_identities_oid_unique on user_identities (entra_object_id)');
+
+        expect(RlsCatalog::violations('pgsql_owner', ['users', 'user_identities'])['global_unique'])->toHaveCount(2);
+    });
+});

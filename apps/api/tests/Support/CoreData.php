@@ -7,7 +7,7 @@ namespace Tests\Support;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
-/** Filas sintéticas de las tablas reales del núcleo (`branches`, `people`; paso 0.8). Nunca datos reales. */
+/** Filas sintéticas de las tablas reales del núcleo (`branches`, `people`, `users`, `user_identities`; paso 0.8). Nunca datos reales. */
 final class CoreData
 {
     private static int $sequence = 0;
@@ -33,18 +33,41 @@ final class CoreData
         return $overrides + ['public_id' => self::publicId(), 'given_name' => 'Persona', 'family_name' => 'Ficticia'];
     }
 
+    /** @param  array<string, mixed>  $overrides */
+    public static function user(int $personId, array $overrides = []): array
+    {
+        return $overrides + [
+            'public_id' => self::publicId(), 'person_id' => $personId,
+            'email' => 'persona.a1@example.com', 'email_normalized' => 'persona.a1@example.com',
+        ];
+    }
+
+    /** Identidad `entra` con `tid` y `oid` sintéticos.  @param  array<string, mixed>  $overrides */
+    public static function identity(int $userId, array $overrides = []): array
+    {
+        return $overrides + [
+            'public_id' => self::publicId(), 'user_id' => $userId, 'provider' => 'entra',
+            'entra_tenant_id' => '00000000-0000-4000-8000-00000000000a',
+            'entra_object_id' => '00000000-0000-4000-8000-0000000000a1',
+            'linked_at' => '2026-12-08 10:00:00+00',
+        ];
+    }
+
     /**
      * Siembra una fila CONFIRMADA como `horarios_owner` (se borra con {@see OrganizationData::purge()}): no deja en la
      * transacción del test el bloqueo consultivo que impediría después cambiar el estado de la organización.
      *
      * @param  array<string, mixed>  $row
+     * @return int el `id` de la fila sembrada
      */
-    public static function seed(string $table, int $organizationId, array $row): void
+    public static function seed(string $table, int $organizationId, array $row): int
     {
         $owner = DB::connection('pgsql_owner');
-        $owner->transaction(static function () use ($owner, $table, $organizationId, $row): void {
+
+        return $owner->transaction(static function () use ($owner, $table, $organizationId, $row): int {
             ProbeData::context($organizationId, 'pgsql_owner');
-            $owner->table($table)->insert($row);
+
+            return (int) $owner->table($table)->insertGetId($row);
         });
     }
 

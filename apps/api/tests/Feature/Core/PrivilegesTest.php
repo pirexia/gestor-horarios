@@ -40,12 +40,27 @@ function closedPrivilegeList(): array
         'branches_id_seq' => ['horarios_app' => ['USAGE']],
         'people' => ['horarios_app' => ['INSERT', 'SELECT']],
         'people_id_seq' => ['horarios_app' => ['USAGE']],
+        'users' => ['horarios_app' => ['INSERT', 'SELECT']],
+        'users_id_seq' => ['horarios_app' => ['USAGE']],
+        'user_identities' => ['horarios_app' => ['DELETE', 'INSERT', 'SELECT']],
+        'user_identities_id_seq' => ['horarios_app' => ['USAGE']],
+        // Catálogos compartidos: solo lectura y nadie usa sus secuencias.
+        'modules' => ['horarios_app' => ['SELECT']],
+        'permissions' => ['horarios_app' => ['SELECT']],
+        'role_templates' => ['horarios_app' => ['SELECT']],
+        'role_template_permissions' => ['horarios_app' => ['SELECT']],
     ];
     foreach (['name', 'country_code', 'region_code', 'municipality_code', 'timezone', 'deleted_at', 'updated_at'] as $column) {
         $list["branches.{$column}"] = ['horarios_app' => ['UPDATE']];
     }
     foreach (['given_name', 'family_name', 'deleted_at', 'updated_at'] as $column) {
         $list["people.{$column}"] = ['horarios_app' => ['UPDATE']];
+    }
+    foreach (['person_id', 'email', 'email_normalized', 'status', 'locale', 'updated_at'] as $column) {
+        $list["users.{$column}"] = ['horarios_app' => ['UPDATE']];
+    }
+    foreach (['user_id', 'provider', 'entra_tenant_id', 'entra_object_id', 'linked_at', 'updated_at'] as $column) {
+        $list["user_identities.{$column}"] = ['horarios_app' => ['UPDATE']];
     }
     // Sonda del 0.7 (DEC-74): la plataforma traduce y enumera con ella (DEC-23), así que ambos roles tienen el DML completo.
     foreach (['probe_organizations', 'probe_parents', 'probe_children', 'probe_parent_links'] as $probe) {
@@ -88,6 +103,16 @@ it('REQ-CORE-061 · el detector de privilegios rechaza una concesión de más a 
     'aplicación cambia el alta de una persona' => ['grant update (created_at) on people to horarios_app', 'people.created_at: horarios_app'],
     'aplicación actualiza toda la tabla de personas' => ['grant update on people to horarios_app', 'people: horarios_app'],
     'plataforma lee personas' => ['grant select on people to horarios_platform', 'people: horarios_platform'],
+    'aplicación actualiza toda la tabla de usuarios' => ['grant update on users to horarios_app', 'users: horarios_app'],
+    'aplicación cambia el public_id de un usuario' => ['grant update (public_id) on users to horarios_app', 'users.public_id: horarios_app'],
+    'aplicación cambia la organización de una identidad' => ['grant update (organization_id) on user_identities to horarios_app', 'user_identities.organization_id: horarios_app'],
+    'aplicación borra usuarios' => ['grant delete on users to horarios_app', 'users: horarios_app'],
+    'plataforma lee usuarios' => ['grant select on users to horarios_platform', 'users: horarios_platform'],
+    'resolutor lee identidades' => ['grant select on user_identities to horarios_resolver', 'user_identities: horarios_resolver'],
+    'aplicación escribe el catálogo de módulos' => ['grant insert on modules to horarios_app', 'modules: horarios_app'],
+    'aplicación escribe el catálogo de permisos' => ['grant update on permissions to horarios_app', 'permissions: horarios_app'],
+    'aplicación borra plantillas' => ['grant delete on role_templates to horarios_app', 'role_templates: horarios_app'],
+    'aplicación amplía una plantilla' => ['grant insert on role_template_permissions to horarios_app', 'role_template_permissions: horarios_app'],
 ]);
 
 it('REQ-CORE-061 · el detector de privilegios rechaza una tabla nueva sin concesión explícita a un rol que no debe tenerla y detecta la que PUBLIC hereda', function () {
