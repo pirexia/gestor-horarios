@@ -122,7 +122,7 @@ it('REQ-CORE-060 · sin indicarlos, una organización nace activa y en es-ES', f
     });
 });
 
-// REQ-CORE-064: `branches` llega en el tramo 2; se prueba con una tabla creada con el ayudante, que se revierte.
+// REQ-CORE-064 sobre una tabla creada con el ayudante, que se revierte; las reales, en BranchesTest y PeopleTest.
 it('REQ-CORE-064 · una organización con datos no se borra (restrict_violation, 23001)', function () {
     ProbeData::ownerSandbox(function () {
         OrganizationSchema::create('org_child', 'organizations', fn (Blueprint $table) => $table->text('label')->nullable());

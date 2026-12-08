@@ -43,6 +43,12 @@ final class RlsCatalog
     /** Tipos prohibidos en tablas de organización, raíz y catálogos (DEC-60, REQ-CORE-066). */
     public const FORBIDDEN_TYPES = '/character varying|\bcharacter\b|timestamp(\(\d+\))? without time zone|\breal\b|double precision|\bmoney\b/';
 
+    /**
+     * Únicas unicidades de una tabla de organización que pueden no incluir `organization_id` (D-49, DEC-68; ADR-003 §6;
+     * REQ-CORE-083): «tabla (columnas)». Escritas aquí a propósito; ampliar la lista exige una decisión.
+     */
+    public const GLOBAL_UNIQUES = ['users (email_normalized)', 'user_identities (entra_tenant_id, entra_object_id)'];
+
     /** Los tres roles de la aplicación que no son propietarios (D-45 y D-50). */
     public const APP_ROLES = ['horarios_app', 'horarios_platform', 'horarios_resolver'];
 
@@ -51,7 +57,7 @@ final class RlsCatalog
 
     /**
      * @param  list<string>|null  $only  Si se indica, solo estas tablas (REQ-CORE-035: la sonda creada con el ayudante).
-     * @return array{rls: list<string>, partitions: list<string>, unique: list<string>, foreign_keys: list<string>, organization_fk: list<string>, fk_index: list<string>, shared: list<string>, views: list<string>, security_definer: list<string>, organization_column: list<string>, public_id: list<string>, fk_actions: list<string>, types: list<string>, root: list<string>, archived_trigger: list<string>}
+     * @return array{rls: list<string>, partitions: list<string>, unique: list<string>, foreign_keys: list<string>, organization_fk: list<string>, fk_index: list<string>, shared: list<string>, views: list<string>, security_definer: list<string>, organization_column: list<string>, public_id: list<string>, fk_actions: list<string>, types: list<string>, root: list<string>, archived_trigger: list<string>, global_unique: list<string>}
      */
     public static function violations(?string $connection = null, ?array $only = null): array
     {
@@ -59,7 +65,7 @@ final class RlsCatalog
         $sharedTables = array_keys((array) config('organizations.shared_tables'));
         $allowedDefiners = (array) config('organizations.security_definer_functions');
 
-        $result = ['rls' => [], 'partitions' => [], 'unique' => [], 'foreign_keys' => [], 'organization_fk' => [], 'fk_index' => [], 'shared' => [], 'views' => [], 'security_definer' => [], 'organization_column' => [], 'public_id' => [], 'fk_actions' => [], 'types' => [], 'root' => [], 'archived_trigger' => []];
+        $result = ['rls' => [], 'partitions' => [], 'unique' => [], 'foreign_keys' => [], 'organization_fk' => [], 'fk_index' => [], 'shared' => [], 'views' => [], 'security_definer' => [], 'organization_column' => [], 'public_id' => [], 'fk_actions' => [], 'types' => [], 'root' => [], 'archived_trigger' => [], 'global_unique' => []];
 
         /** @var array<int, object{oid: int, relname: string, relkind: string, relispartition: bool, relrowsecurity: bool, relforcerowsecurity: bool, org_attnum: int|null, id_attnum: int|null}> $tables */
         $tables = [];
@@ -172,6 +178,30 @@ final class RlsCatalog
                 $result['unique'][] = count($expectedKey) > 2
                     ? "{$name}: sin UNIQUE (organization_id, id, clave de partición)"
                     : "{$name}: sin UNIQUE (organization_id, id)";
+            }
+
+            // REQ-CORE-083 (ADR-003 §6): toda unicidad (restricción o índice, total o parcial) incluye `organization_id`, salvo
+            // la lista cerrada y la clave primaria subrogada (la que contiene `id`). La sonda tiene identificador global.
+            if (! str_starts_with($name, self::PROBE_PREFIX)) {
+                $uniques = $db->select(<<<'SQL'
+                    select i.indisprimary, i.indkey::text as indkey, c.relname as index_name,
+                           (select string_agg(coalesce(a.attname, '<expresión>'), ', ' order by k.ord)
+                            from unnest(i.indkey::int2[]) with ordinality as k(attnum, ord)
+                            left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum
+                            where k.ord <= i.indnkeyatts) as columns,
+                           i.indnkeyatts as keys
+                    from pg_index i join pg_class c on c.oid = i.indexrelid
+                    where i.indrelid = ? and i.indisunique
+                    SQL, [$oid]);
+                foreach ($uniques as $index) {
+                    $keys = array_slice(array_map('intval', explode(' ', trim((string) $index->indkey))), 0, (int) $index->keys);
+                    if (in_array($table->org_attnum, $keys, true)
+                        || ($index->indisprimary && in_array($table->id_attnum, $keys, true))
+                        || in_array("{$name} ({$index->columns})", self::GLOBAL_UNIQUES, true)) {
+                        continue;
+                    }
+                    $result['global_unique'][] = "{$name}.{$index->index_name}: unicidad ({$index->columns}) sin organization_id y fuera de la lista cerrada";
+                }
             }
 
             // REQ-CORE-062 y 063 (DEC-54): `public_id` text NOT NULL con su CHECK de ULID en minúsculas y UNIQUE

@@ -10,7 +10,7 @@ use Tests\Support\ProbeData;
 use Tests\Support\RlsCatalog;
 
 // Paso 0.8 · Estados de organización: transiciones y solo lectura de las archivadas (INV-001, INV-015). REQ-CORE-074;
-// DEC-77, DEC-85 y DEC-89; ADR-003 §10. Las tablas del núcleo llegan en el tramo 2: se usan una normal y otra particionada
+// DEC-77, DEC-85 y DEC-89; ADR-003 §10. Prueba el disparador con los tres roles sobre una tabla normal y otra particionada
 // creadas con el ayudante sobre la raíz real, confirmadas (las escriben tres roles) y borradas siempre.
 
 const ST_A = OrganizationData::ORG_A;

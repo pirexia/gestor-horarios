@@ -238,3 +238,61 @@ it('REQ-CORE-036 · toda partición de una tabla de organización necesita su pr
         expect($violations)->toBe(array_fill_keys(array_keys($violations), []));
     });
 });
+
+/**
+ * Columnas aprobadas de las tablas personales (spec 0.8 §5.1; REQ-CORE-072, INV-008). `users` y `user_identities` se
+ * añaden con las migraciones que las crean. Ampliar la lista exige aprobación.
+ */
+const PERSONAL_COLUMNS = [
+    'people' => ['created_at', 'deleted_at', 'family_name', 'given_name', 'id', 'organization_id', 'public_id', 'updated_at'],
+];
+
+/** @return list<string> */
+function columnsOf(string $table, ?string $connection = null): array
+{
+    return array_column(DB::connection($connection)->select(
+        "select column_name from information_schema.columns where table_schema = 'public' and table_name = ? order by column_name collate \"C\"",
+        [$table],
+    ), 'column_name');
+}
+
+it('REQ-CORE-072 · las columnas de people son exactamente las aprobadas', function () {
+    foreach (PERSONAL_COLUMNS as $table => $approved) {
+        expect(columnsOf($table))->toBe($approved);
+    }
+});
+
+it('REQ-CORE-072 · una columna nueva de salud, domicilio, documento, nacimiento, geolocalización o credenciales rompe la lista', function (string $column) {
+    ProbeData::ownerSandbox(function () use ($column) {
+        DB::statement("alter table people add column {$column} text");
+
+        expect(columnsOf('people', 'pgsql_owner'))->not->toBe(PERSONAL_COLUMNS['people']);
+    });
+})->with(['health_note', 'home_address', 'national_id', 'birth_date', 'latitude', 'password_hash']);
+
+it('REQ-CORE-083 · toda unicidad de las tablas de organización incluye organization_id, también el índice parcial de branches', function () {
+    expect(RlsCatalog::violations()['global_unique'])->toBe([])
+        ->and(RlsCatalog::GLOBAL_UNIQUES)->toBe(['users (email_normalized)', 'user_identities (entra_tenant_id, entra_object_id)']);
+
+    // No es un verde vacío: el índice parcial existe y empieza por organization_id.
+    expect(DB::selectOne("select indexdef from pg_indexes where indexname = 'branches_organization_id_code_unique'")->indexdef)
+        ->toContain('UNIQUE')->toContain('(organization_id, code)')->toContain('WHERE (deleted_at IS NULL)');
+});
+
+it('REQ-CORE-083 · el catálogo rechaza una unicidad sin organization_id: restricción, índice parcial, de expresión o clave primaria natural', function (string $sql) {
+    ProbeData::ownerSandbox(function () use ($sql) {
+        badOrgTable('uniq_bad', 'ok');
+        DB::statement('alter table uniq_bad add column code text not null');
+        expect(RlsCatalog::violations('pgsql_owner', ['uniq_bad'])['global_unique'])->toBe([]);
+
+        DB::unprepared($sql);
+
+        expect(RlsCatalog::violations('pgsql_owner', ['uniq_bad'])['global_unique'])->toHaveCount(1);
+    });
+})->with([
+    'restricción' => ['alter table uniq_bad add unique (code)'],
+    'índice parcial' => ['create unique index on uniq_bad (code) where id > 0'],
+    'expresión' => ['create unique index on uniq_bad (lower(code))'],
+    'organization_id solo como columna incluida' => ['create unique index on uniq_bad (code) include (organization_id)'],
+    'clave primaria natural' => ['alter table uniq_bad drop constraint uniq_bad_pkey; alter table uniq_bad add primary key (code)'],
+]);
