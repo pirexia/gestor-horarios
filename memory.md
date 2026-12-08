@@ -20,7 +20,7 @@ Para la entrega 4 y posteriores: `roles:sync-templates` termina con error si una
 
 Pendientes que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82, #84 (1.6) y #85. De la revisión de seguridad de la entrega 3 (`sev:media`): #88 (AUTH, 1.1, 1.2 y 1.4), #89 (PERM, 1.5 y 1.6) y #90 (auditoría, 0.9). Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
 
-Renovate (2026-12-08): #74 mezclado (`ab84cf1`) y #75 (`glob` v15) cerrado sin mezclar; los `overrides` de `js-beautify` siguen hasta que publique una versión con `glob` corregido. Sin comprobar que Renovate borre sus dos ramas.
+Renovate (2026-12-08): #74 mezclado (`ab84cf1`) y #75 (`glob` v15) cerrado sin mezclar; los `overrides` de `js-beautify` siguen hasta que publique una versión con `glob` corregido. Al cerrar la sesión no hay PR abiertos; sigue la rama remota `renovate/minor-patch` sin PR (sin borrar).
 
 Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstruir la imagen de la API y recrear Mailpit. Las migraciones del 0.8 no están aplicadas en la base `horarios`. Quien tenga el volumen de PostgreSQL ya creado añade `HORARIOS_RESOLVER_PASSWORD` a `.env` y repite `init-roles.sh` (SYSADMIN §5).
 

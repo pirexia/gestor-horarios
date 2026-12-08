@@ -30,6 +30,7 @@ Registro del gasto de cada subagente, para calibrar el tamaño de los tramos de 
 | 0.8 | `security-reviewer` | Entrega 3 | 152054 | 18 | 2,0 | 8447 | 2 bajos y requisitos posteriores |
 | 0.8 | `implementer` | Entrega 3, correcciones (reanudación) | 217000 | 6 | 4,0 | 36167 | 855 pasados, 7 omitidos |
 | 0.8 | `janitor` | Entrega 3, push y PR | 56058 | 8 | 0,7 | 7007 | #87 |
+| 0.8 | `janitor` | Entrega 3, tres issues | 55663 | 4 | 1,8 | 13916 | #88 a #90 |
 
 ## Resumen por tipo de agente
 
