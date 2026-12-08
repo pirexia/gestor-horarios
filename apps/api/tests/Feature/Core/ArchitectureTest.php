@@ -9,62 +9,12 @@ use Illuminate\Database\Eloquent\Model;
 // Paso 0.7 · Reglas de código del aislamiento (ADR-002 §5 y T-17). Spec §11.2 y §11.10: REQ-CORE-055 (DEC-45 A).
 //
 // Alcance del 0.7: `app/Modules/**`, los modelos de sonda y los módulos de prueba (`tests/Fixtures/Modules`).
-
-/** @return list<string> */
-function phpFilesUnder(string ...$directories): array
-{
-    $files = [];
-    foreach ($directories as $directory) {
-        if (! is_dir($directory)) {
-            continue;
-        }
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
-            if ($file->getExtension() === 'php') {
-                $files[] = $file->getPathname();
-            }
-        }
-    }
-    sort($files);
-
-    return $files;
-}
-
-/** Cada fichero del conjunto que contenga el patrón (rutas relativas). @return list<string> */
-function filesMatching(array $files, string $pattern): array
-{
-    return array_values(array_map(
-        fn (string $f) => str_replace(base_path().'/', '', $f),
-        array_filter($files, fn (string $f) => preg_match($pattern, (string) file_get_contents($f)) === 1),
-    ));
-}
+// Los ayudantes de recorrido de ficheros están en tests/Pest.php (los comparten los tests de auditoría).
 
 /** Rutas de código de módulo cubiertas por la regla (el 0.10 amplía la lista con el generador). */
 function moduleCodeFiles(): array
 {
     return phpFilesUnder(base_path('app/Modules'), base_path('tests/Fixtures/Modules'));
-}
-
-/**
- * Clases Eloquent NO abstractas declaradas en los ficheros dados. Reconoce `final`, `readonly` y `abstract` en cualquier
- * orden (las abstractas base se saltan: no se instancian).
- *
- * @param  list<string>  $files
- * @return list<class-string<Model>>
- */
-function eloquentModelsIn(array $files): array
-{
-    $models = [];
-    foreach ($files as $file) {
-        $source = (string) file_get_contents($file);
-        if (preg_match('/^namespace\s+([^;]+);/m', $source, $ns) && preg_match('/^(?:(?:final|readonly|abstract)\s+)*class\s+(\w+)/m', $source, $cls)) {
-            $class = $ns[1].'\\'.$cls[1];
-            if (class_exists($class) && is_subclass_of($class, Model::class) && ! (new ReflectionClass($class))->isAbstract()) {
-                $models[] = $class;
-            }
-        }
-    }
-
-    return $models;
 }
 
 /**
@@ -115,10 +65,13 @@ const T17_ALLOWLIST = [];
 
 /**
  * Ficheros de `app/Support` que contienen (aunque sea en un comentario) construcciones prohibidas fuera de él, y por qué
- * pueden: el núcleo implementa el aislamiento (modelo base, constructor, scope, esquema con RLS), la conexión de plataforma
- * y su guarda, las colas por organización y el ping de salud. Lista exacta y ordenada.
+ * pueden: el núcleo implementa el aislamiento (modelo base, constructor, scope, esquema con RLS), la auditoría (registrador y
+ * guarda del constructor, ADR-004), la conexión de plataforma y su guarda, las colas por organización y el ping de salud.
+ * Lista exacta y ordenada. Cada fichero está además clasificado en `config/audit.php` (REQ-CORE-058).
  */
 const T17_SUPPORT_EXPECTED = [
+    'app/Support/Audit/AuditRecorder.php',
+    'app/Support/Audit/GuardsAuditedWrites.php',
     'app/Support/Console/PurgeOrganizationQueue.php',
     'app/Support/Console/SyncRoleTemplates.php',
     'app/Support/Database/DatabasePing.php',
@@ -167,6 +120,14 @@ const T17_FORBIDDEN = [
     'caché sin aislar por convención (Cache::store/driver/flush, Redis::, cache()->store, cache:clear)' => '/\bCache\s*::\s*(store|driver|flush|extend|purge|forgetDriver)\s*\(|\bRedis\s*::|(\bcache\s*\(\s*\)|app\(\s*[\'"]cache[\'"]\s*\)|resolve\(\s*[\'"]cache[\'"]\s*\))\s*->\s*(store|driver|flush)\s*\(|[\'"](cache|optimize):clear[\'"]/',
     'conexión pgsql_platform, pgsql_owner o pgsql_resolver' => '/pgsql_(platform|owner|resolver)/',
     'conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))' => '/connectUsing\s*\(|Config::set\(\s*[\'"]database|config\(\s*\[\s*[\'"]database|config\(\)->set\(\s*[\'"]database/',
+    // Paso 0.9 · vías que escribirían sin auditoría (REQ-CORE-088; spec 0.9 DEC-99; ADR-004 §5, Q-02; issue #94). La guarda
+    // en ejecución del constructor las rechaza además sobre un modelo auditable; esto las ve al revisar el código.
+    'escritura silenciosa o sin eventos (*Quietly, withoutEvents, unsetEventDispatcher, flushEventListeners)' => '/(saveQuietly|updateQuietly|deleteQuietly|forceDeleteQuietly|restoreQuietly|withoutEvents|unsetEventDispatcher|flushEventListeners)\b|getEventDispatcher\s*\(\s*\)\s*->\s*forget/',
+    'toBase (query builder base)' => '/\btoBase\s*\(/',
+    'setKeysForSaveQuery o setEventDispatcher' => '/\b(setKeysForSaveQuery|setEventDispatcher)\b/',
+    'touch con columnas' => '/(->|::)\s*touch\s*\(\s*[^)\s]/',
+    'incrementEach/decrementEach' => '/\b(incrementEach|decrementEach)\s*\(/',
+    'Event::fake en el código de la aplicación' => '/\bEvent\s*::\s*fake/',
 ];
 
 /** @return array<string, list<string>> construcción prohibida => ficheros que la contienen */
@@ -262,6 +223,25 @@ it('REQ-CORE-055 · el detector de T-17 detecta cada uso prohibido (control del 
     ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "Config::set('database.default', 'x');"],
     ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "config(['database.default' => 'x']);"],
     ['conexión propia o configuración de database (connectUsing, Config::set/config([\'database…]))', "config()->set('database.connections.x', []);"],
+    // REQ-CORE-088
+    ['escritura silenciosa o sin eventos (*Quietly, withoutEvents, unsetEventDispatcher, flushEventListeners)', '$m->saveQuietly();'],
+    ['escritura silenciosa o sin eventos (*Quietly, withoutEvents, unsetEventDispatcher, flushEventListeners)', '$m->updateQuietly([]);'],
+    ['escritura silenciosa o sin eventos (*Quietly, withoutEvents, unsetEventDispatcher, flushEventListeners)', '$m->deleteQuietly();'],
+    ['escritura silenciosa o sin eventos (*Quietly, withoutEvents, unsetEventDispatcher, flushEventListeners)', '$m->forceDeleteQuietly();'],
+    ['escritura silenciosa o sin eventos (*Quietly, withoutEvents, unsetEventDispatcher, flushEventListeners)', '$m->restoreQuietly();'],
+    ['escritura silenciosa o sin eventos (*Quietly, withoutEvents, unsetEventDispatcher, flushEventListeners)', 'Model::withoutEvents(fn () => 1);'],
+    ['escritura silenciosa o sin eventos (*Quietly, withoutEvents, unsetEventDispatcher, flushEventListeners)', 'Model::unsetEventDispatcher();'],
+    ['escritura silenciosa o sin eventos (*Quietly, withoutEvents, unsetEventDispatcher, flushEventListeners)', 'Model::flushEventListeners();'],
+    ['escritura silenciosa o sin eventos (*Quietly, withoutEvents, unsetEventDispatcher, flushEventListeners)', 'Model::getEventDispatcher()->forget(\'x\');'],
+    ['toBase (query builder base)', 'Model::query()->toBase()->update([]);'],
+    ['setKeysForSaveQuery o setEventDispatcher', '$m->setKeysForSaveQuery($q);'],
+    ['setKeysForSaveQuery o setEventDispatcher', 'Model::setEventDispatcher($d);'],
+    ['touch con columnas', "Model::query()->touch('deleted_at');"],
+    ['touch con columnas', '$model->touch($column);'],
+    ['incrementEach/decrementEach', '$q->incrementEach(["a" => 1]);'],
+    ['incrementEach/decrementEach', '$q->decrementEach(["a" => 1]);'],
+    ['Event::fake en el código de la aplicación', 'Event::fake();'],
+    ['Event::fake en el código de la aplicación', 'Event::fakeFor(fn () => 1);'],
 ]);
 
 it('REQ-CORE-050 · nada de app/ referencia clases de tests (Tests\\): lo de la suite lo registra la propia suite', function () {
@@ -355,4 +335,7 @@ it('REQ-CORE-055 · fijar qué ficheros de app/Support contienen construcciones 
 
     // Lista cerrada: el núcleo que implementa el aislamiento. Añadir un fichero exige aprobación y revisión de seguridad.
     expect(array_keys($inSupport))->toBe(T17_SUPPORT_EXPECTED);
+
+    // Cada uno, además, clasificado como escritor (o no) en el mapa de cobertura de auditoría (REQ-CORE-058; ADR-004 §12).
+    expect(array_keys(config('audit.support_files')))->toBe(T17_SUPPORT_EXPECTED);
 });

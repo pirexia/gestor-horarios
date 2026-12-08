@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Organization\OrganizationContext;
+use Illuminate\Database\Eloquent\Model;
 use Tests\Concerns\RefreshesDatabaseAsOwner;
 use Tests\Concerns\RefreshesDatabaseCommitted;
 use Tests\Concerns\RunsQueueWorker;
@@ -21,4 +22,55 @@ pest()->use(RunsQueueWorker::class)->in('Feature/CoreCommitted/Queue');
 function inOrganization(int $organizationId, Closure $callback): mixed
 {
     return app(OrganizationContext::class)->runFor($organizationId, $callback);
+}
+
+/** @return list<string> */
+function phpFilesUnder(string ...$directories): array
+{
+    $files = [];
+    foreach ($directories as $directory) {
+        if (! is_dir($directory)) {
+            continue;
+        }
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() === 'php') {
+                $files[] = $file->getPathname();
+            }
+        }
+    }
+    sort($files);
+
+    return $files;
+}
+
+/** Cada fichero del conjunto que contenga el patrón (rutas relativas). @return list<string> */
+function filesMatching(array $files, string $pattern): array
+{
+    return array_values(array_map(
+        fn (string $f) => str_replace(base_path().'/', '', $f),
+        array_filter($files, fn (string $f) => preg_match($pattern, (string) file_get_contents($f)) === 1),
+    ));
+}
+
+/**
+ * Clases Eloquent NO abstractas declaradas en los ficheros dados. Reconoce `final`, `readonly` y `abstract` en cualquier
+ * orden (las abstractas base se saltan: no se instancian).
+ *
+ * @param  list<string>  $files
+ * @return list<class-string<Model>>
+ */
+function eloquentModelsIn(array $files): array
+{
+    $models = [];
+    foreach ($files as $file) {
+        $source = (string) file_get_contents($file);
+        if (preg_match('/^namespace\s+([^;]+);/m', $source, $ns) && preg_match('/^(?:(?:final|readonly|abstract)\s+)*class\s+(\w+)/m', $source, $cls)) {
+            $class = $ns[1].'\\'.$cls[1];
+            if (class_exists($class) && is_subclass_of($class, Model::class) && ! (new ReflectionClass($class))->isAbstract()) {
+                $models[] = $class;
+            }
+        }
+    }
+
+    return $models;
 }

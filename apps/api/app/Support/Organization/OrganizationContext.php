@@ -29,6 +29,9 @@ final class OrganizationContext
 
     private ?int $current = null;
 
+    /** Conexión en la que `runFor()` fijó el contexto vigente: la auditoría escribe en ella (ADR-004 §4). */
+    private ?string $connection = null;
+
     private readonly string $globalCachePrefix;
 
     public function __construct(private readonly Application $app)
@@ -51,6 +54,7 @@ final class OrganizationContext
         /** @var Connection $connection */
         $connection = $this->app['db']->connection();
         $previous = $this->current;
+        $previousConnection = $this->connection;
         $nested = $connection->transactionLevel() > 0;
         $previousSetting = null;
 
@@ -60,12 +64,14 @@ final class OrganizationContext
 
             return $connection->transaction(function () use ($connection, $organizationId, $callback): mixed {
                 $this->current = $organizationId;
+                $this->connection = $connection->getName();
                 $this->writeSetting($connection, (string) $organizationId);
 
                 return $callback();
             });
         } finally {
             $this->current = $previous;
+            $this->connection = $previousConnection;
 
             if ($nested) {
                 // Fuera de una transacción exterior no hay nada que restaurar: el valor murió con la transacción.
@@ -82,6 +88,12 @@ final class OrganizationContext
     public function organizationId(): int
     {
         return $this->current ?? throw OrganizationContextMissing::make();
+    }
+
+    /** Nombre de la conexión del contexto en curso, o lanza {@see OrganizationContextMissing}. */
+    public function connectionName(): string
+    {
+        return $this->connection ?? throw OrganizationContextMissing::make();
     }
 
     public function hasContext(): bool

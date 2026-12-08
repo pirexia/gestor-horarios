@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Fixtures\Http;
 
+use App\Support\Audit\AuditActorResolver;
 use App\Support\Organization\RequestOrganizationResolver;
 use Illuminate\Support\ServiceProvider;
 
@@ -19,6 +20,9 @@ final class TestingServiceProvider extends ServiceProvider
     {
         $this->app->singleton(TestingOrganizationState::class);
         $this->app->bind(RequestOrganizationResolver::class, TestingRequestOrganizationResolver::class);
+        // Actor de la auditoría en las rutas de prueba (spec 0.9 §1.1; ADR-004 §6).
+        $this->app->singleton(TestingAuditActorState::class);
+        $this->app->bind(AuditActorResolver::class, TestingAuditActorResolver::class);
     }
 
     public function boot(): void

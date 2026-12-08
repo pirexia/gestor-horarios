@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Organization;
 
+use App\Support\Audit\GuardsAuditedWrites;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -28,6 +29,9 @@ use Illuminate\Database\Eloquent\Model;
  * fila de origen, no el valor nuevo), pivotes de `belongsToMany` sin modelo, `truncate`, `fromQuery()` y SQL crudo. Por
  * eso `app/` fuera de `app/Support` no puede usarlos (test de arquitectura T-17) y hay tests con la RLS activa.
  *
+ * Sobre un modelo auditable, además, toda escritura exige una operación de instancia auditada ({@see GuardsAuditedWrites},
+ * ADR-004 §3 y §5).
+ *
  * LATENTE: `unions`, `havings` y `fromSub` no se agrupan; con ellos el predicado externo no alcanza a las ramas de la
  * unión o de la subconsulta (la RLS sí). Hoy ningún código los usa.
  *
@@ -37,6 +41,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class OrganizationBuilder extends Builder
 {
+    use GuardsAuditedWrites;
+
     public function applyScopes()
     {
         $builder = parent::applyScopes();
@@ -71,7 +77,7 @@ final class OrganizationBuilder extends Builder
      * la semántica de Laravel (ningún otro scope global, tampoco el de SoftDeletes: borra también lo ya en la papelera)
      * y se añade solo el predicado de organización.
      */
-    public function forceDelete()
+    protected function performForceDelete(): mixed
     {
         return (clone $this)->withoutGlobalScopes()->toBase()->delete();
     }
