@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Support\Queue;
 
+use App\Support\Audit\AuditExecution;
 use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Organization\OrganizationContext;
+use Closure;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Queue\Job;
@@ -44,11 +46,13 @@ final class OrganizationCallQueuedHandler extends CallQueuedHandler
     /** @param  array<string, mixed>  $data */
     public function call(Job $job, array $data): void
     {
-        try {
-            $this->callWithContract($job, $data);
-        } catch (QueueContractViolation $violation) {
-            JobContract::reject($job, $violation);   // sin reintentos
-        }
+        $this->audited($job, function () use ($job, $data): void {
+            try {
+                $this->callWithContract($job, $data);
+            } catch (QueueContractViolation $violation) {
+                JobContract::reject($job, $violation);   // sin reintentos
+            }
+        });
     }
 
     /**
@@ -99,6 +103,14 @@ final class OrganizationCallQueuedHandler extends CallQueuedHandler
     /** @param  array<string, mixed>  $data */
     public function failed(array $data, $e, string $uuid, ?Job $job = null): void
     {
+        $this->audited($job, function () use ($data, $e, $uuid, $job): void {
+            $this->failedWithContract($data, $e, $uuid, $job);
+        });
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function failedWithContract(array $data, mixed $e, string $uuid, ?Job $job): void
+    {
         if (self::isPlatformJob($data)) {
             try {
                 parent::failed($data, $e, $uuid, $job);
@@ -128,6 +140,22 @@ final class OrganizationCallQueuedHandler extends CallQueuedHandler
         } finally {
             $this->guard->leaveOrganizationJob();
         }
+    }
+
+    /**
+     * Actor y correlación estampados al encolar, durante el trabajo (ADR-004 §6).
+     *
+     * @param  Closure(): void  $callback
+     */
+    private function audited(?Job $job, Closure $callback): void
+    {
+        $payload = $job?->payload() ?? [];
+
+        $this->container->make(AuditExecution::class)->runJob(
+            $payload[OrganizationPayload::ACTOR_KEY] ?? null,
+            $payload[OrganizationPayload::REQUEST_KEY] ?? null,
+            $callback,
+        );
     }
 
     /** Un trabajo es de plataforma si y solo si la clase de su comando está en la lista cerrada (DEC-35). */

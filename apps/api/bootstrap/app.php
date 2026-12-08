@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AssignRequestId;
 use App\Support\Modules\ModuleLoader;
 use App\Support\Queue\Failed\SanitizedExceptionReporter;
 use Illuminate\Foundation\Application;
@@ -14,7 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Correlación de la auditoría: la primera de la pila (ADR-004 §6).
+        $middleware->prepend(AssignRequestId::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Las excepciones con valores o secretos en el mensaje se registran saneadas (REQ-CORE-043, sec M2).
