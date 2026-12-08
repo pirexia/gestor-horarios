@@ -15,3 +15,4 @@ Las decisiones **de producto** viven en `PLAN-IMPLEMENTACION.md` §0 (D-xx). Aqu
 | [ADR-001](ADR-001-estructura-de-la-api.md) | Estructura de la API: OpenAPI a mano, imagen multietapa y autodescubrimiento de módulos | ACEPTADA |
 | [ADR-002](ADR-002-aislamiento-por-organizacion.md) | Aislamiento por organización: RLS, scope, contexto, caché y colas. Su D1 («tres roles») y su §9 (retirada de la sonda) quedan modificados por ADR-003 (D-50, DEC-74) | ACEPTADA |
 | [ADR-003](ADR-003-modelo-de-datos-nucleo.md) | Modelo de datos núcleo: tablas, privilegios explícitos, cuarto rol, estados de organización y auditoría particionada | ACEPTADA |
+| [ADR-004](ADR-004-auditoria-transversal.md) | Auditoría transversal: contrato `Auditable`, escritura en la misma transacción, vías prohibidas, rastro de plataforma y cobertura por tabla | ACEPTADA |
