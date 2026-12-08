@@ -29,6 +29,20 @@ it('REQ-CORE-061 · horarios_app da de alta, lee y actualiza solo las personas d
     expect(DB::table('people')->count())->toBe(0);   // sin contexto, ninguna fila
 });
 
+it('REQ-CORE-061 · horarios_app no cambia id, public_id, organization_id ni created_at de una persona', function (string $column, string $value) {
+    inOrganization(PE_A, function () use ($column, $value) {
+        DB::table('people')->insert(CoreData::person());
+
+        expect(CoreData::state(fn () => DB::table('people')->update([$column => $value])))->toBe('42501')
+            ->and(DB::table('people')->update(['given_name' => 'Otra', 'updated_at' => '2026-12-08 10:00:00+00']))->toBe(1);
+    });
+})->with([
+    'id' => ['id', '999999'],
+    'public_id' => ['public_id', '01m99999999999999999999999'],
+    'organization_id' => ['organization_id', (string) PE_B],
+    'created_at' => ['created_at', '2020-01-01 00:00:00+00'],
+]);
+
 it('REQ-CORE-061 · horarios_platform y horarios_resolver no leen personas', function (string $connection) {
     expect(CoreData::state(fn () => DB::connection($connection)->select('select count(*) from people'), $connection))->toBe('42501');
 })->with(['pgsql_platform', 'pgsql_resolver']);
@@ -57,7 +71,7 @@ it('REQ-CORE-064 · una organización con una persona no se borra (restrict_viol
 });
 
 it('REQ-CORE-074 · en una organización archivada no se insertan ni se actualizan personas; en la otra sí', function () {
-    inOrganization(PE_A, fn () => DB::table('people')->insert(CoreData::person()));
+    CoreData::seed('people', PE_A, CoreData::person());
     OrganizationData::setStatus(PE_A, 'archivada');
 
     inOrganization(PE_A, function () {

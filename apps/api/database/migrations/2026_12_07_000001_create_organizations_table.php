@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\DB;
  * - Función de disparador de solo lectura de las organizaciones `archivada` (DEC-77, DEC-89), que
  *   `OrganizationSchema` pone en cada tabla de organización que referencia esta raíz; por eso se crea aquí, antes que
  *   cualquiera de ellas.
+ * Carrera al archivar: bajo READ COMMITTED, una escritura podía leer `activa` mientras otra transacción archivaba sin
+ * confirmar. Las dos funciones se serializan con un bloqueo consultivo de transacción por organización (misma clave):
+ * compartido quien escribe, exclusivo quien cambia el estado. No se usa `FOR SHARE`, que exigiría `UPDATE` sobre la raíz.
  * Las dos funciones son de `horarios_owner`, en el esquema `app`, sin `SECURITY DEFINER` y con `search_path` fijo.
  * `OR REPLACE`: `migrate:fresh` borra las tablas de `public`, pero no las funciones del esquema `app`.
  * Una función de disparador no necesita `EXECUTE` del rol que dispara (DEC-88).
@@ -51,6 +54,9 @@ return new class extends Migration
                 SET search_path = pg_catalog, pg_temp
             AS $$
             BEGIN
+                -- Espera a las escrituras en curso de la organización y detiene las nuevas hasta confirmar.
+                PERFORM pg_advisory_xact_lock(hashtextextended('organizations:' || NEW.id, 0));
+
                 IF (OLD.status, NEW.status) NOT IN (
                     ('activa', 'suspendida'), ('suspendida', 'activa'),
                     ('activa', 'archivada'), ('suspendida', 'archivada'),
@@ -87,6 +93,8 @@ return new class extends Migration
                     END IF;
 
                     FOREACH organization IN ARRAY affected LOOP
+                        -- Compartido y reentrante (OLD y NEW suelen ser la misma): tras esperar, el SELECT ve el estado confirmado.
+                        PERFORM pg_advisory_xact_lock_shared(hashtextextended('organizations:' || organization, 0));
                         SELECT o.status INTO current_status FROM public.organizations o WHERE o.id = organization;
                         -- Raíz no visible para quien escribe: se rechaza (la RLS tampoco lo permitiría).
                         IF NOT FOUND THEN

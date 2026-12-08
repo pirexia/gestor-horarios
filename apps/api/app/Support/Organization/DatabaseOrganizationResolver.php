@@ -7,6 +7,7 @@ namespace App\Support\Organization;
 use App\Support\Database\OrganizationSchema;
 use App\Support\Database\PlatformConnectionGuard;
 use Illuminate\Database\DatabaseManager;
+use PDOException;
 
 /**
  * Resolutor real de `public_id` de organización (spec 0.8 DEC-52 y DEC-75, ADR-003 §8; REQ-CORE-073).
@@ -31,6 +32,14 @@ final class DatabaseOrganizationResolver implements OrganizationResolver
 
         try {
             $resolver = $this->db->connection(PlatformConnectionGuard::RESOLVER_CONNECTION);
+
+            // Solo el fallo al CONECTAR (credenciales ausentes o erróneas, servidor inalcanzable) se traduce; un error de
+            // una consulta posterior sube tal cual.
+            try {
+                $resolver->getPdo();
+            } catch (PDOException $e) {
+                throw OrganizationResolverUnavailable::make($e);
+            }
 
             $role = $resolver->selectOne('select rolname, rolbypassrls, rolsuper from pg_roles where rolname = current_user');
             if ($role === null || ! $role->rolbypassrls || $role->rolsuper || $role->rolname !== PlatformConnectionGuard::RESOLVER_ROLE) {

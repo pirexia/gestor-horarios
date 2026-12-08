@@ -35,14 +35,17 @@ function closedPrivilegeList(): array
         'organizations.name' => ['horarios_app' => ['UPDATE']],
         'organizations.default_locale' => ['horarios_app' => ['UPDATE']],
         'organizations.updated_at' => ['horarios_app' => ['UPDATE']],
-        // Núcleo (spec §5.1): branches con UPDATE por columna (sin code, organization_id ni public_id) y sin DELETE.
+        // Núcleo (spec §5.1): UPDATE por columna, nunca id, public_id, organization_id ni created_at (branches, tampoco code).
         'branches' => ['horarios_app' => ['INSERT', 'SELECT']],
         'branches_id_seq' => ['horarios_app' => ['USAGE']],
-        'people' => ['horarios_app' => ['INSERT', 'SELECT', 'UPDATE']],
+        'people' => ['horarios_app' => ['INSERT', 'SELECT']],
         'people_id_seq' => ['horarios_app' => ['USAGE']],
     ];
-    foreach (['id', 'name', 'country_code', 'region_code', 'municipality_code', 'timezone', 'deleted_at', 'created_at', 'updated_at'] as $column) {
+    foreach (['name', 'country_code', 'region_code', 'municipality_code', 'timezone', 'deleted_at', 'updated_at'] as $column) {
         $list["branches.{$column}"] = ['horarios_app' => ['UPDATE']];
+    }
+    foreach (['given_name', 'family_name', 'deleted_at', 'updated_at'] as $column) {
+        $list["people.{$column}"] = ['horarios_app' => ['UPDATE']];
     }
     // Sonda del 0.7 (DEC-74): la plataforma traduce y enumera con ella (DEC-23), así que ambos roles tienen el DML completo.
     foreach (['probe_organizations', 'probe_parents', 'probe_children', 'probe_parent_links'] as $probe) {
@@ -81,6 +84,9 @@ it('REQ-CORE-061 · el detector de privilegios rechaza una concesión de más a 
     'aplicación cambia el código de un branch' => ['grant update (code) on branches to horarios_app', 'branches.code: horarios_app'],
     'aplicación borra branches' => ['grant delete on branches to horarios_app', 'branches: horarios_app'],
     'aplicación borra personas' => ['grant delete on people to horarios_app', 'people: horarios_app'],
+    'aplicación cambia el id de un branch' => ['grant update (id) on branches to horarios_app', 'branches.id: horarios_app'],
+    'aplicación cambia el alta de una persona' => ['grant update (created_at) on people to horarios_app', 'people.created_at: horarios_app'],
+    'aplicación actualiza toda la tabla de personas' => ['grant update on people to horarios_app', 'people: horarios_app'],
     'plataforma lee personas' => ['grant select on people to horarios_platform', 'people: horarios_platform'],
 ]);
 

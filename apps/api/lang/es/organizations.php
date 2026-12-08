@@ -5,7 +5,7 @@ return [
         'option_required' => 'Falta --organization=<public_id>: este comando trabaja con datos de una organización y no tiene organización por defecto.',
         'invalid_format' => 'El valor de --organization no es un identificador público válido.',
         'not_found' => 'No existe ninguna organización con ese identificador público.',
-        'resolver_unavailable' => 'La conexión del resolutor de organizaciones no tiene el rol previsto (horarios_resolver con BYPASSRLS): resolver devolvería «no existe» sin serlo. Revisa DB_RESOLVER_USERNAME y DB_RESOLVER_PASSWORD del proceso que ejecuta el comando.',
+        'resolver_unavailable' => 'No se puede usar la conexión del resolutor de organizaciones: no conecta o no tiene el rol previsto (horarios_resolver con BYPASSRLS). Revisa DB_RESOLVER_USERNAME y DB_RESOLVER_PASSWORD del proceso que ejecuta el comando y que la base de datos responda.',
     ],
     'scheduler' => [
         'platform_without_bypassrls' => 'La conexión de plataforma no tiene BYPASSRLS: enumerar organizaciones devolvería cero filas en silencio. Revisa DB_PLATFORM_USERNAME y DB_PLATFORM_PASSWORD del planificador.',

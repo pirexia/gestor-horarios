@@ -33,6 +33,21 @@ final class CoreData
         return $overrides + ['public_id' => self::publicId(), 'given_name' => 'Persona', 'family_name' => 'Ficticia'];
     }
 
+    /**
+     * Siembra una fila CONFIRMADA como `horarios_owner` (se borra con {@see OrganizationData::purge()}): no deja en la
+     * transacción del test el bloqueo consultivo que impediría después cambiar el estado de la organización.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public static function seed(string $table, int $organizationId, array $row): void
+    {
+        $owner = DB::connection('pgsql_owner');
+        $owner->transaction(static function () use ($owner, $table, $organizationId, $row): void {
+            ProbeData::context($organizationId, 'pgsql_owner');
+            $owner->table($table)->insert($row);
+        });
+    }
+
     /** SQLSTATE de la operación («ok» si no falla), en su propia transacción o punto de guardado. */
     public static function state(\Closure $operation, ?string $connection = null): string
     {

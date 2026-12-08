@@ -15,6 +15,9 @@ Registro del gasto de cada subagente, para calibrar el tamaño de los tramos de 
 | 0.8 | `explorer` | Entrega 2, briefing | 150613 | 13 | 2,8 | 11586 | |
 | 0.8 | `implementer` | Entrega 2, tramo 1 (`organizations`) | 269343 | 30 | 11,7 | 8978 | Reversión sin probar: comando denegado por permisos |
 | 0.8 | `implementer` | Entrega 2, tramo 2 (`branches`, `people`) | 221659 | 27 | 8,3 | 8210 | |
+| 0.8 | `db-reviewer` | Entrega 2 | 167187 | 14 | 1,6 | 11942 | 2 medios, 2 bajos |
+| 0.8 | `security-reviewer` | Entrega 2 | 181441 | 22 | 2,1 | 8247 | 1 medio, 3 bajos |
+| 0.8 | `implementer` | Entrega 2, correcciones (reanudación) | 58718 | 9 | 7,1 | 6524 | Tokens como delta; llamadas y minutos, los del aviso |
 
 ## Resumen por tipo de agente
 

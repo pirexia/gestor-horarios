@@ -47,7 +47,7 @@ it('REQ-CORE-067 · el código de un branch dado de baja se puede volver a usar,
     });
 });
 
-it('REQ-CORE-068 · el código, la organización y el public_id no se pueden cambiar (privilegio de columna)', function (string $column, string $value) {
+it('REQ-CORE-068 · el código, la organización, el public_id, el id y la fecha de alta no se pueden cambiar (privilegio de columna)', function (string $column, string $value) {
     inOrganization(BR_A, function () use ($column, $value) {
         DB::table('branches')->insert(CoreData::branch());
 
@@ -57,6 +57,8 @@ it('REQ-CORE-068 · el código, la organización y el public_id no se pueden cam
     'code' => ['code', 'FIC-A-99'],
     'public_id' => ['public_id', '01m99999999999999999999999'],
     'organization_id' => ['organization_id', (string) BR_B],
+    'id' => ['id', '999999'],
+    'created_at' => ['created_at', '2020-01-01 00:00:00+00'],
 ]);
 
 it('REQ-CORE-068 · los demás campos editables sí se actualizan', function () {
@@ -110,6 +112,7 @@ const BR_INVALID_ZONES = [
     'desplazamiento' => ['+01:00'], 'abreviatura CET' => ['CET'], 'abreviatura GMT' => ['GMT'], 'Etc/GMT-1' => ['Etc/GMT-1'],
     'Etc/UTC' => ['Etc/UTC'], 'inexistente' => ['Europe/Ficticia'], 'minúsculas' => ['europe/lisbon'],
     'alias del sistema' => ['localtime'], 'posixrules' => ['posixrules'], 'Factory' => ['Factory'], 'con espacio' => ['Europe/Lisbon '],
+    'árbol posix' => ['posix/Europe/Madrid'], 'árbol right' => ['right/Europe/Madrid'],
 ];
 
 it('REQ-CORE-070 · la base de datos acepta un nombre IANA al crear y al cambiar, también por SQL nativo', function (string $zone) {
@@ -138,6 +141,26 @@ it('REQ-CORE-070 · el disparador también rige para horarios_owner (rellenos de
         ProbeData::context(BR_A, 'pgsql_owner');
 
         expect(CoreData::state(fn () => DB::table('branches')->insert(CoreData::branch(['timezone' => 'CET'])), 'pgsql_owner'))->toBe('23514');
+    });
+});
+
+it('REQ-CORE-070 · el disparador rechaza posix/ y right/ aunque el tzdata de PostgreSQL los liste', function () {
+    // Este PostgreSQL no empaqueta esos árboles: se ejecuta el cuerpo REAL de la función contra un catálogo que sí los trae.
+    ProbeData::ownerSandbox(function () {
+        DB::statement('create table public.fake_timezone_names (name text)');
+        DB::statement("insert into public.fake_timezone_names values ('posix/Europe/Madrid'), ('right/Europe/Madrid'), ('Europe/Madrid')");
+        $definition = DB::selectOne("select pg_get_functiondef('app.enforce_branch_timezone()'::regprocedure) as def")->def;
+        expect($definition)->toContain('pg_catalog.pg_timezone_names');
+        DB::unprepared(str_replace('pg_catalog.pg_timezone_names', 'public.fake_timezone_names', $definition));
+        ProbeData::context(BR_A, 'pgsql_owner');
+
+        $insert = fn (string $zone, string $code): string => CoreData::state(
+            fn () => DB::table('branches')->insert(CoreData::branch(['timezone' => $zone, 'code' => $code])),
+            'pgsql_owner',
+        );
+        expect($insert('Europe/Madrid', 'FIC-A-01'))->toBe('ok')
+            ->and($insert('posix/Europe/Madrid', 'FIC-A-02'))->toBe('23514')
+            ->and($insert('right/Europe/Madrid', 'FIC-A-03'))->toBe('23514');
     });
 });
 
@@ -198,7 +221,7 @@ it('REQ-CORE-064 · una organización con un branch no se borra (restrict_violat
 });
 
 it('REQ-CORE-074 · en una organización archivada no se insertan ni se actualizan branches; en la otra sí', function () {
-    inOrganization(BR_A, fn () => DB::table('branches')->insert(CoreData::branch()));
+    CoreData::seed('branches', BR_A, CoreData::branch());
     OrganizationData::setStatus(BR_A, 'archivada');
 
     inOrganization(BR_A, function () {

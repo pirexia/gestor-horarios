@@ -76,6 +76,31 @@ it('REQ-CORE-073 · con una conexión que no es horarios_resolver lanza un error
     'plataforma (con BYPASSRLS, pero otro rol)' => ['pgsql_platform'],
 ]);
 
+it('REQ-CORE-073 · si la conexión del resolutor no abre, lanza el error tipado con su mensaje y el comando lo muestra', function (array $broken) {
+    config(array_combine(array_map(fn (string $key) => "database.connections.pgsql_resolver.{$key}", array_keys($broken)), $broken));
+    DB::purge('pgsql_resolver');
+    ProbeData::seed();
+
+    expect(fn () => resolveReal(OrganizationData::publicId(RT_A)))
+        ->toThrow(OrganizationResolverUnavailable::class, __('organizations.console.resolver_unavailable'))
+        ->and(array_key_exists('pgsql_resolver', DB::getConnections()))->toBeFalse();
+
+    [$exit, $touched] = runRealCommand(['--organization' => OrganizationData::publicId(RT_A)]);
+    expect($exit)->not->toBe(0)->and($touched)->toBe([])
+        ->and(Artisan::output())->toContain('DB_RESOLVER_PASSWORD')->not->toContain('SQLSTATE');
+})->with([
+    'sin contraseña' => [['password' => '']],
+    'contraseña errónea' => [['password' => 'incorrecta-sintetica']],
+    'puerto sin servidor' => [['port' => '1']],
+]);
+
+it('REQ-CORE-073 · un error que no es de conexión no se disfraza de resolutor no disponible', function () {
+    config(['database.connections.pgsql_resolver.search_path' => 'app']);   // la tabla raíz deja de resolverse
+    DB::purge('pgsql_resolver');
+
+    expect(fn () => resolveReal(OrganizationData::publicId(RT_A)))->toThrow(QueryException::class);
+});
+
 it('REQ-CORE-073 · dentro de un trabajo de organización el resolutor real lanza y no abre la conexión', function () {
     $guard = app(PlatformConnectionGuard::class);
     $guard->enterOrganizationJob();

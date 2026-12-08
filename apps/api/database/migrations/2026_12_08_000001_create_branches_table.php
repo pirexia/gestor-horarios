@@ -10,12 +10,13 @@ use Illuminate\Support\Facades\DB;
  * El 1.1 la traslada a su módulo con el mismo nombre de fichero.
  *
  * - Código único por organización solo entre los no dados de baja (índice parcial, DEC-90).
- * - Código inmutable (DEC-73): `horarios_app` tiene `UPDATE` por columna, sin `code`, `organization_id` ni `public_id`.
+ * - Código inmutable (DEC-73): `horarios_app` tiene `UPDATE` por columna, sin `code` ni, como en toda tabla del núcleo,
+ *   `id`, `public_id`, `organization_id` o `created_at`.
  * - Borrado lógico (DEC-57): sin `DELETE`.
  * - Ubicación (DEC-61): país alfa-2, región ISO 3166-2 del mismo país, municipio como texto libre no vacío.
  * - Zona horaria IANA (DEC-62): disparador no `SECURITY DEFINER`, porque un `CHECK` no puede consultar el catálogo.
- *   Exige un nombre de `pg_timezone_names` con forma `Área/Lugar` fuera de `Etc/`, o `UTC`: así quedan fuera las
- *   abreviaturas y los alias del sistema (`CET`, `GMT`, `localtime`, `posixrules`, `Factory`), esté como esté empaquetado
+ *   Exige un nombre de `pg_timezone_names` con forma `Área/Lugar` fuera de `Etc/`, `posix/` y `right/`, o `UTC`: así
+ *   quedan fuera las copias del árbol de tzdata, las abreviaturas y los alias del sistema (`CET`, `GMT`, `localtime`, `posixrules`, `Factory`), esté como esté empaquetado
  *   tzdata. La barrera del servidor es `App\Support\Time\IanaTimezone`.
  *
  * Expand puro: tabla y función nuevas. Reversión: `down()`.
@@ -46,7 +47,7 @@ return new class extends Migration
 
             CREATE UNIQUE INDEX branches_organization_id_code_unique ON branches (organization_id, code) WHERE deleted_at IS NULL;
 
-            GRANT UPDATE (id, name, country_code, region_code, municipality_code, timezone, deleted_at, created_at, updated_at)
+            GRANT UPDATE (name, country_code, region_code, municipality_code, timezone, deleted_at, updated_at)
                 ON branches TO horarios_app;
 
             CREATE OR REPLACE FUNCTION app.enforce_branch_timezone() RETURNS trigger
@@ -57,6 +58,8 @@ return new class extends Migration
                 IF NEW.timezone <> 'UTC' AND (
                     NEW.timezone NOT LIKE '%/%'
                     OR NEW.timezone LIKE 'Etc/%'
+                    OR NEW.timezone LIKE 'posix/%'
+                    OR NEW.timezone LIKE 'right/%'
                     OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_timezone_names z WHERE z.name = NEW.timezone)
                 ) THEN
                     RAISE EXCEPTION 'Zona horaria no válida: se exige un nombre IANA' USING ERRCODE = 'check_violation';

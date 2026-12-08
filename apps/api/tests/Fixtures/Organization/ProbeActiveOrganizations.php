@@ -7,7 +7,7 @@ namespace Tests\Fixtures\Organization;
 use App\Support\Organization\PlatformActiveOrganizations;
 use Illuminate\Database\ConnectionInterface;
 
-/** Enumerador de sonda (DEC-34): toda fila de `probe_organizations`; el 0.8 lo sustituye por la tabla real. Solo tests. */
+/** Enumerador de sonda (DEC-34): toda fila de `probe_organizations`; el real, sobre `organizations`, es de `app/`. Solo tests. */
 final class ProbeActiveOrganizations extends PlatformActiveOrganizations
 {
     protected function enumerate(ConnectionInterface $platform): array
