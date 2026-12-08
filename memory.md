@@ -4,7 +4,8 @@
 
 ## Estado actual (cierre de sesión, 2026-12-08)
 
-- **Pasos 0.1 a 0.8 completados** en la rama; **falta mezclar el PR de la entrega 4 del 0.8**. En `develop`: PR #72, #76, #86 y #87.
+- **Pasos 0.1 a 0.8 completados** y mezclados en `develop` (el 0.8: PR #72, #76, #86, #87 y #93, squash `971970e`; CI en verde en `develop`).
+- `staging` y `main` siguen en el commit inicial (`776234d`). Decisión del usuario (2026-12-08): `staging` se promociona cuando toque según el plan; quiere montar un servidor Red Hat 10 y clonar desde `staging` (el despliegue exige antes el 0.12 y el 0.13).
 - **Plataforma**: Node 26, PostgreSQL 19 en desarrollo y CI (D-43). Rama por defecto: `develop`. Tres roles de base de datos (`horarios_owner`, `horarios_app`, `horarios_platform`) y, desde el 0.8, un cuarto, `horarios_resolver` (D-50), con contraseñas solo en `.env`.
 - API en `apps/api` (Laravel 13, PHP 8.4); web en `apps/web` (Vue 3, TypeScript 6). `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); perfiles `worker` (worker y `scheduler`), `tools` y `e2e` (`e2e-seed` y `e2e-api`).
 - Comandos: `podman compose --profile tools run --no-deps --rm tools …` (sin `--no-deps` tumba contenedores); migraciones con `--database=pgsql_owner`; el perfil `e2e` y Pest comparten `horarios_test`.
@@ -12,7 +13,7 @@
 
 ## Trabajo en curso
 
-**Paso 0.8, entrega 4** (2026-12-08): rama `feature/CORE-modulos-auditoria` desde `develop` (`19ae714`); código en `daa5c98`, `6c38296`, `8d2e100` y `72395fd`. Suite completa en verde (900 Pest y 7 omitidos, Vitest 10, E2E simulado 3 y real 14), reversión de las 5 migraciones ejecutada por el usuario y revisiones hechas (`db-reviewer`, `security-reviewer`, `doc-precheck`, `doc-reviewer`). Issues #91 y #92 abiertos y #90 comentado. **Queda**: PR (cierra #29, #66 y #85), CI y mezcla.
+**Paso 0.9** (2026-12-08): rama `feature/CORE-auditoria-i18n` creada desde `develop` (`971970e`), solo con esta nota. Sin especificación ni código.
 
 Pendientes para pasos posteriores: `roles:sync-templates` termina con error si una organización no tiene sus 8 roles de sistema (los crea el 1.6) y un fallo de conexión no deja registro estructurado. P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82, #84 (1.6), #91 (0.9) y #92 (1.1). `sev:media`: #88 (AUTH, 1.1, 1.2 y 1.4), #89 (PERM, 1.5 y 1.6) y #90 (auditoría, 0.9). Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
 
@@ -22,8 +23,7 @@ Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstrui
 
 ## Siguiente paso concreto
 
-1. Terminar el PR de la entrega 4 y mezclarlo con la orden del usuario.
-2. Cierre completo y, en sesión nueva, **paso 0.9** (auditoría e i18n transversales), empezando por #90.
+**Paso 0.9 · Auditoría e i18n transversales**, en la rama ya creada: auditoría automática en el ciclo de vida del ORM, auditoría de lectura de datos sensibles y detección de literales sin traducir. Antes de implementar, especificación (`spec-writer`) que resuelva #90 (con su comentario sobre organizaciones archivadas y plataforma) y #91.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. El `git push --delete` de `espera-ci` lo bloquea el gancho si el checkout está en `develop` (sin issue abierto).
 
