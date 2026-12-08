@@ -7,7 +7,7 @@ namespace Tests\Support;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
-/** Filas sintéticas de las tablas reales del núcleo (`branches`, `people`, `users`, `user_identities`; paso 0.8). Nunca datos reales. */
+/** Filas sintéticas de las tablas reales del núcleo (paso 0.8). Nunca datos reales. */
 final class CoreData
 {
     private static int $sequence = 0;
@@ -71,6 +71,32 @@ final class CoreData
         return $overrides + [
             'public_id' => self::publicId(), 'user_id' => $userId, 'role_id' => $roleId, 'anchor_type' => 'organizacion',
         ];
+    }
+
+    /**
+     * Fila de auditoría de actor `sistema`. `occurred_at` fijo dentro de la partición 2026.
+     *
+     * @param  array<string, mixed>  $overrides
+     */
+    public static function auditLog(array $overrides = []): array
+    {
+        return $overrides + [
+            'occurred_at' => '2026-12-08 10:00:00+00', 'actor_type' => 'sistema', 'event' => 'fic.evento',
+            'auditable_type' => 'fic_objeto', 'auditable_id' => 1,
+        ];
+    }
+
+    /**
+     * Módulo ficticio CONFIRMADO en el catálogo; se borra con {@see self::purgePermissions()}.
+     *
+     * @return int el `id` del módulo
+     */
+    public static function module(string $code = 'FIC'): int
+    {
+        $owner = DB::connection('pgsql_owner');
+        $owner->table('modules')->insertOrIgnore(['code' => $code, 'name_key' => 'modules.'.strtolower($code), 'phase' => 0, 'essential' => false]);
+
+        return (int) $owner->table('modules')->where('code', $code)->value('id');
     }
 
     /**

@@ -11,14 +11,14 @@ description: Usa esta skill al escribir, modificar o revisar código de backend 
 
 | Nivel | Qué es | Cómo se garantiza |
 |-------|--------|-------------------|
-| **Organización** | Frontera de datos | **RLS en PostgreSQL (barrera primaria, D-48)** más el scope y el `OrganizationBuilder` de Eloquent (secundaria). Nunca se cruza. |
+| **Organización** | Frontera de datos | **RLS en PostgreSQL (barrera primaria, D-45)** más el scope y el `OrganizationBuilder` de Eloquent (secundaria). Nunca se cruza. |
 | **Branch / equipo / propio** | Ámbito de permiso dentro de la organización | Resolutor de ámbito en la política (`permisos-y-roles`). Un equipo puede abarcar varios branches. |
 
 ## Reglas
 
 1. **El filtrado está en el framework, no en el controlador.** Tres capas (ADR-002 §1): **RLS** (primaria; `FORCE ROW LEVEL SECURITY`, política con `USING` y `WITH CHECK` sobre `app.current_organization_id()`), `OrganizationScope` (scope global) y `BelongsToOrganization`/`OrganizationBuilder`, que mantiene el predicado aun sin scope (`withoutGlobalScopes()`, `newQueryWithoutScopes()`, `update`/`delete` masivos) y en `forceDelete`, y rellena `organization_id` al crear. Las tablas se crean con `OrganizationSchema`.
    - **El contexto** se fija solo con `OrganizationContext::runFor($id, fn)`: abre la transacción y ejecuta `set_config('app.organization_id', …, true)` (equivalente a `SET LOCAL`), y lo restaura al salir. **Sin contexto falla en cerrado**: `OrganizationContextMissing` en Eloquent y ninguna fila en RLS. Nunca se fija a mano.
-   - **Tres roles**: `horarios_owner` (solo migraciones), `horarios_app` (API y worker, sin `BYPASSRLS`) y `horarios_platform` (`BYPASSRLS`; solo consola, planificador y la lista cerrada de jobs de plataforma; **nunca HTTP ni jobs de organización**: lo impone `PlatformConnectionGuard`).
+   - **Cuatro roles**: `horarios_owner` (solo migraciones), `horarios_app` (API y worker, sin `BYPASSRLS`) y `horarios_platform` (`BYPASSRLS`; solo consola, planificador y la lista cerrada de jobs de plataforma; **nunca HTTP ni jobs de organización**: lo impone `PlatformConnectionGuard`) y `horarios_resolver` (D-50: `BYPASSRLS`, solo `SELECT (id, public_id)` en `organizations`, solo consola por la conexión `pgsql_resolver`, vetada en HTTP y en trabajos de organización).
 2. **El `organization_id` nunca viene del cliente.** Se deduce de la sesión (D-36: una sola URL). Si aparece como parámetro de entrada, es un fallo.
 3. **Los contextos sin petición HTTP son los peligrosos**: jobs, comandos, tareas programadas (generar cuadrantes, cargar festivos, enviar recordatorios de guardia), listeners y seeders. El `organization_id` viaja en el payload y el worker lo aplica (`OrganizationCallQueuedHandler`, skill `colas-y-workers`). Una tarea programada por organización no recorre datos en línea: usa `OrganizationDispatcher::dispatchForEach()`, que despacha un job por organización dentro de su `runFor()`. Un comando de organización recorre con `runFor()` por iteración.
 4. **404, no 403**, al pedir un recurso de otra organización: no revelar su existencia. Se registra el intento.

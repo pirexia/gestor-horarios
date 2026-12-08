@@ -4,30 +4,26 @@
 
 ## Estado actual (cierre de sesión, 2026-12-08)
 
-- **Pasos 0.1 a 0.7 completados.** **0.8 en curso**: especificación, ADR-003, D-49 y D-50 (PR #72) y **entregas 1 y 2 de 4** (PR #76; PR #86, squash `803d8fb`, CI 8/8 con E2E real, 671 Pest y 7 omitidos en local) mezcladas en `develop`. Cierra #34 y #40.
+- **Pasos 0.1 a 0.8 completados** en la rama; **falta mezclar el PR de la entrega 4 del 0.8**. En `develop`: PR #72, #76, #86 y #87.
 - **Plataforma**: Node 26, PostgreSQL 19 en desarrollo y CI (D-43). Rama por defecto: `develop`. Tres roles de base de datos (`horarios_owner`, `horarios_app`, `horarios_platform`) y, desde el 0.8, un cuarto, `horarios_resolver` (D-50), con contraseñas solo en `.env`.
 - API en `apps/api` (Laravel 13, PHP 8.4); web en `apps/web` (Vue 3, TypeScript 6). `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); perfiles `worker` (worker y `scheduler`), `tools` y `e2e` (`e2e-seed` y `e2e-api`).
 - Comandos: `podman compose --profile tools run --no-deps --rm tools …` (sin `--no-deps` tumba contenedores); migraciones con `--database=pgsql_owner`; el perfil `e2e` y Pest comparten `horarios_test`.
-- Decisiones: `ADR-001`, `ADR-002` y `ADR-003` (aceptada; modifica ADR-002 D1 y §9). Specs: `docs/specs/0.7-…` (DEC-23 a 45) y `docs/specs/0.8-modelo-datos-nucleo.md` (APROBADA; DEC-46 a DEC-90; REQ-CORE-060 a 083, REQ-AUTH-001 a 006 y REQ-PERM-001 a 006). **D-49**: un correo = una organización. **D-50**: cuarto rol `horarios_resolver`.
+- Decisiones: `ADR-001`, `ADR-002` y `ADR-003` (aceptada; modifica ADR-002 D1 y §9). Specs: `docs/specs/0.7-…` (DEC-23 a 45) y `docs/specs/0.8-modelo-datos-nucleo.md` (APROBADA; DEC-46 a DEC-91; REQ-CORE-060 a 083, REQ-AUTH-001 a 006 y REQ-PERM-001 a 006). **D-49**: un correo = una organización. **D-50**: cuarto rol `horarios_resolver`.
 
 ## Trabajo en curso
 
-**Paso 0.8, entrega 3** (2026-12-08): implementada y revisada en `feature/CORE-usuarios-roles-permisos`, código verificado en `b25bd74` (suite completa: 855 pasados, 7 omitidos; Pint y Larastan limpios). `db-reviewer` y `security-reviewer` sin medios ni superiores; los 5 bajos, corregidos. Reversión de las migraciones `000003` a `000010` probada por el usuario sobre `horarios_test` (2026-12-08). **Falta**: PR a `develop`, su mezcla e issues de los requisitos de seguridad para pasos posteriores.
+**Paso 0.8, entrega 4** (2026-12-08): rama `feature/CORE-modulos-auditoria` desde `develop` (`19ae714`); código en `daa5c98`, `6c38296`, `8d2e100` y `72395fd`. Suite completa en verde (900 Pest y 7 omitidos, Vitest 10, E2E simulado 3 y real 14), reversión de las 5 migraciones ejecutada por el usuario y revisiones hechas (`db-reviewer`, `security-reviewer`, `doc-precheck`, `doc-reviewer`). Issues #91 y #92 abiertos y #90 comentado. **Queda**: PR (cierra #29, #66 y #85), CI y mezcla.
 
-Decisiones del usuario: **DEC-91** (vínculos de identidad inmutables) y `SyncRoleTemplates.php` añadido a la lista T-17. `modules` se adelantó de la entrega 4 por la FK de `permissions`.
+Pendientes para pasos posteriores: `roles:sync-templates` termina con error si una organización no tiene sus 8 roles de sistema (los crea el 1.6) y un fallo de conexión no deja registro estructurado. P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82, #84 (1.6), #91 (0.9) y #92 (1.1). `sev:media`: #88 (AUTH, 1.1, 1.2 y 1.4), #89 (PERM, 1.5 y 1.6) y #90 (auditoría, 0.9). Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
 
-Para la entrega 4 y posteriores: `roles:sync-templates` termina con error si una organización no tiene sus 8 roles de sistema (los crea el 1.6; la spec no lo fija). Un fallo de conexión del comando no deja registro estructurado. #85 sigue abierto hasta la entrega 4.
-
-Pendientes que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82, #84 (1.6) y #85. Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
-
-Renovate (2026-12-08): #74 mezclado (`ab84cf1`) y #75 (`glob` v15) cerrado sin mezclar; los `overrides` de `js-beautify` siguen hasta que publique una versión con `glob` corregido. Sin comprobar que Renovate borre sus dos ramas.
+Renovate (2026-12-08): #74 mezclado (`ab84cf1`) y #75 (`glob` v15) cerrado sin mezclar; los `overrides` de `js-beautify` siguen hasta que publique una versión con `glob` corregido. Al cerrar la sesión no hay PR abiertos; sigue la rama remota `renovate/minor-patch` sin PR (sin borrar).
 
 Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstruir la imagen de la API y recrear Mailpit. Las migraciones del 0.8 no están aplicadas en la base `horarios`. Quien tenga el volumen de PostgreSQL ya creado añade `HORARIOS_RESOLVER_PASSWORD` a `.env` y repite `init-roles.sh` (SYSADMIN §5).
 
 ## Siguiente paso concreto
 
-1. Cerrar la entrega 3: PR con `pr-check` y `espera-ci`.
-2. **Entrega 4 de 4**: `module_subscriptions`, `audit_logs` particionada, E2E del 0.8 (REQ-CORE-082) y cierre con `doc-precheck` y `doc-reviewer`.
+1. Terminar el PR de la entrega 4 y mezclarlo con la orden del usuario.
+2. Cierre completo y, en sesión nueva, **paso 0.9** (auditoría e i18n transversales), empezando por #90.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. El `git push --delete` de `espera-ci` lo bloquea el gancho si el checkout está en `develop` (sin issue abierto).
 
@@ -40,7 +36,6 @@ En 0.6: **D-42** (sesión siempre en Sonnet; Opus solo vía `architect` y `spec-
 - **Renovate**: TypeScript 7 bloqueado (`allowedVersions <7` en `renovate.json`); **quitar la regla** cuando la 7.1 sea estable y `typescript-eslint` y `vue-tsc` declaren soporte.
 - **Entorno local**: tras recrear el volumen de PostgreSQL hay que crear a mano `horarios_test` (los tests la exigen desde el #17); automatizarlo con un script de inicialización en el compose (sev:baja).
 - **Semgrep**: cobertura limitada (plan, paso 0.6). `.env.example` sigue con valores de SQLite. Sin verificar en vivo: avance rápido a `staging`/`main` con checks requeridos.
-- `README.md` dice «Todavía no hay código ejecutable» (sev:baja; al cierre de la fase 0).
 
 
 - **Colas (resuelto en el 0.7)**: contrato de jobs, saneado de `failed_jobs`, poda diaria y purga por organización. Issues abiertos por diseño: la lista única está en `PLAN-IMPLEMENTACION.md` §12, paso 0.7. Los payloads no deben llevar datos de salud ni retributivos (INV-008; skill `colas-y-workers`).

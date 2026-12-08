@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\ResolveOrganization;
 use Illuminate\Support\Facades\Route;
+use Tests\Fixtures\Http\ProbeBranchController;
 use Tests\Fixtures\Http\ProbeParentController;
 
 /*
@@ -18,6 +19,9 @@ use Tests\Fixtures\Http\ProbeParentController;
 Route::prefix('api/_testing')->middleware(['api', ResolveOrganization::class])->group(function (): void {
     Route::get('/probe-parents', [ProbeParentController::class, 'index']);
     Route::get('/probe-parents/{publicId}', [ProbeParentController::class, 'show']);
+    // Tabla REAL del núcleo (paso 0.8, DEC-74; REQ-CORE-082).
+    Route::get('/branches', [ProbeBranchController::class, 'index']);
+    Route::get('/branches/{publicId}', [ProbeBranchController::class, 'show']);
 });
 
 // Comprobación de que el proceso tiene APP_KEY y cifra (E2E con apps/api/.env oculto): sin organización, solo `api`.

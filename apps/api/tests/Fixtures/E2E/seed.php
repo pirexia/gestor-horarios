@@ -2,7 +2,7 @@
 
 /*
 |--------------------------------------------------------------------------
-| Semilla del E2E real (paso 0.7, DEC-32; REQ-CORE-054)
+| Semilla del E2E real (paso 0.7, DEC-32; REQ-CORE-054 · paso 0.8, DEC-74; REQ-CORE-082)
 |--------------------------------------------------------------------------
 |
 |   E2E_MANIFEST=/ruta/manifiesto.json php tests/Fixtures/E2E/seed.php
@@ -12,11 +12,16 @@
 | termina en `_test` o `_e2e` o si DB_HOST no es local (E2ESeedGuard: protege la base de desarrollo y las ajenas). Migra DESDE CERO con `pgsql_owner` las migraciones del
 | producto y las de `tests/Fixtures/Database/migrations`, siembra «Organización Ficticia A» y «B» con `ProbeData` y
 | escribe el manifiesto (public_id, códigos, centinelas sintéticos e ID internos). Nunca datos reales.
+|
+| Además (0.8) crea A y B en la tabla REAL `organizations`, con los mismos ID internos, y sus `branches`: con
+| `pgsql_owner`, porque en el 0.8 ningún rol de la aplicación da de alta organizaciones (DEC-59).
 */
 
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Fixtures\E2E\E2ESeedGuard;
+use Tests\Support\CoreData;
+use Tests\Support\OrganizationData;
 use Tests\Support\ProbeData;
 
 $root = dirname(__DIR__, 3);
@@ -57,6 +62,18 @@ $app->make('db')->purge('pgsql_owner');
 
 ProbeData::seedWithModels();
 
+// Tablas reales: mismos códigos y mismo número de branches en A y en B; el centinela de cada una va en el nombre.
+OrganizationData::createPair();
+$branches = [];
+foreach (['A' => [OrganizationData::ORG_A, ProbeData::SENTINEL_A], 'B' => [OrganizationData::ORG_B, ProbeData::SENTINEL_B]] as $key => [$id, $sentinel]) {
+    foreach (['FIC-01', 'FIC-02'] as $code) {
+        $row = CoreData::branch(['code' => $code, 'name' => $sentinel]);
+        CoreData::seed('branches', $id, $row);
+        $branches[$key][] = ['publicId' => $row['public_id'], 'code' => $code];
+    }
+}
+$app->make('db')->purge('pgsql_owner');
+
 $manifest = ['organizations' => []];
 foreach (['A' => [ProbeData::ORG_A, ProbeData::SENTINEL_A], 'B' => [ProbeData::ORG_B, ProbeData::SENTINEL_B]] as $key => [$id, $sentinel]) {
     $parents = [];
@@ -68,6 +85,7 @@ foreach (['A' => [ProbeData::ORG_A, ProbeData::SENTINEL_A], 'B' => [ProbeData::O
         'publicId' => ProbeData::organizationPublicId($id),
         'sentinel' => $sentinel,
         'parents' => $parents,
+        'branches' => $branches[$key],
     ];
 }
 

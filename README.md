@@ -2,7 +2,7 @@
 
 Aplicación web para planificar los **horarios del personal**, las **guardias de los equipos**, el **teletrabajo** y las **ausencias** en empresas de IT con varias delegaciones (branches) y personal en varios países.
 
-> **Estado:** fase 0 (cimientos). Todavía no hay código ejecutable. El plan de trabajo está en [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md).
+> **Estado:** fase 0 (cimientos). Hay esqueleto de API y web, aislamiento por organización y modelo de datos núcleo; todavía no hay funcionalidad de usuario. El plan de trabajo está en [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md).
 
 ## Qué hará
 
@@ -27,7 +27,8 @@ Laravel 13 (PHP 8.4) · Vue 3 + TypeScript + Vite · Tailwind + shadcn-vue · Po
 | [`CLAUDE.md`](CLAUDE.md) | Normas de trabajo del proyecto |
 | [`SYSADMIN.md`](SYSADMIN.md) | Entorno, servicios, roles de base de datos y operación |
 | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por versión |
-| `ARCHITECTURE.md`, `SECURITY.md`, `PRIVACY.md`, `RUNBOOK.md`, `CONTRIBUTING.md` | Paso 0.11 |
+| [`RUNBOOK.md`](RUNBOOK.md) | Procedimientos de operación: particiones anuales de auditoría (el resto, en el paso 0.11) |
+| `ARCHITECTURE.md`, `SECURITY.md`, `PRIVACY.md`, `CONTRIBUTING.md` | Paso 0.11 |
 
 ## Seguridad
 
