@@ -9,7 +9,7 @@ use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 
 /**
- * Base de los enumeradores reales (el de la sonda en los tests; el de `organizations` en el 0.8): abre la conexión de
+ * Base de los enumeradores (el de la sonda en los tests; {@see DatabaseActiveOrganizations} sobre `organizations`): abre la conexión de
  * plataforma, COMPRUEBA que su rol tiene `BYPASSRLS` y solo entonces delega la consulta de la raíz (DEC-34, REQ-CORE-010).
  */
 abstract class PlatformActiveOrganizations implements ActiveOrganizations

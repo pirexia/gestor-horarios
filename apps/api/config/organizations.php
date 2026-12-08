@@ -21,12 +21,14 @@ return [
     |    y se compensan con el contrato de jobs (ADR-002 §7.5).
     |  - catalogo: datos de referencia de solo lectura para las organizaciones (países, zonas horarias,
     |    festivos nacionales). Se añaden con la migración que las crea.
+    |  - raiz: `organizations` (la fila ES la organización): sin `organization_id` pero con RLS forzada por `id`.
     */
     'shared_tables' => [
         'migrations' => 'framework',
         'jobs' => 'framework',
         'job_batches' => 'framework',
         'failed_jobs' => 'framework',
+        'organizations' => 'raiz',
     ],
 
     /*

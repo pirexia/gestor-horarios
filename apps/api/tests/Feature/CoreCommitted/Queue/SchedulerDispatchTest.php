@@ -2,7 +2,7 @@
 
 use App\Support\Organization\ActiveOrganizations;
 use App\Support\Organization\ActiveOrganizationsUnavailable;
-use App\Support\Organization\DenyingActiveOrganizations;
+use App\Support\Organization\DatabaseActiveOrganizations;
 use App\Support\Organization\OrganizationContext;
 use App\Support\Queue\OrganizationDispatcher;
 use App\Support\Queue\OrganizationDispatchFailed;
@@ -62,10 +62,11 @@ it('REQ-CORE-010 · el recorrido con horarios_platform despacha un job por organ
         ->and(app(OrganizationContext::class)->hasContext())->toBeFalse();
 });
 
-it('REQ-CORE-010 · el enumerador por defecto de la aplicación (sin 0.8) deniega con el error tipado, no devuelve cero organizaciones', function () {
-    $this->app->bind(ActiveOrganizations::class, DenyingActiveOrganizations::class);
+it('REQ-CORE-010 · el enumerador de la aplicación, con credenciales sin BYPASSRLS, deniega con el error tipado, no devuelve cero organizaciones', function () {
+    $this->app->bind(ActiveOrganizations::class, DatabaseActiveOrganizations::class);
+    platformConnectionAsApp();
 
-    expect(fn () => app(ActiveOrganizations::class)->ids())->toThrow(ActiveOrganizationsUnavailable::class)
+    expect(fn () => app(ActiveOrganizations::class)->ids())->toThrow(ActiveOrganizationsUnavailable::class, 'BYPASSRLS')
         ->and(fn () => app(OrganizationDispatcher::class)->dispatchForEach(fn () => new ProbeOrganizationJob('record')))->toThrow(ActiveOrganizationsUnavailable::class)
         ->and($this->pendingJobs())->toBe([]);
 });

@@ -10,7 +10,7 @@ namespace App\Support\Organization;
  * Devuelve SOLO IDs internos, ordenados; ningún dato de negocio. Es la única vía legítima de recorrer organizaciones
  * (S-02) y se usa con `horarios_platform` (BYPASSRLS): con otra credencial la RLS de la raíz devolvería cero filas y el
  * planificador no haría nada en silencio, así que la implementación comprueba el atributo y lanza
- * {@see ActiveOrganizationsUnavailable}. En el 0.7 «activa» es toda fila de la raíz; el 0.8 (ADR-003) define los estados.
+ * {@see ActiveOrganizationsUnavailable}. «Activa» es solo el estado `activa` de `organizations` (ADR-003 §10, DEC-77).
  */
 interface ActiveOrganizations
 {

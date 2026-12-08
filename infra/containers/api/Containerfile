@@ -18,6 +18,10 @@ FROM docker.io/dunglas/frankenphp:1-php8.4-bookworm AS base
 # libzip).
 RUN install-php-extensions pdo_pgsql pgsql zip intl mbstring redis opcache pcntl
 
+# Las trazas de excepción no guardan los argumentos de las llamadas: entre ellos va la contraseña de la base de datos
+# cuando falla una conexión, y la filtraría un recolector de errores o un volcado que los serialice.
+RUN echo 'zend.exception_ignore_args=On' > "$PHP_INI_DIR/conf.d/zz-trazas-sin-argumentos.ini"
+
 WORKDIR /var/www/html
 
 # ---------------------------------------------------------------------------

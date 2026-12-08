@@ -127,6 +127,8 @@ const T17_SUPPORT_EXPECTED = [
     'app/Support/Health/RedisPing.php',
     'app/Support/Organization/BelongsToOrganization.php',
     'app/Support/Organization/Cache/OrganizationCacheGuard.php',
+    'app/Support/Organization/DatabaseActiveOrganizations.php',
+    'app/Support/Organization/DatabaseOrganizationResolver.php',
     'app/Support/Organization/OrganizationBuilder.php',
     'app/Support/Organization/OrganizationScope.php',
     'app/Support/Organization/PlatformActiveOrganizations.php',
