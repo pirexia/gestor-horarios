@@ -54,10 +54,11 @@ function closedPrivilegeList(): array
         'module_subscriptions' => ['horarios_app' => ['SELECT'], 'horarios_platform' => ['INSERT']],
         'module_subscriptions_id_seq' => ['horarios_platform' => ['USAGE']],
         // Auditoría (DEC-51): solo anexar, en el padre y en CADA partición, por su nombre.
-        'audit_logs' => ['horarios_app' => ['INSERT', 'SELECT']],
-        'audit_logs_2026' => ['horarios_app' => ['INSERT', 'SELECT']],
-        'audit_logs_2027' => ['horarios_app' => ['INSERT', 'SELECT']],
-        'audit_logs_2028' => ['horarios_app' => ['INSERT', 'SELECT']],
+        // Desde el 0.9 (DEC-116, issue #91) el INSERT es por columna, sin `id` ni `created_at` (ver más abajo).
+        'audit_logs' => ['horarios_app' => ['SELECT']],
+        'audit_logs_2026' => ['horarios_app' => ['SELECT']],
+        'audit_logs_2027' => ['horarios_app' => ['SELECT']],
+        'audit_logs_2028' => ['horarios_app' => ['SELECT']],
         'audit_logs_id_seq' => ['horarios_app' => ['USAGE']],
         // Catálogos compartidos: solo lectura y nadie usa sus secuencias.
         'modules' => ['horarios_app' => ['SELECT']],
@@ -85,6 +86,16 @@ function closedPrivilegeList(): array
     }
     foreach (['enabled', 'enabled_changed_at', 'updated_at'] as $column) {
         $list["module_subscriptions.{$column}"] = ['horarios_app' => ['UPDATE']];
+    }
+    foreach (['audit_logs', 'audit_logs_2026', 'audit_logs_2027', 'audit_logs_2028'] as $table) {
+        foreach (['organization_id', 'occurred_at', 'actor_type', 'actor_user_id', 'event', 'auditable_type', 'auditable_id', 'changes', 'context', 'request_id'] as $column) {
+            $list["{$table}.{$column}"] = ['horarios_app' => ['INSERT']];
+        }
+    }
+    // Fixtures auditables del 0.9 (solo tests): DML completo para la aplicación.
+    foreach (['audit_probe_items', 'audit_probe_lines'] as $probe) {
+        $list[$probe] = ['horarios_app' => PRIV_DML];
+        $list["{$probe}_id_seq"] = ['horarios_app' => ['USAGE']];
     }
     // Sonda del 0.7 (DEC-74): la plataforma traduce y enumera con ella (DEC-23), así que ambos roles tienen el DML completo.
     foreach (['probe_organizations', 'probe_parents', 'probe_children', 'probe_parent_links'] as $probe) {

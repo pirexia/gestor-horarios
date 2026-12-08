@@ -67,7 +67,7 @@ it('REQ-CORE-074 · las funciones de disparador son de horarios_owner, sin SECUR
 
     expect(array_column($functions, 'proname'))->toBe([
         'enforce_branch_timezone', 'enforce_organization_status_transition', 'reject_archived_organization_writes',
-        'reject_system_role_permission_writes', 'reject_system_role_writes',
+        'reject_system_role_permission_writes', 'reject_system_role_writes', 'set_audit_created_at',
     ]);
     foreach ($functions as $function) {
         expect($function->owner)->toBe('horarios_owner')->and($function->prosecdef)->toBeFalse()
