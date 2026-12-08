@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\ResolveOrganization;
 use Illuminate\Support\Facades\Route;
+use Tests\Fixtures\Http\ProbeAuditController;
 use Tests\Fixtures\Http\ProbeBranchController;
 use Tests\Fixtures\Http\ProbeParentController;
 
@@ -22,6 +23,13 @@ Route::prefix('api/_testing')->middleware(['api', ResolveOrganization::class])->
     // Tabla REAL del núcleo (paso 0.8, DEC-74; REQ-CORE-082).
     Route::get('/branches', [ProbeBranchController::class, 'index']);
     Route::get('/branches/{publicId}', [ProbeBranchController::class, 'show']);
+    // Auditoría sobre el *fixture* auditable (paso 0.9, spec §11.3).
+    Route::post('/audit/items', [ProbeAuditController::class, 'store']);
+    Route::patch('/audit/items/{publicId}', [ProbeAuditController::class, 'update']);
+    Route::get('/audit/items/{publicId}', [ProbeAuditController::class, 'show']);
+    Route::get('/audit/items/{publicId}/sensitive', [ProbeAuditController::class, 'sensitive']);
+    Route::get('/audit/items/{publicId}/unrecorded', [ProbeAuditController::class, 'unrecorded']);
+    Route::get('/audit/items/{publicId}/trail', [ProbeAuditController::class, 'trail']);
 });
 
 // Comprobación de que el proceso tiene APP_KEY y cifra (E2E con apps/api/.env oculto): sin organización, solo `api`.

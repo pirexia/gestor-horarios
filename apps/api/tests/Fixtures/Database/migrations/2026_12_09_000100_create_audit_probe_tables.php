@@ -20,6 +20,7 @@ return new class extends Migration
             $table->text('api_token')->nullable();      // declarado valor: lo redacta el patrón
             $table->integer('quantity')->default(0);    // valor, para increment()
             $table->text('status')->default('draft');   // valor, con DEFAULT de la base de datos
+            $table->text('sensitive_note')->nullable(); // oculto y sensible: lectura auditada (REQ-CORE-091)
             $table->timestampTz('deleted_at')->nullable();
             $table->timestampTz('created_at')->useCurrent();
             $table->timestampTz('updated_at')->useCurrent();
