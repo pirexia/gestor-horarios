@@ -3,8 +3,13 @@
 use App\Http\Middleware\ResolveOrganization;
 use App\Support\Audit\AuditRecorder;
 use App\Support\Audit\AuditUnavailable;
+use App\Support\Organization\OrganizationContext;
+use App\Support\Organization\TransactionAborted;
+use App\Support\Queue\Failed\SanitizedExceptionReporter;
 use Illuminate\Database\QueryException;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Tests\Fixtures\Http\TestingOrganizationState;
@@ -60,16 +65,16 @@ it('REQ-CORE-087 · el fallo queda en el registro técnico con la clase y el SQL
     );
 });
 
-it('REQ-CORE-087 · capturar la excepción dentro de la transacción no confirma el cambio', function () {
+it('REQ-CORE-087 · #95 · capturar la excepción dentro de la transacción no confirma el cambio y runFor() lanza', function () {
     $this->travelTo('2030-06-01 10:00:00+00');
 
-    inOrganization(FC_A, function (): void {
+    expect(fn () => inOrganization(FC_A, function (): void {
         try {
             $this->item->update(['name' => 'Cambiado sin rastro']);
         } catch (QueryException) {
             // quien captura no consigue confirmar: la transacción de PostgreSQL está abortada
         }
-    });
+    }))->toThrow(TransactionAborted::class);
 
     $this->travelBack();
     expect(committedNames())->toBe(['Original']);
@@ -97,46 +102,147 @@ it('REQ-CORE-087 · escribir un auditable por una conexión que no es la del con
         ->and(committedNames())->toBe(['Original']);
 });
 
-/*
- * H-03 del ADR-004 · CARACTERIZACIÓN, no contrato: documenta lo que HOY ocurre si el código captura una excepción SQL
- * dentro de `runFor()` y sigue. PostgreSQL deja la transacción abortada, el COMMIT se convierte en ROLLBACK sin que PDO
- * avise y `runFor()` devuelve el resultado como si hubiera guardado. Si se corrige `runFor()`, estos dos tests deben
- * cambiar.
- */
-it('H-03 · REQ-CORE-087 · tras capturar un error SQL dentro de runFor(), runFor() responde bien y no se ha guardado nada', function () {
+/** Provoca un error SQL y lo descarta: la transacción en curso queda abortada. */
+function swallowSqlError(): void
+{
+    try {
+        DB::statement('select 1 / 0');
+    } catch (QueryException) {
+        // capturada y descartada
+    }
+}
+
+function currentOrganizationSetting(): string
+{
+    return (string) DB::selectOne("select current_setting('app.organization_id', true) as v")->v;
+}
+
+// H-03 del ADR-004, issue #95 · `runFor()` nunca devuelve con éxito si su transacción quedó abortada: PostgreSQL
+// convertiría el COMMIT en ROLLBACK sin que PDO avise.
+
+it('#95 · REQ-CORE-087 · tras capturar un error SQL dentro de runFor(), runFor() lanza y no se ha guardado nada', function () {
+    Log::spy();
+
+    expect(fn () => inOrganization(FC_A, function (): string {
+        AuditItem::query()->create(['name' => 'valor-centinela']);
+        swallowSqlError();
+
+        return 'guardado';
+    }))->toThrow(function (TransactionAborted $e): void {
+        expect($e->getPrevious())->toBeNull()->and($e->getMessage())->not->toContain('select')->not->toContain('valor-centinela');
+    });
+
+    expect(committedNames())->toBe(['Original'])
+        ->and(AuditData::events(FC_A))->toBe(['created'])
+        ->and(DB::transactionLevel())->toBe(0)
+        ->and(app(OrganizationContext::class)->hasContext())->toBeFalse();
+    Log::shouldHaveReceived('error')->once()->withArgs(
+        fn (string $message, array $context) => $message === OrganizationContext::ABORTED_CATEGORY && $context === [
+            'event.category' => OrganizationContext::ABORTED_CATEGORY, 'organization_id' => FC_A, 'sqlstate' => '25P02',
+        ]
+    );
+});
+
+it('#95 · un error capturado dentro de una transacción anidada (punto de guardado revertido) no lanza y lo demás se guarda', function () {
     $result = inOrganization(FC_A, function (): string {
-        AuditItem::query()->create(['name' => 'Se perderá']);
+        AuditItem::query()->create(['name' => 'Antes']);
 
         try {
-            DB::statement('select 1 / 0');
+            DB::transaction(function (): void {
+                AuditItem::query()->create(['name' => 'Revertido']);
+                DB::statement('select 1 / 0');
+            });
         } catch (QueryException) {
-            // capturada y descartada
+            // el punto de guardado ya está revertido
         }
+
+        AuditItem::query()->create(['name' => 'Después']);
 
         return 'guardado';
     });
 
-    expect($result)->toBe('guardado')
-        ->and(committedNames())->toBe(['Original'])
-        ->and(AuditData::events(FC_A))->toBe(['created'])
+    expect($result)->toBe('guardado')->and(committedNames())->toBe(['Original', 'Antes', 'Después']);
+});
+
+it('#95 · capturar el error DENTRO de la transacción anidada no revierte su punto de guardado: runFor() lanza', function () {
+    expect(fn () => inOrganization(FC_A, function (): void {
+        AuditItem::query()->create(['name' => 'Se perderá']);
+        DB::transaction(fn () => swallowSqlError());
+    }))->toThrow(TransactionAborted::class)
+        ->and(committedNames())->toBe(['Original']);
+});
+
+it('#95 · runFor() anidado abortado: lanza, revierte solo lo suyo y la transacción exterior sigue sirviendo con su organización', function () {
+    inOrganization(FC_A, function (): void {
+        AuditItem::query()->create(['name' => 'Exterior antes']);
+
+        expect(fn () => inOrganization(OrganizationData::ORG_B, function (): void {
+            AuditItem::query()->create(['name' => 'Interior perdido']);
+            swallowSqlError();
+        }))->toThrow(TransactionAborted::class);
+
+        expect(app(OrganizationContext::class)->organizationId())->toBe(FC_A)
+            ->and(currentOrganizationSetting())->toBe((string) FC_A);
+        AuditItem::query()->create(['name' => 'Exterior después']);
+    });
+
+    expect(committedNames())->toBe(['Original', 'Exterior antes', 'Exterior después'])
+        ->and(inOrganization(OrganizationData::ORG_B, fn () => DB::table('audit_probe_items')->count()))->toBe(0);
+});
+
+it('#95 · con la transacción exterior ya abortada, un runFor() interior no tapa el error y el exterior lanza', function () {
+    $inner = null;
+    $outer = function () use (&$inner): void {
+        inOrganization(FC_A, function () use (&$inner): void {
+            swallowSqlError();
+
+            try {
+                inOrganization(OrganizationData::ORG_B, fn () => null);
+            } catch (Throwable $e) {
+                $inner = $e;
+            }
+        });
+    };
+
+    expect($outer)->toThrow(TransactionAborted::class);
+    expect($inner)->toBeInstanceOf(QueryException::class)->and((string) $inner->getCode())->toBe('25P02')
         ->and(DB::transactionLevel())->toBe(0);
 });
 
-it('H-03 · REQ-CORE-087 · por HTTP la petición responde 201 y no se ha guardado nada', function () {
+/** Registra `POST api/_testing/audit-abort` con la organización A y la acción dada. */
+function abortRoute(Closure $action): void
+{
     app(TestingOrganizationState::class)->set(FC_A);
-    Route::prefix('api/_testing')->middleware(['api', ResolveOrganization::class])->post('/audit-swallow', function () {
-        AuditItem::query()->create(['name' => 'Se perderá']);
+    Route::prefix('api/_testing')->middleware(['api', ResolveOrganization::class])->post('/audit-abort', $action);
+}
 
-        try {
-            DB::statement('select 1 / 0');
-        } catch (QueryException) {
-            // capturada y descartada
-        }
+it('#95 · REQ-CORE-087 · por HTTP, capturar un error SQL responde 500 y no se ha guardado nada', function () {
+    abortRoute(function () {
+        AuditItem::query()->create(['name' => 'Se perderá']);
+        swallowSqlError();
 
         return response()->json(['data' => 'guardado'], 201);
     });
 
-    $this->postJson('/api/_testing/audit-swallow')->assertCreated()->assertExactJson(['data' => 'guardado']);
+    $this->postJson('/api/_testing/audit-abort')->assertInternalServerError();
 
     expect(committedNames())->toBe(['Original'])->and(AuditData::events(FC_A))->toBe(['created']);
+});
+
+it('#95 · por HTTP, si el controlador lanza un error SQL, el original queda en el registro antes que la transacción abortada', function () {
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+        $logged[] = $event;
+    });
+    abortRoute(function () {
+        AuditItem::query()->create(['name' => 'Se perderá']);
+        DB::statement('select 1 / 0');
+    });
+
+    $this->postJson('/api/_testing/audit-abort')->assertInternalServerError();
+
+    $categories = array_map(fn (MessageLogged $e) => $e->context['event.category'] ?? $e->context['exception']::class, $logged);
+    expect($categories)->toBe([SanitizedExceptionReporter::CATEGORY, OrganizationContext::ABORTED_CATEGORY, TransactionAborted::class])
+        ->and($logged[0]->context['exception'])->toContain('22012')
+        ->and(committedNames())->toBe(['Original']);
 });

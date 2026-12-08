@@ -73,6 +73,22 @@ final class OrganizationCallQueuedHandler extends CallQueuedHandler
         return $command;
     }
 
+    /**
+     * La transacción se comprueba nada más terminar `handle()`: lo que `call()` hace después (bloqueo único, cadena,
+     * borrado de la fila) también usa la base de datos y, abortada, fallaría con un error opaco y con el trabajo marcado
+     * como borrado, sin liberarlo. Así sigue el camino normal de un trabajo que lanza (issue #95).
+     */
+    protected function dispatchThroughMiddleware(Job $job, $command)
+    {
+        $result = parent::dispatchThroughMiddleware($job, $command);
+
+        if ($this->context->hasContext()) {
+            $this->context->assertTransactionUsable();
+        }
+
+        return $result;
+    }
+
     /** @param  array<string, mixed>  $data */
     private function callWithContract(Job $job, array $data): void
     {

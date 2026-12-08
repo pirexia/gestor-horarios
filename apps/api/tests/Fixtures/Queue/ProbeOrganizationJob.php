@@ -8,6 +8,7 @@ use App\Support\Organization\OrganizationContext;
 use App\Support\Queue\OrganizationJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,8 @@ use Throwable;
  *  - record: anota el contexto que ve (organización, variable de PostgreSQL, nivel de transacción).
  *  - write: crea una fila de la tabla padre con `$value` como código.
  *  - write-and-fail: la crea y después lanza (REQ-CORE-039).
+ *  - write-and-swallow: la crea, provoca un error SQL, lo captura y termina bien (issue #95).
+ *  - write-and-swallow-in-savepoint: igual, pero el error ocurre en una transacción anidada que se revierte (issue #95).
  *  - leave-transaction: deja una transacción abierta (REQ-CORE-038).
  *  - platform: intenta resolver `pgsql_platform` (REQ-CORE-056).
  *  - resolver: intenta resolver `pgsql_resolver` (REQ-CORE-073, D-50).
@@ -54,6 +57,8 @@ final class ProbeOrganizationJob implements OrganizationJob, ShouldQueue
         match ($this->mode) {
             'write' => $this->write(),
             'write-and-fail' => $this->writeAndFail(),
+            'write-and-swallow' => $this->writeAndSwallow(),
+            'write-and-swallow-in-savepoint' => $this->writeAndSwallowInSavepoint(),
             'leave-transaction' => DB::beginTransaction(),
             'platform' => DB::connection('pgsql_platform')->selectOne('select 1'),
             'resolver' => DB::connection('pgsql_resolver')->selectOne('select 1'),
@@ -86,6 +91,28 @@ final class ProbeOrganizationJob implements OrganizationJob, ShouldQueue
         $this->write();
 
         throw new RuntimeException('fallo a medias de prueba');
+    }
+
+    private function writeAndSwallow(): void
+    {
+        $this->write();
+
+        try {
+            DB::statement('select 1 / 0');
+        } catch (QueryException) {
+            // capturada y descartada
+        }
+    }
+
+    private function writeAndSwallowInSavepoint(): void
+    {
+        $this->write();
+
+        try {
+            DB::transaction(fn () => DB::statement('select 1 / 0'));
+        } catch (QueryException) {
+            // el punto de guardado ya está revertido
+        }
     }
 
     private function uniqueFail(): void
