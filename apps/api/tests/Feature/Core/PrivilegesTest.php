@@ -50,6 +50,15 @@ function closedPrivilegeList(): array
         'role_permissions_id_seq' => ['horarios_app' => ['USAGE']],
         'role_assignments' => ['horarios_app' => ['DELETE', 'INSERT', 'SELECT']],
         'role_assignments_id_seq' => ['horarios_app' => ['USAGE']],
+        // Suscripciones (DEC-70, DEC-76): la plataforma da de alta (con la secuencia) y la organización solo activa.
+        'module_subscriptions' => ['horarios_app' => ['SELECT'], 'horarios_platform' => ['INSERT']],
+        'module_subscriptions_id_seq' => ['horarios_platform' => ['USAGE']],
+        // Auditoría (DEC-51): solo anexar, en el padre y en CADA partición, por su nombre.
+        'audit_logs' => ['horarios_app' => ['INSERT', 'SELECT']],
+        'audit_logs_2026' => ['horarios_app' => ['INSERT', 'SELECT']],
+        'audit_logs_2027' => ['horarios_app' => ['INSERT', 'SELECT']],
+        'audit_logs_2028' => ['horarios_app' => ['INSERT', 'SELECT']],
+        'audit_logs_id_seq' => ['horarios_app' => ['USAGE']],
         // Catálogos compartidos: solo lectura y nadie usa sus secuencias.
         'modules' => ['horarios_app' => ['SELECT']],
         'permissions' => ['horarios_app' => ['SELECT']],
@@ -73,6 +82,9 @@ function closedPrivilegeList(): array
     }
     foreach (['role_id', 'permission_id', 'scope', 'updated_at'] as $column) {
         $list["role_permissions.{$column}"] = ['horarios_app' => ['UPDATE']];
+    }
+    foreach (['enabled', 'enabled_changed_at', 'updated_at'] as $column) {
+        $list["module_subscriptions.{$column}"] = ['horarios_app' => ['UPDATE']];
     }
     // Sonda del 0.7 (DEC-74): la plataforma traduce y enumera con ella (DEC-23), así que ambos roles tienen el DML completo.
     foreach (['probe_organizations', 'probe_parents', 'probe_children', 'probe_parent_links'] as $probe) {
@@ -140,6 +152,16 @@ it('REQ-CORE-061 · el detector de privilegios rechaza una concesión de más a 
     'plataforma lee roles' => ['grant select on roles to horarios_platform', 'roles: horarios_platform'],
     'plataforma asigna roles' => ['grant insert on role_assignments to horarios_platform', 'role_assignments: horarios_platform'],
     'resolutor lee concesiones' => ['grant select on role_permissions to horarios_resolver', 'role_permissions: horarios_resolver'],
+    'aplicación da de alta suscripciones' => ['grant insert on module_subscriptions to horarios_app', 'module_subscriptions: horarios_app'],
+    'aplicación cambia el módulo de una suscripción' => ['grant update (module_id) on module_subscriptions to horarios_app', 'module_subscriptions.module_id: horarios_app'],
+    'plataforma lee suscripciones' => ['grant select on module_subscriptions to horarios_platform', 'module_subscriptions: horarios_platform'],
+    'plataforma sin la secuencia de suscripciones' => ['revoke usage on sequence module_subscriptions_id_seq from horarios_platform', 'module_subscriptions_id_seq: horarios_platform'],
+    'plataforma con otra secuencia del núcleo' => ['grant usage on sequence audit_logs_id_seq to horarios_platform', 'audit_logs_id_seq: horarios_platform'],
+    'aplicación actualiza la auditoría' => ['grant update on audit_logs to horarios_app', 'audit_logs: horarios_app'],
+    'aplicación borra de una partición' => ['grant delete on audit_logs_2027 to horarios_app', 'audit_logs_2027: horarios_app'],
+    'aplicación corrige una columna de una partición' => ['grant update (changes) on audit_logs_2026 to horarios_app', 'audit_logs_2026.changes: horarios_app'],
+    'partición sin privilegios' => ['revoke select, insert on audit_logs_2028 from horarios_app', 'audit_logs_2028: horarios_app'],
+    'plataforma lee la auditoría' => ['grant select on audit_logs to horarios_platform', 'audit_logs: horarios_platform'],
 ]);
 
 it('REQ-CORE-061 · el detector de privilegios rechaza una tabla nueva sin concesión explícita a un rol que no debe tenerla y detecta la que PUBLIC hereda', function () {
