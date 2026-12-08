@@ -5,6 +5,7 @@
 # servicio `e2e-seed`) y deja el manifiesto. Este script solo lanza los procesos de API con el router
 # tests/Fixtures/E2E/server.php y SE NIEGA a correr si recibe credenciales de owner o de plataforma (ADR-002 D1):
 #   - A:    HORARIOS_E2E_ORGANIZATION_ID = ID interno de A  (puerto E2E_PORT_A)
+#           y HORARIOS_E2E_ACTOR_USER_ID = usuario sintético que actúa (auditoría, paso 0.9); igual en B
 #   - B:    HORARIOS_E2E_ORGANIZATION_ID = ID interno de B  (puerto E2E_PORT_B)
 #   - sin variable (opcional, puerto E2E_PORT_NONE): la API que va detrás de la SPA; no tiene rutas de prueba.
 #
@@ -58,17 +59,18 @@ if [ ! -s "$E2E_MANIFEST" ]; then
     exit 1
 fi
 
-org_id() {
-    php -r '$m = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR); echo $m["organizations"][$argv[2]]["internalId"];' "$E2E_MANIFEST" "$1"
+# Campo de una organización del manifiesto: org_field <A|B> <campo>.
+org_field() {
+    php -r '$m = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR); echo $m["organizations"][$argv[2]][$argv[3]];' "$E2E_MANIFEST" "$1" "$2"
 }
 
 serve() {
     local port="$1"; shift
-    env -u HORARIOS_E2E_ORGANIZATION_ID "$@" php -S "${host}:${port}" -t public "$router" &
+    env -u HORARIOS_E2E_ORGANIZATION_ID -u HORARIOS_E2E_ACTOR_USER_ID "$@" php -S "${host}:${port}" -t public "$router" &
 }
 
-serve "$E2E_PORT_A" HORARIOS_E2E_ORGANIZATION_ID="$(org_id A)"
-serve "$E2E_PORT_B" HORARIOS_E2E_ORGANIZATION_ID="$(org_id B)"
+serve "$E2E_PORT_A" HORARIOS_E2E_ORGANIZATION_ID="$(org_field A internalId)" HORARIOS_E2E_ACTOR_USER_ID="$(org_field A actorUserId)"
+serve "$E2E_PORT_B" HORARIOS_E2E_ORGANIZATION_ID="$(org_field B internalId)" HORARIOS_E2E_ACTOR_USER_ID="$(org_field B actorUserId)"
 if [ -n "${E2E_PORT_NONE:-}" ]; then
     serve "$E2E_PORT_NONE"
 fi

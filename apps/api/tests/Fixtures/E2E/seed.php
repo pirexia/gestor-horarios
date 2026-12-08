@@ -15,11 +15,18 @@
 |
 | Además (0.8) crea A y B en la tabla REAL `organizations`, con los mismos ID internos, y sus `branches`: con
 | `pgsql_owner`, porque en el 0.8 ningún rol de la aplicación da de alta organizaciones (DEC-59).
+|
+| Auditoría (0.9, spec §11.3): un elemento del *fixture* auditable por organización, con un centinela sensible
+| sintético, y el usuario sintético que actuará en cada API.
 */
 
+use App\Support\Audit\AuditRegistry;
+use App\Support\Organization\OrganizationContext;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Fixtures\E2E\E2ESeedGuard;
+use Tests\Fixtures\Modules\Auditoria\Infrastructure\AuditoriaAudit;
+use Tests\Fixtures\Modules\Auditoria\Models\AuditItem;
 use Tests\Support\CoreData;
 use Tests\Support\OrganizationData;
 use Tests\Support\ProbeData;
@@ -74,6 +81,16 @@ foreach (['A' => [OrganizationData::ORG_A, ProbeData::SENTINEL_A], 'B' => [Organ
 }
 $app->make('db')->purge('pgsql_owner');
 
+AuditoriaAudit::register($app->make(AuditRegistry::class));
+$audit = [];
+foreach (['A' => [OrganizationData::ORG_A, 9101], 'B' => [OrganizationData::ORG_B, 9202]] as $key => [$id, $actorUserId]) {
+    $sensitive = 'CENTINELA-SINTETICO-SENSIBLE-'.$key;
+    $item = $app->make(OrganizationContext::class)->runFor($id, static fn () => AuditItem::query()->create([
+        'name' => 'Elemento de auditoría', 'sensitive_note' => $sensitive,
+    ]));
+    $audit[$key] = ['actorUserId' => $actorUserId, 'auditItem' => ['publicId' => $item->public_id, 'sensitive' => $sensitive]];
+}
+
 $manifest = ['organizations' => []];
 foreach (['A' => [ProbeData::ORG_A, ProbeData::SENTINEL_A], 'B' => [ProbeData::ORG_B, ProbeData::SENTINEL_B]] as $key => [$id, $sentinel]) {
     $parents = [];
@@ -86,7 +103,7 @@ foreach (['A' => [ProbeData::ORG_A, ProbeData::SENTINEL_A], 'B' => [ProbeData::O
         'sentinel' => $sentinel,
         'parents' => $parents,
         'branches' => $branches[$key],
-    ];
+    ] + $audit[$key];
 }
 
 if (file_put_contents($manifestPath, json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) === false) {
