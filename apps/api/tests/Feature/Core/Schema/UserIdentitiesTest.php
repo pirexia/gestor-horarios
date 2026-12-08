@@ -91,6 +91,18 @@ it('REQ-CORE-061 · horarios_app desvincula (borra) identidades de su organizaci
     });
 });
 
+it('REQ-CORE-061 · REQ-AUTH-006 · horarios_app no reapunta una identidad ni cambia su proveedor, tid u oid (DEC-91)', function () {
+    CoreData::seed('user_identities', UI_A, CoreData::identity($this->userA));
+
+    inOrganization(UI_A, function () {
+        $changes = ['user_id' => $this->otherUserA, 'provider' => 'local', 'entra_tenant_id' => '00000000-0000-4000-8000-00000000000b', 'entra_object_id' => UI_OTHER_OID];
+        foreach ($changes as $column => $value) {
+            expect(CoreData::state(fn () => DB::table('user_identities')->update([$column => $value])))->toBe('42501', $column);
+        }
+        expect(DB::table('user_identities')->value('user_id'))->toBe($this->userA);
+    });
+});
+
 it('REQ-CORE-074 · en una organización archivada no se vinculan, cambian ni desvinculan identidades', function () {
     CoreData::seed('user_identities', UI_A, CoreData::identity($this->userA));
     OrganizationData::setStatus(UI_A, 'archivada');

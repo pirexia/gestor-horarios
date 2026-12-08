@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\DB;
  * - `(entra_tenant_id, entra_object_id)` único en TODA la plataforma (DEC-68), de la lista cerrada de REQ-CORE-083.
  *   Las identidades `local` llevan ambos a `NULL`, que no colisionan.
  * - Lista de columnas CERRADA: sin material de credenciales (DEC-56).
- * - Con `DELETE` (desvincular es borrar; lo audita el 0.9). `UPDATE` por columna: nunca `id`, `public_id`,
- *   `organization_id` ni `created_at`.
+ * - Con `DELETE` (desvincular es borrar; lo audita el 0.9). `UPDATE` solo de `linked_at` y `updated_at`: el vínculo
+ *   (`user_id`, `provider`, `entra_tenant_id`, `entra_object_id`) es inmutable, porque reapuntarlo equivale a tomar la
+ *   cuenta (DEC-91).
  *
  * Expand puro: tabla nueva. Reversión: `down()`.
  */
@@ -43,8 +44,7 @@ return new class extends Migration
                     OR (provider = 'entra' AND entra_tenant_id IS NOT NULL AND entra_object_id IS NOT NULL)
                 );
 
-            GRANT UPDATE (user_id, provider, entra_tenant_id, entra_object_id, linked_at, updated_at)
-                ON user_identities TO horarios_app;
+            GRANT UPDATE (linked_at, updated_at) ON user_identities TO horarios_app;
             SQL);
     }
 

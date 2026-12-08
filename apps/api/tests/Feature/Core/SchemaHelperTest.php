@@ -100,6 +100,7 @@ it('REQ-CORE-063 · las tablas de la lista cerrada (role_permissions, module_sub
         ->and(RlsCatalog::WITHOUT_PUBLIC_ID)->toBe(OrganizationSchema::TABLES_WITHOUT_PUBLIC_ID);
 
     ProbeData::ownerSandbox(function () {
+        DB::statement('drop table role_permissions');   // la real: se recrea como sonda y la transacción se revierte
         OrganizationSchema::create('role_permissions', 'probe_organizations', fn (Blueprint $table) => $table->text('scope')->nullable());
         $hasPublicId = fn (string $table): bool => DB::selectOne("select count(*) as n from information_schema.columns where table_name = ? and column_name = 'public_id'", [$table])->n === 1;
         expect($hasPublicId('role_permissions'))->toBeFalse()

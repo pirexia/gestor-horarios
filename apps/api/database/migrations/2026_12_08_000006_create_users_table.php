@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  *   de las dos unicidades sin `organization_id` de la lista cerrada (REQ-CORE-083). La normalización la hace
  *   `App\Support\Email\EmailNormalizer`; el `CHECK` solo comprueba la forma.
  * - Lista de columnas CERRADA (REQ-CORE-072): sin material de credenciales (DEC-56).
- * - Sin `DELETE`. `UPDATE` por columna: nunca `id`, `public_id`, `organization_id` ni `created_at`.
+ * - Sin `DELETE`. `UPDATE` por columna: nunca `id`, `public_id`, `organization_id`, `created_at` ni `person_id` (el
+ *   vínculo con la persona es inmutable, DEC-91).
  *
  * Expand puro: tabla nueva. Reversión: `down()`.
  */
@@ -44,7 +45,7 @@ return new class extends Migration
                     AND strpos(email_normalized, '@') > 0
                 );
 
-            GRANT UPDATE (person_id, email, email_normalized, status, locale, updated_at) ON users TO horarios_app;
+            GRANT UPDATE (email, email_normalized, status, locale, updated_at) ON users TO horarios_app;
             SQL);
     }
 

@@ -41,11 +41,12 @@ it('REQ-AUTH-001 · una persona tiene como mucho un usuario', function () {
     });
 });
 
-it('REQ-AUTH-001 · un usuario no apunta a una persona de otra organización (FK compuesta), tampoco al actualizar', function () {
+it('REQ-AUTH-001 · un usuario no apunta a una persona de otra organización (FK compuesta) ni se reapunta después a otra (DEC-91)', function () {
     inOrganization(US_A, function () {
         expect(userState($this->personB))->toBe('23503')
             ->and(userState($this->personA))->toBe('ok')
-            ->and(CoreData::state(fn () => DB::table('users')->update(['person_id' => $this->personB])))->toBe('23503');
+            ->and(CoreData::state(fn () => DB::table('users')->update(['person_id' => $this->personB])))->toBe('42501')
+            ->and(CoreData::state(fn () => DB::table('users')->update(['person_id' => $this->otherPersonA])))->toBe('42501');
     });
 });
 
