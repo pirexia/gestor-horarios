@@ -37,7 +37,19 @@ return [
         'updated' => [],
         'deleted' => [],
         'restored' => [],
+        // Lectura sensible (REQ-CORE-091): solo la escribe `AuditRecorder::recordRead()`.
+        'read' => ['purpose' => 'code'],
     ],
+
+    /*
+    | Registro cerrado de finalidades de lectura sensible (spec 0.9 §5.4.1). Cada módulo añade las suyas (el primero, 1.14).
+    */
+    'purposes' => [],
+
+    /*
+    | Cupo de lecturas sensibles por usuario y organización, por minuto (DEC-114). Mínimo 1. Cifra operativa [A MEDIR].
+    */
+    'read_quota_per_minute' => env('AUDIT_READ_QUOTA_PER_MINUTE', 30),
 
     /*
     | Mapa de cobertura (DEC-118, REQ-CORE-058): toda tabla de organización y la raíz, con una o varias vías:

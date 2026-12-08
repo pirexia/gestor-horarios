@@ -34,8 +34,11 @@ final class AuditRegistry
     /** @var array<string, array<string, mixed>> por tabla */
     private array $coverage = [];
 
+    /** @var array<string, true> finalidades de lectura sensible */
+    private array $purposes = [];
+
     /**
-     * @param  array{types?: array<string, string>, events?: array<string, array<string, string>>, coverage?: array<string, array<string, mixed>>}  $config
+     * @param  array{types?: array<string, string>, events?: array<string, array<string, string>>, coverage?: array<string, array<string, mixed>>, purposes?: list<string>}  $config
      */
     public function __construct(array $config = [])
     {
@@ -48,6 +51,24 @@ final class AuditRegistry
         foreach ($config['coverage'] ?? [] as $table => $entry) {
             $this->registerCoverage($table, $entry);
         }
+        foreach ($config['purposes'] ?? [] as $purpose) {
+            $this->registerPurpose($purpose);
+        }
+    }
+
+    /** Finalidad de una lectura sensible (spec 0.9 §5.4.1): registro cerrado, la declara el endpoint. */
+    public function registerPurpose(string $purpose): void
+    {
+        if (! AuditChanges::isCode($purpose)) {
+            throw new InvalidArgumentException("Finalidad de lectura no válida: «{$purpose}».");
+        }
+
+        $this->purposes[$purpose] = true;
+    }
+
+    public function hasPurpose(string $purpose): bool
+    {
+        return isset($this->purposes[$purpose]);
     }
 
     /** @param  class-string<Model>|null  $model */

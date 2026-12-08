@@ -9,6 +9,7 @@ use App\Support\Time\SystemClock;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Events\TransactionRolledBack;
 
 /** Cableado de la auditoría en el contenedor (ADR-004 §1, §6 y §13). */
 final class AuditSupport
@@ -33,6 +34,10 @@ final class AuditSupport
         });
         $events->listen(CommandFinished::class, static function () use ($app): void {
             $app->make(AuditExecution::class)->finishCommand();
+        });
+        // Una reversión (también de un punto de guardado) puede llevarse la fila `read`: su testigo deja de valer.
+        $events->listen(TransactionRolledBack::class, static function () use ($app): void {
+            $app->make(AuditExecution::class)->forgetReads();
         });
     }
 }

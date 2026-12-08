@@ -24,6 +24,9 @@ final class AuditRecorder
 {
     public const FAILED_CATEGORY = 'audit.write_failed';
 
+    /** Código de la fila de lectura: solo lo escribe {@see self::recordRead()}. */
+    public const READ_EVENT = 'read';
+
     public function __construct(
         private readonly AuditRegistry $registry,
         private readonly AuditExecution $execution,
@@ -39,19 +42,44 @@ final class AuditRecorder
      */
     public function record(Model&Auditable $model, string $event, array $changes = [], array $context = []): void
     {
-        $id = $model->getKey();
-        if (! $model->exists || ! is_int($id)) {
-            throw new InvalidAuditData('Solo se registra un evento sobre un modelo guardado.');
+        if ($event === self::READ_EVENT) {
+            throw new InvalidAuditData('Una lectura se registra con recordRead(), no como evento explícito.');
         }
+        $id = $this->savedKey($model);
 
         $entry = $this->prepare($model->getConnection()->getName(), $this->registry->aliasFor($model), $event, AuditChanges::explicit($model, $changes), $context);
-
-        $organizationId = $model->getRawOriginal(OrganizationScope::COLUMN);
-        if ($organizationId !== null && (int) $organizationId !== $entry->organizationId) {
-            throw ForeignOrganizationRecord::onUpdate();
-        }
+        $this->assertSameOrganization($model, $entry);
 
         $this->write($entry, $id);
+    }
+
+    /**
+     * Lectura de datos sensibles (spec 0.9 §5.4, DEC-100, DEC-114 y DEC-121; ADR-004 §8; REQ-CORE-091). Se llama ANTES de
+     * leer los atributos y después de comprobar permiso y ámbito: sin usuario se deniega, luego se consume el cupo, se
+     * escribe la fila `read` (una por objeto, sin `changes`) y solo entonces los atributos quedan accesibles en esta
+     * ejecución. La finalidad la declara el endpoint, nunca el cliente.
+     *
+     * @throws SensitiveReadDenied sin usuario (403)
+     * @throws ReadQuotaExceeded cupo superado (429)
+     */
+    public function recordRead(Model&Auditable $model, string $purpose): void
+    {
+        $id = $this->savedKey($model);
+        if (! $this->registry->hasPurpose($purpose)) {
+            throw new InvalidAuditData("Finalidad de lectura fuera del registro de auditoría: «{$purpose}».");
+        }
+        $alias = $this->registry->aliasFor($model);
+
+        $entry = $this->prepare($model->getConnection()->getName(), $alias, self::READ_EVENT, [], ['purpose' => $purpose]);
+        $this->assertSameOrganization($model, $entry);
+
+        if ($entry->actorUserId === null) {
+            throw new SensitiveReadDenied;
+        }
+        app(ReadQuota::class)->consume($entry->organizationId, $entry->actorUserId, $alias);
+
+        $this->write($entry, $id);
+        $this->execution->rememberRead($alias, $id);
     }
 
     /**
@@ -151,6 +179,24 @@ final class AuditRecorder
             ->first($columns);
 
         return $row === null ? [] : (array) $row;
+    }
+
+    private function savedKey(Model $model): int
+    {
+        $id = $model->getKey();
+        if (! $model->exists || ! is_int($id)) {
+            throw new InvalidAuditData('Solo se registra un evento sobre un modelo guardado.');
+        }
+
+        return $id;
+    }
+
+    private function assertSameOrganization(Model $model, AuditEntry $entry): void
+    {
+        $organizationId = $model->getRawOriginal(OrganizationScope::COLUMN);
+        if ($organizationId !== null && (int) $organizationId !== $entry->organizationId) {
+            throw ForeignOrganizationRecord::onUpdate();
+        }
     }
 
     /**
