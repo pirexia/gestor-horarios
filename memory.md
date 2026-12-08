@@ -12,7 +12,7 @@
 
 ## Trabajo en curso
 
-**Paso 0.8, entrega 3** (2026-12-08): implementada y revisada en `feature/CORE-usuarios-roles-permisos`, código verificado en `b25bd74` (suite completa: 855 pasados, 7 omitidos; Pint y Larastan limpios). `db-reviewer` y `security-reviewer` sin medios ni superiores; los 5 bajos, corregidos. **Falta**: prueba de reversión de las migraciones `000003` a `000010` (la ejecuta el usuario), push, PR a `develop` e issues de los requisitos de seguridad para pasos posteriores.
+**Paso 0.8, entrega 3** (2026-12-08): implementada y revisada en `feature/CORE-usuarios-roles-permisos`, código verificado en `b25bd74` (suite completa: 855 pasados, 7 omitidos; Pint y Larastan limpios). `db-reviewer` y `security-reviewer` sin medios ni superiores; los 5 bajos, corregidos. Reversión de las migraciones `000003` a `000010` probada por el usuario sobre `horarios_test` (2026-12-08). **Falta**: PR a `develop`, su mezcla e issues de los requisitos de seguridad para pasos posteriores.
 
 Decisiones del usuario: **DEC-91** (vínculos de identidad inmutables) y `SyncRoleTemplates.php` añadido a la lista T-17. `modules` se adelantó de la entrega 4 por la FK de `permissions`.
 
@@ -26,7 +26,7 @@ Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstrui
 
 ## Siguiente paso concreto
 
-1. Cerrar la entrega 3: reversión, push, PR con `pr-check` y `espera-ci`.
+1. Cerrar la entrega 3: PR con `pr-check` y `espera-ci`.
 2. **Entrega 4 de 4**: `module_subscriptions`, `audit_logs` particionada, E2E del 0.8 (REQ-CORE-082) y cierre con `doc-precheck` y `doc-reviewer`.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. El `git push --delete` de `espera-ci` lo bloquea el gancho si el checkout está en `develop` (sin issue abierto).
