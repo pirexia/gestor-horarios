@@ -4,21 +4,21 @@
 
 ## Estado actual (cierre de sesión, 2026-12-08)
 
-- **Pasos 0.1 a 0.7 completados.** **0.8 en curso**: especificación, ADR-003, D-49 y D-50 (PR #72) y **entregas 1 y 2 de 4** (PR #76; PR #86, squash `803d8fb`, CI 8/8 con E2E real, 671 Pest y 7 omitidos en local) mezcladas en `develop`. Cierra #34 y #40.
+- **Pasos 0.1 a 0.7 completados.** **0.8 en curso**: especificación, ADR-003, D-49 y D-50 (PR #72) y **entregas 1, 2 y 3 de 4** (PR #76; #86, squash `803d8fb`; #87, squash `19ae714`, CI 8/8, 855 Pest y 7 omitidos en local) mezcladas en `develop`.
 - **Plataforma**: Node 26, PostgreSQL 19 en desarrollo y CI (D-43). Rama por defecto: `develop`. Tres roles de base de datos (`horarios_owner`, `horarios_app`, `horarios_platform`) y, desde el 0.8, un cuarto, `horarios_resolver` (D-50), con contraseñas solo en `.env`.
 - API en `apps/api` (Laravel 13, PHP 8.4); web en `apps/web` (Vue 3, TypeScript 6). `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); perfiles `worker` (worker y `scheduler`), `tools` y `e2e` (`e2e-seed` y `e2e-api`).
 - Comandos: `podman compose --profile tools run --no-deps --rm tools …` (sin `--no-deps` tumba contenedores); migraciones con `--database=pgsql_owner`; el perfil `e2e` y Pest comparten `horarios_test`.
-- Decisiones: `ADR-001`, `ADR-002` y `ADR-003` (aceptada; modifica ADR-002 D1 y §9). Specs: `docs/specs/0.7-…` (DEC-23 a 45) y `docs/specs/0.8-modelo-datos-nucleo.md` (APROBADA; DEC-46 a DEC-90; REQ-CORE-060 a 083, REQ-AUTH-001 a 006 y REQ-PERM-001 a 006). **D-49**: un correo = una organización. **D-50**: cuarto rol `horarios_resolver`.
+- Decisiones: `ADR-001`, `ADR-002` y `ADR-003` (aceptada; modifica ADR-002 D1 y §9). Specs: `docs/specs/0.7-…` (DEC-23 a 45) y `docs/specs/0.8-modelo-datos-nucleo.md` (APROBADA; DEC-46 a DEC-91; REQ-CORE-060 a 083, REQ-AUTH-001 a 006 y REQ-PERM-001 a 006). **D-49**: un correo = una organización. **D-50**: cuarto rol `horarios_resolver`.
 
 ## Trabajo en curso
 
-**Paso 0.8, entrega 3** (2026-12-08): implementada y revisada en `feature/CORE-usuarios-roles-permisos`, código verificado en `b25bd74` (suite completa: 855 pasados, 7 omitidos; Pint y Larastan limpios). `db-reviewer` y `security-reviewer` sin medios ni superiores; los 5 bajos, corregidos. Reversión de las migraciones `000003` a `000010` probada por el usuario sobre `horarios_test` (2026-12-08). **Falta**: PR a `develop`, su mezcla e issues de los requisitos de seguridad para pasos posteriores.
+**Paso 0.8, entrega 4** (2026-12-08): rama `feature/CORE-modulos-auditoria` creada desde `develop` (`19ae714`), solo con esta nota. Sin código todavía.
 
-Decisiones del usuario: **DEC-91** (vínculos de identidad inmutables) y `SyncRoleTemplates.php` añadido a la lista T-17. `modules` se adelantó de la entrega 4 por la FK de `permissions`.
+De la entrega 3: decisiones del usuario: **DEC-91** (vínculos de identidad inmutables) y `SyncRoleTemplates.php` añadido a la lista T-17. `modules` se adelantó de la entrega 4 por la FK de `permissions`.
 
 Para la entrega 4 y posteriores: `roles:sync-templates` termina con error si una organización no tiene sus 8 roles de sistema (los crea el 1.6; la spec no lo fija). Un fallo de conexión del comando no deja registro estructurado. #85 sigue abierto hasta la entrega 4.
 
-Pendientes que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82, #84 (1.6) y #85. Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
+Pendientes que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82, #84 (1.6) y #85. De la revisión de seguridad de la entrega 3 (`sev:media`): #88 (AUTH, 1.1, 1.2 y 1.4), #89 (PERM, 1.5 y 1.6) y #90 (auditoría, 0.9). Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
 
 Renovate (2026-12-08): #74 mezclado (`ab84cf1`) y #75 (`glob` v15) cerrado sin mezclar; los `overrides` de `js-beautify` siguen hasta que publique una versión con `glob` corregido. Sin comprobar que Renovate borre sus dos ramas.
 
@@ -26,8 +26,10 @@ Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstrui
 
 ## Siguiente paso concreto
 
-1. Cerrar la entrega 3: PR con `pr-check` y `espera-ci`.
-2. **Entrega 4 de 4**: `module_subscriptions`, `audit_logs` particionada, E2E del 0.8 (REQ-CORE-082) y cierre con `doc-precheck` y `doc-reviewer`.
+**Paso 0.8, entrega 4 de 4**, en la rama ya creada: `module_subscriptions`, `audit_logs` particionada, E2E del 0.8 (REQ-CORE-082) y cierre con `doc-precheck` y `doc-reviewer`.
+1. Lanzar `explorer` para el briefing (REQ-CORE-076 a 079, 081 y 082 según la spec) y leer #85.
+2. `implementer` por tramos, `db-reviewer` y `security-reviewer`; la reversión de migraciones la ejecuta el usuario.
+3. Recalcular el resumen de `docs/metricas-agentes.md` al cerrar el paso.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. El `git push --delete` de `espera-ci` lo bloquea el gancho si el checkout está en `develop` (sin issue abierto).
 
