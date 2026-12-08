@@ -22,6 +22,13 @@ Registro del gasto de cada subagente, para calibrar el tamaño de los tramos de 
 | 0.8 | `security-reviewer` | Entrega 2, segunda ronda (reanudación) | 38105 | 5 | 0,9 | 7621 | 1 bajo previo |
 | 0.8 | `janitor` | Entrega 2, dos issues | 51503 | 2 | 1,4 | 25752 | #84 y #85 |
 | 0.8 | `verificador` | Entrega 2, suite completa | 27459 | 8 | 3,3 | 3432 | 671 pasados, 7 omitidos |
+| 0.8 | `explorer` | Entrega 3, briefing | 156438 | 28 | 3,7 | 5587 | Detecta dependencia de `modules` |
+| 0.8 | `implementer` | Entrega 3, tramo 1 | 231679 | 23 | 10,0 | 10073 | 780 pasados, 7 omitidos |
+| 0.8 | `implementer` | Entrega 3, tramo 2 | 242254 | 37 | 11,7 | 6547 | 808 pasados, 7 omitidos (Core) |
+| 0.8 | `implementer` | Entrega 3, tramo 3 | 190713 | 28 | 6,5 | 6811 | 849 pasados, 7 omitidos |
+| 0.8 | `db-reviewer` | Entrega 3 | 133658 | 16 | 1,4 | 8354 | 3 bajos |
+| 0.8 | `security-reviewer` | Entrega 3 | 152054 | 18 | 2,0 | 8447 | 2 bajos y requisitos posteriores |
+| 0.8 | `implementer` | Entrega 3, correcciones (reanudación) | 217000 | 6 | 4,0 | 36167 | 855 pasados, 7 omitidos |
 
 ## Resumen por tipo de agente
 

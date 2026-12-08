@@ -12,11 +12,13 @@
 
 ## Trabajo en curso
 
-**Paso 0.8, entrega 3** (2026-12-08): rama `feature/CORE-usuarios-roles-permisos` creada desde `develop` (`ab84cf1`), solo con esta nota. Sin código todavía.
+**Paso 0.8, entrega 3** (2026-12-08): implementada y revisada en `feature/CORE-usuarios-roles-permisos`, código verificado en `b25bd74` (suite completa: 855 pasados, 7 omitidos; Pint y Larastan limpios). `db-reviewer` y `security-reviewer` sin medios ni superiores; los 5 bajos, corregidos. **Falta**: prueba de reversión de las migraciones `000003` a `000010` (la ejecuta el usuario), push, PR a `develop` e issues de los requisitos de seguridad para pasos posteriores.
 
-Decisiones del usuario en la entrega 2: DEC-62 precisada (zona con forma `Área/Lugar` o `UTC`) y `UPDATE` por columna (DEC-73), criterio para las entregas 3 y 4.
+Decisiones del usuario: **DEC-91** (vínculos de identidad inmutables) y `SyncRoleTemplates.php` añadido a la lista T-17. `modules` se adelantó de la entrega 4 por la FK de `permissions`.
 
-Pendientes registrados que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82 (entrega 1), #84 (concurrencia del cambio de estado, 1.6) y #85 (entregas 3 y 4). Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
+Para la entrega 4 y posteriores: `roles:sync-templates` termina con error si una organización no tiene sus 8 roles de sistema (los crea el 1.6; la spec no lo fija). Un fallo de conexión del comando no deja registro estructurado. #85 sigue abierto hasta la entrega 4.
+
+Pendientes que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82, #84 (1.6) y #85. Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
 
 Renovate (2026-12-08): #74 mezclado (`ab84cf1`) y #75 (`glob` v15) cerrado sin mezclar; los `overrides` de `js-beautify` siguen hasta que publique una versión con `glob` corregido. Sin comprobar que Renovate borre sus dos ramas.
 
@@ -24,11 +26,8 @@ Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstrui
 
 ## Siguiente paso concreto
 
-**Paso 0.8, entrega 3 de 4: usuarios, identidades, roles y permisos** (plantillas de rol y comando de sincronización), en la rama ya creada.
-1. Leer #85 y lanzar `explorer` para el briefing; el rango de requisitos se toma de la spec (previsiblemente REQ-AUTH-001 a 006 y REQ-PERM-001 a 006).
-2. `implementer` en tramos secuenciales; después `verificador`, `db-reviewer` y `security-reviewer` sobre el diff, y PR con `pr-check`.
-3. La reversión de migraciones la ejecuta el usuario con el comando preparado.
-4. Queda la entrega 4 (módulos, `audit_logs` particionada, E2E del 0.8 y cierre con `doc-precheck` y `doc-reviewer`).
+1. Cerrar la entrega 3: reversión, push, PR con `pr-check` y `espera-ci`.
+2. **Entrega 4 de 4**: `module_subscriptions`, `audit_logs` particionada, E2E del 0.8 (REQ-CORE-082) y cierre con `doc-precheck` y `doc-reviewer`.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. El `git push --delete` de `espera-ci` lo bloquea el gancho si el checkout está en `develop` (sin issue abierto).
 
