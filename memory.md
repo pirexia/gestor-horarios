@@ -2,9 +2,9 @@
 
 > Se actualiza tras cada hito y al cerrar cada sesión (`CLAUDE.md §2`).
 
-## Estado actual (cierre de sesión, 2026-12-07)
+## Estado actual (2026-12-08)
 
-- **Pasos 0.1 a 0.7 completados.** **0.8 en curso**: especificación, ADR-003, D-49 y D-50 (PR #72) y **entrega 1 de 4, cimientos de esquema** (PR #76, squash `db18193`; CI 8/8 con E2E real; 472/472 Pest) mezcladas en `develop`.
+- **Pasos 0.1 a 0.7 completados.** **0.8 en curso**: especificación, ADR-003, D-49 y D-50 (PR #72), **entrega 1 de 4** (PR #76) mezcladas en `develop`; **entrega 2 de 4** (organización, branches y personas) terminada en `feature/CORE-organizaciones-branches-personas`, pendiente de PR.
 - **Plataforma**: Node 26, PostgreSQL 19 en desarrollo y CI (D-43). Rama por defecto: `develop`. Tres roles de base de datos (`horarios_owner`, `horarios_app`, `horarios_platform`) y, desde el 0.8, un cuarto, `horarios_resolver` (D-50), con contraseñas solo en `.env`.
 - API en `apps/api` (Laravel 13, PHP 8.4); web en `apps/web` (Vue 3, TypeScript 6). `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); perfiles `worker` (worker y `scheduler`), `tools` y `e2e` (`e2e-seed` y `e2e-api`).
 - Comandos: `podman compose --profile tools run --no-deps --rm tools …` (sin `--no-deps` tumba contenedores); migraciones con `--database=pgsql_owner`; el perfil `e2e` y Pest comparten `horarios_test`.
@@ -12,15 +12,15 @@
 
 ## Trabajo en curso
 
-**Ninguno a medias.** Pendientes registrados que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003. Issues `sev:baja` de la entrega 1: #77 a #82. PR de Renovate abiertos **sin revisar**: #74 (menores y parches) y #75 (`glob` v15, salto mayor; `glob` tiene `overrides` por las alertas de Dependabot). Quien tenga el volumen de PostgreSQL ya creado añade `HORARIOS_RESOLVER_PASSWORD` a `.env` y repite `init-roles.sh` (SYSADMIN §5); el contenedor `horarios-postgres` puede mostrar el script antiguo hasta recrearse.
+**Paso 0.8, entrega 2** (2026-12-08): commits `67c5500`, `02f7534` y `24122e6` más el de cierre. `db-reviewer` y `security-reviewer` (dos rondas, sin hallazgos medios o superiores abiertos) y reversión de las tres migraciones probada por el usuario sobre `horarios_test`. Queda: push, PR a `develop` (cierra #34 y #40), CI y mezcla cuando el usuario lo ordene. Las migraciones del 0.8 no están aplicadas en la base de desarrollo `horarios`.
+
+Decisiones del usuario (2026-12-08): DEC-62 precisada (zona con forma `Área/Lugar` o `UTC`) y `UPDATE` por columna en `branches` y `people` (DEC-73), criterio para las entregas 3 y 4.
+
+Pendientes registrados que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82 (entrega 1), #84 (concurrencia del cambio de estado, 1.6) y #85 (entregas 3 y 4). Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios. PR de Renovate #74 (menores y parches) y #75 (`glob` v15, salto mayor; `glob` tiene `overrides`): CI 8/8 en verde el 2026-12-08, sin mezclar. Quien tenga el volumen de PostgreSQL ya creado añade `HORARIOS_RESOLVER_PASSWORD` a `.env` y repite `init-roles.sh` (SYSADMIN §5); quien tenga la imagen de la API construida, la reconstruye.
 
 ## Siguiente paso concreto
 
-**Paso 0.8, entrega 2 de 4: organización, branches y personas**, en sesión nueva (CLAUDE.md §2: leer, resumir en 5 líneas y esperar confirmación):
-1. Rama `feature/CORE-organizaciones-branches-personas` desde `develop` (cada comando de git que cambie estado se pide con formulario).
-2. `implementer` contra la spec `0.8` y `ADR-003`: `organizations` con estados y disparadores (transiciones, solo escritura en `archivada` con `horarios_owner` exento, `en_purga` solo desde `archivada`), `branches` (código inmutable por privilegio de columna, único parcial, zona IANA), `people`, resolutor real de `public_id` con `horarios_resolver` y su comando de consola (#34, #40), y lo pendiente de REQ-CORE-060, 061, 064 y 073. El rango exacto de requisitos se toma de la spec, no de esta nota.
-3. Después `test-writer`, `verificador`, `db-reviewer` y `security-reviewer` sobre el diff, PR con `pr-check`.
-4. Quedan la entrega 3 (usuarios y permisos, plantillas de rol y sincronización) y la 4 (módulos, `audit_logs` particionada, E2E del 0.8 y cierre con `doc-precheck` y `doc-reviewer`).
+Mezclado el PR de la entrega 2: **paso 0.8, entrega 3 de 4: usuarios, identidades, roles y permisos** (plantillas de rol y comando de sincronización), en sesión nueva y rama `feature/CORE-…` desde `develop`. Antes, briefing con `explorer`; el rango de requisitos se toma de la spec. Leer #85. Después, la entrega 4 (módulos, `audit_logs` particionada, E2E del 0.8 y cierre con `doc-precheck` y `doc-reviewer`).
 
 Nota de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla ordenada por el usuario la ejecuta la sesión.
 

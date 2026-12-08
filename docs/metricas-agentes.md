@@ -18,6 +18,10 @@ Registro del gasto de cada subagente, para calibrar el tamaño de los tramos de 
 | 0.8 | `db-reviewer` | Entrega 2 | 167187 | 14 | 1,6 | 11942 | 2 medios, 2 bajos |
 | 0.8 | `security-reviewer` | Entrega 2 | 181441 | 22 | 2,1 | 8247 | 1 medio, 3 bajos |
 | 0.8 | `implementer` | Entrega 2, correcciones (reanudación) | 58718 | 9 | 7,1 | 6524 | Tokens como delta; llamadas y minutos, los del aviso |
+| 0.8 | `db-reviewer` | Entrega 2, segunda ronda (reanudación) | 32758 | 4 | 0,6 | 8190 | Sin hallazgos nuevos |
+| 0.8 | `security-reviewer` | Entrega 2, segunda ronda (reanudación) | 38105 | 5 | 0,9 | 7621 | 1 bajo previo |
+| 0.8 | `janitor` | Entrega 2, dos issues | 51503 | 2 | 1,4 | 25752 | #84 y #85 |
+| 0.8 | `verificador` | Entrega 2, suite completa | 27459 | 8 | 3,3 | 3432 | 671 pasados, 7 omitidos |
 
 ## Resumen por tipo de agente
 
