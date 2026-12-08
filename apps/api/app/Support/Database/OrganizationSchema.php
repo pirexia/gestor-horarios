@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Ayudante de migración de tablas de organización (ADR-002 §3-§5, REQ-CORE-035; ADR-003 §4, §5, §7 y §12).
@@ -334,6 +335,38 @@ final class OrganizationSchema
     public static function drop(string $table): void
     {
         DB::connection()->getSchemaBuilder()->dropIfExists($table);
+    }
+
+    /**
+     * {@see self::drop()} para el `down()` de una tabla cuyas filas no se pueden perder (rastro de auditoría, INV-003):
+     * solo borra si ni la tabla ni sus particiones tienen almacenamiento (`pg_relation_size`). No sirve `count(*)`: con RLS
+     * forzada y sin contexto el propietario ve cero filas. El bloqueo exclusivo (de la tabla raíz si es una partición)
+     * impide que entre una fila entre la comprobación y el borrado. Es conservador: también se niega si las filas se
+     * insertaron y se revirtieron o borraron y el espacio no se ha liberado.
+     */
+    public static function dropIfWithoutStorage(string $table): void
+    {
+        DB::transaction(static function () use ($table): void {
+            $found = DB::selectOne(
+                'select coalesce(pg_partition_root(to_regclass(?)), to_regclass(?))::text as root',
+                [$table, $table],
+            )?->root;
+            if ($found === null) {
+                return;
+            }
+            DB::statement("LOCK TABLE {$found} IN ACCESS EXCLUSIVE MODE");
+
+            $bytes = (int) DB::selectOne(
+                'select pg_relation_size(t.oid) + coalesce((select sum(pg_relation_size(p.relid)) from pg_partition_tree(t.oid) p where p.relid <> t.oid), 0) as bytes
+                 from (select to_regclass(?) as oid) t',
+                [$table],
+            )?->bytes;
+            if ($bytes > 0) {
+                throw new RuntimeException("No se borra «{$table}»: tiene datos almacenados ({$bytes} bytes). El rastro de auditoría no se destruye con una reversión: revierte el código y deja el esquema (RUNBOOK.md).");
+            }
+
+            self::drop($table);
+        });
     }
 
     /**

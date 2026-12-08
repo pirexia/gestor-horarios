@@ -10,7 +10,7 @@ use Illuminate\Database\Migrations\Migration;
  * UTC con desplazamiento explícito. Cada versión deja creadas las del año en curso y del siguiente: un año nuevo es una
  * migración nueva.
  *
- * Expand puro: partición nueva. Reversión: `down()` (borra la partición y sus filas).
+ * Expand puro: partición nueva. Reversión: `down()` (borra la partición vacía; se niega si tiene datos almacenados).
  */
 return new class extends Migration
 {
@@ -21,6 +21,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        OrganizationSchema::drop('audit_logs_2026');
+        OrganizationSchema::dropIfWithoutStorage('audit_logs_2026');
     }
 };

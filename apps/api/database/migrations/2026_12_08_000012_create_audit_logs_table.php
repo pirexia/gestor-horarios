@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  * - Sin FK al actor ni al objeto (DEC-63): el rastro sobrevive a la anonimización. Nada referencia esta tabla.
  * - Los índices se crean en el padre ANTES de las particiones: cada una los hereda.
  *
- * Expand puro: tabla nueva. Reversión: `down()` (arrastra las particiones que queden).
+ * Expand puro: tabla nueva. Reversión: `down()` (arrastra las particiones que queden; se niega si alguna tiene datos almacenados).
  */
 return new class extends Migration
 {
@@ -49,6 +49,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        OrganizationSchema::drop('audit_logs');
+        OrganizationSchema::dropIfWithoutStorage('audit_logs');
     }
 };

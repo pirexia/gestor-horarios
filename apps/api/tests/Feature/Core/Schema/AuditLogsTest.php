@@ -286,3 +286,47 @@ it('REQ-CORE-079 · ningún rol de la aplicación puede crear tablas ni particio
         });
     }
 });
+
+/** Ejecuta el `down()` de una migración de auditoría (solo dentro de un `ownerSandbox`, que lo revierte). */
+function auditMigrationDown(string $file): void
+{
+    (require base_path("database/migrations/{$file}.php"))->down();
+}
+
+const AL_DOWN_PARENT = '2026_12_08_000012_create_audit_logs_table';
+const AL_DOWN_PARTITIONS = [
+    'audit_logs_2026' => '2026_12_08_000013_create_audit_logs_2026_partition',
+    'audit_logs_2027' => '2026_12_08_000014_create_audit_logs_2027_partition',
+    'audit_logs_2028' => '2026_12_08_000015_create_audit_logs_2028_partition',
+];
+
+it('REQ-CORE-079 · el down() de las migraciones de auditoría se niega a borrar lo que tiene almacenamiento, aunque el propietario sin contexto cuente cero filas', function (int $year) {
+    ProbeData::ownerSandbox(function () use ($year) {
+        // El almacenamiento que dejan otros tests no se libera al revertir: se parte de particiones vacías (también se revierte).
+        DB::statement('truncate audit_logs');
+        ProbeData::context(AL_A);
+        DB::table('audit_logs')->insert(CoreData::auditLog(['organization_id' => AL_A, 'occurred_at' => "{$year}-06-01 10:00:00+00"]));
+        ProbeData::context(null);
+        expect(DB::table('audit_logs')->count())->toBe(0);
+
+        $partition = "audit_logs_{$year}";
+        foreach ([AL_DOWN_PARTITIONS[$partition] => $partition, AL_DOWN_PARENT => 'audit_logs'] as $file => $table) {
+            expect(fn () => auditMigrationDown($file))->toThrow(RuntimeException::class, "No se borra «{$table}»");
+        }
+        expect(auditPartitions('pgsql_owner'))->toBe(AL_PARTITIONS);
+    });
+})->with([2026, 2027, 2028]);
+
+it('REQ-CORE-079 · el down() de las migraciones de auditoría borra particiones y tabla sin almacenamiento', function () {
+    ProbeData::ownerSandbox(function () {
+        DB::statement('truncate audit_logs');
+
+        foreach (array_reverse(AL_DOWN_PARTITIONS) as $file) {
+            auditMigrationDown($file);
+        }
+        expect(auditPartitions('pgsql_owner'))->toBe([]);
+
+        auditMigrationDown(AL_DOWN_PARENT);
+        expect(DB::selectOne("select to_regclass('audit_logs')::text as name")->name)->toBeNull();
+    });
+});
