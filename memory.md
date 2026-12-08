@@ -13,7 +13,7 @@
 
 ## Trabajo en curso
 
-**Paso 0.9** (2026-12-08): rama `feature/CORE-auditoria-i18n` desde `develop` (`971970e`). Especificación `docs/specs/0.9-auditoria-i18n.md` **APROBADA** y enmendada por **ADR-004 ACEPTADA** (REQ-CORE-057, 058 y 084 a 099; DEC-92 a DEC-120; 4 entregas; paso crítico). #90 seguirá abierto hasta los pasos 1.1 a 1.5 (spec §5.9); #91 entra en la entrega 1, junto con el issue de `toBase()` en T-17 (encargado a `janitor`: comprobar su número). **Sin código todavía**; solo documentación, sin PR.
+**Paso 0.9** (2026-12-08): rama `feature/CORE-auditoria-i18n` desde `develop` (`971970e`). Especificación `docs/specs/0.9-auditoria-i18n.md` **APROBADA** y enmendada por **ADR-004 ACEPTADA** (REQ-CORE-057, 058 y 084 a 099; DEC-92 a DEC-120; 4 entregas; paso crítico). #90 seguirá abierto hasta los pasos 1.1 a 1.5 (spec §5.9); #91 entra en la entrega 1, junto con #94 (`sev:media`: T-17 no prohíbe `toBase()`). **Sin código todavía**; solo documentación, sin PR.
 
 Pendientes para pasos posteriores: `roles:sync-templates` termina con error si una organización no tiene sus 8 roles de sistema (los crea el 1.6) y un fallo de conexión no deja registro estructurado. P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82, #84 (1.6), #91 (0.9) y #92 (1.1). `sev:media`: #88 (AUTH, 1.1, 1.2 y 1.4), #89 (PERM, 1.5 y 1.6) y #90 (auditoría, 0.9). Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
 
