@@ -8,7 +8,7 @@ use Tests\Support\ProbeGrants;
 
 /**
  * Raíz de organizaciones de SONDA (DEC-23, REQ-CORE-020): solo existe en tests. Con `public_id` ULID y la política de
- * la raíz (`id = contexto`). El 0.8 la sustituye por la tabla real `organizations`. NO es la tabla real.
+ * la raíz (`id = contexto`). Se conserva tras el 0.8 para probar el mecanismo (DEC-74). NO es la tabla real `organizations`.
  */
 return new class extends Migration
 {
@@ -19,7 +19,7 @@ return new class extends Migration
             $table->text('name');
             $table->timestampTz('created_at')->useCurrent();
             $table->timestampTz('updated_at')->useCurrent();
-        });
+        }, publicId: false);
         DB::statement("alter table probe_organizations add constraint probe_organizations_public_id_ulid check (public_id ~ '^[0-9A-HJKMNP-TV-Z]{26}\$')");
         ProbeGrants::grant('probe_organizations');
     }

@@ -12,6 +12,8 @@ Registro del gasto de cada subagente, para calibrar el tamaño de los tramos de 
 
 | Paso | Agente | Tramo / pasada | Tokens | Llamadas | Min | Tok/llamada | Notas |
 |------|--------|----------------|-------:|---------:|----:|------------:|-------|
+| 0.8 | `explorer` | Entrega 2, briefing | 150613 | 13 | 2,8 | 11586 | |
+| 0.8 | `implementer` | Entrega 2, tramo 1 (`organizations`) | 269343 | 30 | 11,7 | 8978 | Reversión sin probar: comando denegado por permisos |
 
 ## Resumen por tipo de agente
 

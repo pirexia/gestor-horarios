@@ -5,15 +5,15 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\ProbeData;
 use Tests\Support\RlsCatalog;
 
-// Paso 0.8 · Entrega 1 · Privilegios explícitos y cuarto rol (INV-001, INV-015). REQ-CORE-061 en lo que NO depende de
-// `organizations` (la raíz y sus privilegios por columna llegan con la entrega 2). Spec §5.3 y §5.6; ADR-003 §7 y §8.
+// Paso 0.8 · Privilegios explícitos y cuarto rol (INV-001, INV-015). REQ-CORE-061, con la raíz `organizations` y sus
+// privilegios por columna (DEC-59, DEC-75, DEC-76). Spec §5.1, §5.3 y §5.6; ADR-003 §7 y §8.
 // El detector se prueba con sabotajes en tablas y valores por defecto malos, dentro de una transacción que se revierte.
 
 const PRIV_DML = ['DELETE', 'INSERT', 'SELECT', 'UPDATE'];
 
 /**
  * LISTA CERRADA de privilegios sobre el esquema migrado de pruebas (spec §5.6 y la sonda del 0.7). Escrita aquí a propósito:
- * si una migración concede de más (o de menos), el test lo dice. La entrega 2 añade las tablas del núcleo.
+ * si una migración concede de más (o de menos), el test lo dice. Las demás tablas del núcleo se añaden al crearse.
  *
  * @return array<string, array<string, list<string>>>
  */
@@ -27,6 +27,14 @@ function closedPrivilegeList(): array
         'migrations' => ['horarios_app' => ['SELECT'], 'horarios_platform' => ['SELECT']],
         'jobs_id_seq' => ['horarios_app' => ['USAGE']],
         'failed_jobs_id_seq' => ['horarios_app' => ['USAGE']],
+        // Raíz: privilegios de tabla solo de lectura para la aplicación y el resto por columna; nadie usa su secuencia.
+        'organizations' => ['horarios_app' => ['SELECT']],
+        'organizations.id' => ['horarios_platform' => ['SELECT'], 'horarios_resolver' => ['SELECT']],
+        'organizations.status' => ['horarios_platform' => ['SELECT']],
+        'organizations.public_id' => ['horarios_resolver' => ['SELECT']],
+        'organizations.name' => ['horarios_app' => ['UPDATE']],
+        'organizations.default_locale' => ['horarios_app' => ['UPDATE']],
+        'organizations.updated_at' => ['horarios_app' => ['UPDATE']],
     ];
     // Sonda del 0.7 (DEC-74): la plataforma traduce y enumera con ella (DEC-23), así que ambos roles tienen el DML completo.
     foreach (['probe_organizations', 'probe_parents', 'probe_children', 'probe_parent_links'] as $probe) {
@@ -58,6 +66,10 @@ it('REQ-CORE-061 · el detector de privilegios rechaza una concesión de más a 
     'plataforma con la secuencia de colas' => ['grant usage on sequence jobs_id_seq to horarios_platform', 'jobs_id_seq: horarios_platform'],
     'resolutor con una secuencia' => ['grant usage on sequence probe_parents_id_seq to horarios_resolver', 'probe_parents_id_seq: horarios_resolver'],
     'falta algo esperado' => ['revoke delete on jobs from horarios_platform', 'jobs: horarios_platform'],
+    'aplicación cambia el estado' => ['grant update (status) on organizations to horarios_app', 'organizations.status: horarios_app'],
+    'aplicación inserta organizaciones' => ['grant insert on organizations to horarios_app', 'organizations: horarios_app'],
+    'resolutor lee el nombre' => ['grant select (name) on organizations to horarios_resolver', 'organizations.name: horarios_resolver'],
+    'plataforma lee toda la raíz' => ['grant select on organizations to horarios_platform', 'organizations: horarios_platform'],
 ]);
 
 it('REQ-CORE-061 · el detector de privilegios rechaza una tabla nueva sin concesión explícita a un rol que no debe tenerla y detecta la que PUBLIC hereda', function () {

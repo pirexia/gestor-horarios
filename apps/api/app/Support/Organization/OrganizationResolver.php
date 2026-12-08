@@ -7,8 +7,8 @@ namespace App\Support\Organization;
 /**
  * Traduce el identificador público de una organización (ULID, DEC-21) a su ID interno (DEC-23).
  *
- * El núcleo solo conoce esta interfaz. En el paso 0.7 la implementa una tabla de sonda de los tests; el 0.8 la
- * sustituirá por la tabla real `organizations` sin tocar los comandos. Devuelve `null` si no existe.
+ * El núcleo solo conoce esta interfaz. La aplicación usa {@see DatabaseOrganizationResolver} sobre `organizations`; los
+ * tests de mecanismo, una tabla de sonda. Devuelve `null` si no existe.
  */
 interface OrganizationResolver
 {

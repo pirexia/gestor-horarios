@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,6 +23,17 @@ final class RlsCatalog
 
     public const POLICY = 'organization_isolation';
 
+    /** Salida de `pg_get_expr` para el predicado de la raíz (ADR-002 §3, REQ-CORE-060). */
+    public const EXPECTED_ROOT_PREDICATE = '(id = app.current_organization_id())';
+
+    /** Tabla raíz real: las tablas de organización que la referencian llevan el disparador de archivada (REQ-CORE-074). */
+    public const ROOT_TABLE = 'organizations';
+
+    public const ARCHIVED_FUNCTION = 'app.reject_archived_organization_writes';
+
+    /** `pg_trigger.tgtype`: ROW (1) | BEFORE (2) | INSERT (4) | DELETE (8) | UPDATE (16). */
+    private const ARCHIVED_TRIGGER_TYPE = 31;
+
     /** Lista cerrada de tablas de organización sin `public_id` (DEC-54, DEC-81), escrita aquí a propósito. */
     public const WITHOUT_PUBLIC_ID = ['role_permissions', 'module_subscriptions', 'audit_logs'];
 
@@ -39,7 +51,7 @@ final class RlsCatalog
 
     /**
      * @param  list<string>|null  $only  Si se indica, solo estas tablas (REQ-CORE-035: la sonda creada con el ayudante).
-     * @return array{rls: list<string>, partitions: list<string>, unique: list<string>, foreign_keys: list<string>, organization_fk: list<string>, fk_index: list<string>, shared: list<string>, views: list<string>, security_definer: list<string>, organization_column: list<string>, public_id: list<string>, fk_actions: list<string>, types: list<string>}
+     * @return array{rls: list<string>, partitions: list<string>, unique: list<string>, foreign_keys: list<string>, organization_fk: list<string>, fk_index: list<string>, shared: list<string>, views: list<string>, security_definer: list<string>, organization_column: list<string>, public_id: list<string>, fk_actions: list<string>, types: list<string>, root: list<string>, archived_trigger: list<string>}
      */
     public static function violations(?string $connection = null, ?array $only = null): array
     {
@@ -47,7 +59,7 @@ final class RlsCatalog
         $sharedTables = array_keys((array) config('organizations.shared_tables'));
         $allowedDefiners = (array) config('organizations.security_definer_functions');
 
-        $result = ['rls' => [], 'partitions' => [], 'unique' => [], 'foreign_keys' => [], 'organization_fk' => [], 'fk_index' => [], 'shared' => [], 'views' => [], 'security_definer' => [], 'organization_column' => [], 'public_id' => [], 'fk_actions' => [], 'types' => []];
+        $result = ['rls' => [], 'partitions' => [], 'unique' => [], 'foreign_keys' => [], 'organization_fk' => [], 'fk_index' => [], 'shared' => [], 'views' => [], 'security_definer' => [], 'organization_column' => [], 'public_id' => [], 'fk_actions' => [], 'types' => [], 'root' => [], 'archived_trigger' => []];
 
         /** @var array<int, object{oid: int, relname: string, relkind: string, relispartition: bool, relrowsecurity: bool, relforcerowsecurity: bool, org_attnum: int|null, id_attnum: int|null}> $tables */
         $tables = [];
@@ -91,6 +103,11 @@ final class RlsCatalog
 
                 continue;
             }
+            // REQ-CORE-060: la raíz no lleva organization_id, pero sí RLS forzada con su política única por `id`.
+            if ($inScope && (config('organizations.shared_tables')[$name] ?? null) === 'raiz') {
+                $result['root'] = [...$result['root'], ...self::policyViolations($db, $table, self::EXPECTED_ROOT_PREDICATE)];
+            }
+
             if (! $isOrg) {
                 if ($inScope && ! $isShared && ! $table->relispartition) {
                     $result['shared'][] = "{$name}: no es de organización (sin organization_id) ni figura en el registro de tablas compartidas";
@@ -103,30 +120,18 @@ final class RlsCatalog
             }
 
             $bucket = $table->relispartition ? 'partitions' : 'rls';
-            if (! $table->relrowsecurity) {
-                $result[$bucket][] = "{$name}: sin ENABLE ROW LEVEL SECURITY";
-            }
-            if (! $table->relforcerowsecurity) {
-                $result[$bucket][] = "{$name}: sin FORCE ROW LEVEL SECURITY";
-            }
+            $result[$bucket] = [...$result[$bucket], ...self::policyViolations($db, $table, self::EXPECTED_PREDICATE)];
 
-            $policies = $db->select(<<<'SQL'
-                select polname, polcmd, polpermissive, polroles::text as polroles,
-                       pg_get_expr(polqual, polrelid) as qual, pg_get_expr(polwithcheck, polrelid) as wcheck
-                from pg_policy where polrelid = ?
-                SQL, [$oid]);
-            if (count($policies) !== 1) {
-                $result[$bucket][] = "{$name}: debe tener exactamente una política y tiene ".count($policies);
-            }
-            foreach ($policies as $policy) {
-                if ($policy->polname !== self::POLICY || $policy->polcmd !== '*' || ! $policy->polpermissive || $policy->polroles !== '{0}') {
-                    $result[$bucket][] = "{$name}: la política {$policy->polname} no es la política única «".self::POLICY.'» (ALL, permisiva, PUBLIC)';
-                }
-                if ($policy->qual !== self::EXPECTED_PREDICATE) {
-                    $result[$bucket][] = "{$name}: USING no es el predicado exacto: ".($policy->qual ?? 'NULL');
-                }
-                if ($policy->wcheck !== self::EXPECTED_PREDICATE) {
-                    $result[$bucket][] = "{$name}: WITH CHECK no es el predicado exacto: ".($policy->wcheck ?? 'NULL');
+            // REQ-CORE-074 (DEC-77): toda tabla o partición que referencia la raíz real tiene el disparador de solo lectura
+            // de las archivadas, completo (BEFORE, por fila, INSERT, UPDATE y DELETE), habilitado y sin condición ni columnas.
+            if (self::referencesRoot($db, $oid, (int) $table->org_attnum)) {
+                $trigger = $db->selectOne(<<<'SQL'
+                    select 1 as ok from pg_trigger t join pg_proc p on p.oid = t.tgfoid join pg_namespace n on n.oid = p.pronamespace
+                    where t.tgrelid = ? and not t.tgisinternal and n.nspname || '.' || p.proname = ?
+                      and t.tgtype = ? and t.tgenabled in ('O', 'A') and t.tgqual is null and t.tgattr::text = ''
+                    SQL, [$oid, self::ARCHIVED_FUNCTION, self::ARCHIVED_TRIGGER_TYPE]);
+                if ($trigger === null) {
+                    $result['archived_trigger'][] = "{$name}: sin el disparador de solo lectura de organizaciones archivadas (DEC-77)";
                 }
             }
 
@@ -329,6 +334,83 @@ final class RlsCatalog
         }
 
         return $result;
+    }
+
+    /**
+     * REQ-CORE-064 (DEC-48): toda tabla de organización del producto (las de sonda, `probe_*`, quedan fuera) referencia la
+     * raíz real `organizations` con `ON DELETE RESTRICT`.
+     *
+     * @return list<string>
+     */
+    public static function rootReferenceViolations(?string $connection = null): array
+    {
+        $db = DB::connection($connection);
+        $violations = [];
+        $tables = $db->select(<<<'SQL'
+            select c.oid::int as oid, c.relname, a.attnum::int as org_attnum
+            from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            join pg_attribute a on a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped
+            where n.nspname = 'public' and c.relkind in ('r', 'p')
+            order by c.relname
+            SQL);
+        foreach ($tables as $table) {
+            if (str_starts_with($table->relname, self::PROBE_PREFIX)) {
+                continue;
+            }
+            if (! self::referencesRoot($db, (int) $table->oid, (int) $table->org_attnum, restrict: true)) {
+                $violations[] = "{$table->relname}: organization_id debe referenciar ".self::ROOT_TABLE.' con ON DELETE RESTRICT';
+            }
+        }
+
+        return $violations;
+    }
+
+    private static function referencesRoot(ConnectionInterface $db, int $oid, int $orgAttnum, bool $restrict = false): bool
+    {
+        return $db->selectOne(
+            "select 1 as ok from pg_constraint where conrelid = ? and contype = 'f' and conkey::text = ? and confrelid = to_regclass(?)".($restrict ? " and confdeltype = 'r'" : ''),
+            [$oid, '{'.$orgAttnum.'}', 'public.'.self::ROOT_TABLE],
+        ) !== null;
+    }
+
+    /**
+     * ENABLE, FORCE y una única política permisiva, para todo y para PUBLIC, con el predicado exacto en USING y WITH CHECK.
+     *
+     * @param  object{oid: int, relname: string, relrowsecurity: bool, relforcerowsecurity: bool}  $table
+     * @return list<string>
+     */
+    private static function policyViolations(ConnectionInterface $db, object $table, string $predicate): array
+    {
+        $name = $table->relname;
+        $violations = [];
+        if (! $table->relrowsecurity) {
+            $violations[] = "{$name}: sin ENABLE ROW LEVEL SECURITY";
+        }
+        if (! $table->relforcerowsecurity) {
+            $violations[] = "{$name}: sin FORCE ROW LEVEL SECURITY";
+        }
+
+        $policies = $db->select(<<<'SQL'
+            select polname, polcmd, polpermissive, polroles::text as polroles,
+                   pg_get_expr(polqual, polrelid) as qual, pg_get_expr(polwithcheck, polrelid) as wcheck
+            from pg_policy where polrelid = ?
+            SQL, [$table->oid]);
+        if (count($policies) !== 1) {
+            $violations[] = "{$name}: debe tener exactamente una política y tiene ".count($policies);
+        }
+        foreach ($policies as $policy) {
+            if ($policy->polname !== self::POLICY || $policy->polcmd !== '*' || ! $policy->polpermissive || $policy->polroles !== '{0}') {
+                $violations[] = "{$name}: la política {$policy->polname} no es la política única «".self::POLICY.'» (ALL, permisiva, PUBLIC)';
+            }
+            if ($policy->qual !== $predicate) {
+                $violations[] = "{$name}: USING no es el predicado exacto: ".($policy->qual ?? 'NULL');
+            }
+            if ($policy->wcheck !== $predicate) {
+                $violations[] = "{$name}: WITH CHECK no es el predicado exacto: ".($policy->wcheck ?? 'NULL');
+            }
+        }
+
+        return $violations;
     }
 
     /**

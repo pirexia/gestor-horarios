@@ -6,7 +6,7 @@ namespace App\Support\Organization;
 
 use RuntimeException;
 
-/** No hay resolutor real de `public_id` de organización (la tabla llega en el 0.8): falla en cerrado y con mensaje claro. */
+/** La conexión del resolutor no es la prevista (`horarios_resolver` con BYPASSRLS): falla en cerrado, nunca «no existe» en silencio. */
 final class OrganizationResolverUnavailable extends RuntimeException
 {
     public static function make(): self
