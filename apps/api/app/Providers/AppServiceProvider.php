@@ -8,6 +8,7 @@ use App\Support\Audit\AuditSupport;
 use App\Support\Console\PurgeOrganizationQueue;
 use App\Support\Console\SyncRoleTemplates;
 use App\Support\Database\PlatformConnectionGuard;
+use App\Support\Http\RequestTransaction;
 use App\Support\Organization\ActiveOrganizations;
 use App\Support\Organization\Cache\OrganizationCacheDrivers;
 use App\Support\Organization\Cache\OrganizationCacheGuard;
@@ -51,6 +52,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Auditoría transversal (ADR-004): registro, actor y correlación, reloj.
         AuditSupport::register($this->app);
+
+        // La transacción por petición se revierte si la petición falla (issue #96).
+        RequestTransaction::register($this->app);
 
         // Colas por organización (ADR-002 §7): manejador de la cola con contrato y runFor(), proveedor de fallos saneado.
         OrganizationQueue::register($this->app);

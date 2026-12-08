@@ -229,7 +229,7 @@ it('#95 · REQ-CORE-087 · por HTTP, capturar un error SQL responde 500 y no se 
     expect(committedNames())->toBe(['Original'])->and(AuditData::events(FC_A))->toBe(['created']);
 });
 
-it('#95 · por HTTP, si el controlador lanza un error SQL, el original queda en el registro antes que la transacción abortada', function () {
+it('#95 · #96 · por HTTP, si el controlador lanza un error SQL, solo se registra el original y la petición revierte', function () {
     $logged = [];
     Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
         $logged[] = $event;
@@ -242,7 +242,7 @@ it('#95 · por HTTP, si el controlador lanza un error SQL, el original queda en 
     $this->postJson('/api/_testing/audit-abort')->assertInternalServerError();
 
     $categories = array_map(fn (MessageLogged $e) => $e->context['event.category'] ?? $e->context['exception']::class, $logged);
-    expect($categories)->toBe([SanitizedExceptionReporter::CATEGORY, OrganizationContext::ABORTED_CATEGORY, TransactionAborted::class])
+    expect($categories)->toBe([SanitizedExceptionReporter::CATEGORY])
         ->and($logged[0]->context['exception'])->toContain('22012')
         ->and(committedNames())->toBe(['Original']);
 });
