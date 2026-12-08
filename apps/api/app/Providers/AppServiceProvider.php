@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Support\Console\PurgeOrganizationQueue;
+use App\Support\Console\SyncRoleTemplates;
 use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Organization\ActiveOrganizations;
 use App\Support\Organization\Cache\OrganizationCacheDrivers;
@@ -62,8 +63,9 @@ class AppServiceProvider extends ServiceProvider
         // El registro de fallos y la conexión de las colas, en cerrado (sec B1, db H6).
         OrganizationQueueGuard::assert($this->app['config']);
 
-        // Purga a demanda de las colas de una organización (comando de plataforma, DEC-37).
-        $this->commands([PurgeOrganizationQueue::class]);
+        // Comandos de plataforma. Purga de las colas de una organización: DEC-37.
+        // Sincronización de plantillas de rol, tras las migraciones que las cambien: DEC-84 y DEC-87.
+        $this->commands([PurgeOrganizationQueue::class, SyncRoleTemplates::class]);
 
         // Estampado de organization_id en el payload y ganchos del worker (ADR-002 §7.1 y §7.3).
         OrganizationQueue::boot($this->app);

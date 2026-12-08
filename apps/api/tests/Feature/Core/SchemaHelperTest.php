@@ -100,6 +100,7 @@ it('REQ-CORE-063 · las tablas de la lista cerrada (role_permissions, module_sub
         ->and(RlsCatalog::WITHOUT_PUBLIC_ID)->toBe(OrganizationSchema::TABLES_WITHOUT_PUBLIC_ID);
 
     ProbeData::ownerSandbox(function () {
+        DB::statement('drop table role_permissions');   // la real: se recrea como sonda y la transacción se revierte
         OrganizationSchema::create('role_permissions', 'probe_organizations', fn (Blueprint $table) => $table->text('scope')->nullable());
         $hasPublicId = fn (string $table): bool => DB::selectOne("select count(*) as n from information_schema.columns where table_name = ? and column_name = 'public_id'", [$table])->n === 1;
         expect($hasPublicId('role_permissions'))->toBeFalse()
@@ -337,11 +338,12 @@ function schemaTablePrivileges(string $role, string $table): array
     ));
 }
 
-it('REQ-CORE-061 · el ayudante concede a horarios_app solo SELECT, INSERT y UPDATE y el uso de la secuencia, y nada a la plataforma ni al resolutor (DEC-82, DEC-86)', function () {
+it('REQ-CORE-061 · el ayudante concede a horarios_app solo SELECT, INSERT y el uso de la secuencia, sin UPDATE de tabla ni de columna, y nada a la plataforma ni al resolutor (DEC-82, DEC-86; issue #85)', function () {
     ProbeData::ownerSandbox(function () {
         OrganizationSchema::create('grant_default', 'probe_organizations', fn (Blueprint $table) => $table->text('label')->nullable());
 
-        expect(schemaTablePrivileges('horarios_app', 'grant_default'))->toBe(['SELECT', 'INSERT', 'UPDATE'])
+        expect(schemaTablePrivileges('horarios_app', 'grant_default'))->toBe(['SELECT', 'INSERT'])
+            ->and(DB::selectOne("select has_any_column_privilege('horarios_app', 'grant_default', 'UPDATE') as ok")->ok)->toBeFalse()
             ->and(schemaTablePrivileges('horarios_platform', 'grant_default'))->toBe([])
             ->and(schemaTablePrivileges('horarios_resolver', 'grant_default'))->toBe([])
             ->and(DB::selectOne("select has_sequence_privilege('horarios_app', pg_get_serial_sequence('grant_default', 'id'), 'USAGE') as ok")->ok)->toBeTrue()

@@ -12,6 +12,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). U
 - **Organizaciones** (entrega 2): raíz `organizations` con RLS, estados y disparadores de transición y de solo lectura en `archivada` (con bloqueo consultivo frente a escrituras concurrentes); resolutor real de `public_id` y enumerador de organizaciones activas, que sustituyen a los que denegaban (#34, #40). [REQ-CORE-060, 061, 064, 073, 074, 080]
 - **Branches y personas** (entrega 2): tablas `branches` y `people` sin `DELETE` y con `UPDATE` por columna, código de branch inmutable y zona IANA validada en servidor y base de datos. [REQ-CORE-067 a 072, 081, 083]
 - **Trazas sin argumentos** (entrega 2): la imagen de la API fija `zend.exception_ignore_args=On` para que una excepción de conexión no conserve la contraseña.
+- **Usuarios e identidades** (entrega 3): `users` y `user_identities`, correo normalizado único en toda la plataforma (D-49) y normalizador único; vínculos de identidad inmutables (DEC-91). [REQ-AUTH-001 a 006]
+- **Permisos y roles** (entrega 3): catálogos `modules`, `permissions`, `role_templates` y `role_template_permissions`; `roles`, `role_permissions` y `role_assignments`, con los roles de sistema protegidos por disparador y el ámbito validado en servidor. [REQ-PERM-001 a 006, REQ-CORE-075]
+- **Sincronización de plantillas** (entrega 3): comando `roles:sync-templates`, de ejecución única, con bloqueo por organización (SYSADMIN). El ayudante de esquema deja de conceder `UPDATE` de tabla por defecto (#85). [REQ-PERM-002, REQ-CORE-061]
 
 ### Paso 0.7 · Núcleo multi-organización (2026-12-02 a 2026-12-04; ADR-002, spec `docs/specs/0.7-nucleo-multiorganizacion.md`)
 - **Roles y RLS** (tramo 1, #32): `horarios_owner`, `horarios_app` y `horarios_platform` (`infra/postgres/init-roles.sh`), RLS con `FORCE` y `WITH CHECK`, `OrganizationSchema` y catálogo de RLS; toda la suite y la API como `horarios_app`. [REQ-CORE-004 a 036]

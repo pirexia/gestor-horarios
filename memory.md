@@ -2,9 +2,9 @@
 
 > Se actualiza tras cada hito y al cerrar cada sesión (`CLAUDE.md §2`).
 
-## Estado actual (2026-12-08)
+## Estado actual (cierre de sesión, 2026-12-08)
 
-- **Pasos 0.1 a 0.7 completados.** **0.8 en curso**: especificación, ADR-003, D-49 y D-50 (PR #72), **entrega 1 de 4** (PR #76) mezcladas en `develop`; **entrega 2 de 4** (organización, branches y personas) terminada en `feature/CORE-organizaciones-branches-personas`, pendiente de PR.
+- **Pasos 0.1 a 0.7 completados.** **0.8 en curso**: especificación, ADR-003, D-49 y D-50 (PR #72) y **entregas 1 y 2 de 4** (PR #76; PR #86, squash `803d8fb`, CI 8/8 con E2E real, 671 Pest y 7 omitidos en local) mezcladas en `develop`. Cierra #34 y #40.
 - **Plataforma**: Node 26, PostgreSQL 19 en desarrollo y CI (D-43). Rama por defecto: `develop`. Tres roles de base de datos (`horarios_owner`, `horarios_app`, `horarios_platform`) y, desde el 0.8, un cuarto, `horarios_resolver` (D-50), con contraseñas solo en `.env`.
 - API en `apps/api` (Laravel 13, PHP 8.4); web en `apps/web` (Vue 3, TypeScript 6). `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); perfiles `worker` (worker y `scheduler`), `tools` y `e2e` (`e2e-seed` y `e2e-api`).
 - Comandos: `podman compose --profile tools run --no-deps --rm tools …` (sin `--no-deps` tumba contenedores); migraciones con `--database=pgsql_owner`; el perfil `e2e` y Pest comparten `horarios_test`.
@@ -12,17 +12,24 @@
 
 ## Trabajo en curso
 
-**Paso 0.8, entrega 2** (2026-12-08): commits `67c5500`, `02f7534` y `24122e6` más el de cierre. `db-reviewer` y `security-reviewer` (dos rondas, sin hallazgos medios o superiores abiertos) y reversión de las tres migraciones probada por el usuario sobre `horarios_test`. Queda: push, PR a `develop` (cierra #34 y #40), CI y mezcla cuando el usuario lo ordene. Las migraciones del 0.8 no están aplicadas en la base de desarrollo `horarios`.
+**Paso 0.8, entrega 3** (2026-12-08): implementada y revisada en `feature/CORE-usuarios-roles-permisos`, código verificado en `b25bd74` (suite completa: 855 pasados, 7 omitidos; Pint y Larastan limpios). `db-reviewer` y `security-reviewer` sin medios ni superiores; los 5 bajos, corregidos. Reversión de las migraciones `000003` a `000010` probada por el usuario sobre `horarios_test` (2026-12-08). **Falta**: PR a `develop`, su mezcla e issues de los requisitos de seguridad para pasos posteriores.
 
-Decisiones del usuario (2026-12-08): DEC-62 precisada (zona con forma `Área/Lugar` o `UTC`) y `UPDATE` por columna en `branches` y `people` (DEC-73), criterio para las entregas 3 y 4.
+Decisiones del usuario: **DEC-91** (vínculos de identidad inmutables) y `SyncRoleTemplates.php` añadido a la lista T-17. `modules` se adelantó de la entrega 4 por la FK de `permissions`.
 
-Pendientes registrados que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82 (entrega 1), #84 (concurrencia del cambio de estado, 1.6) y #85 (entregas 3 y 4). Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios. PR de Renovate #74 (menores y parches) y #75 (`glob` v15, salto mayor; `glob` tiene `overrides`): CI 8/8 en verde el 2026-12-08, sin mezclar. Quien tenga el volumen de PostgreSQL ya creado añade `HORARIOS_RESOLVER_PASSWORD` a `.env` y repite `init-roles.sh` (SYSADMIN §5); quien tenga la imagen de la API construida, la reconstruye.
+Para la entrega 4 y posteriores: `roles:sync-templates` termina con error si una organización no tiene sus 8 roles de sistema (los crea el 1.6; la spec no lo fija). Un fallo de conexión del comando no deja registro estructurado. #85 sigue abierto hasta la entrega 4.
+
+Pendientes que NO se resuelven en el 0.8: P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82, #84 (1.6) y #85. Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
+
+Renovate (2026-12-08): #74 mezclado (`ab84cf1`) y #75 (`glob` v15) cerrado sin mezclar; los `overrides` de `js-beautify` siguen hasta que publique una versión con `glob` corregido. Sin comprobar que Renovate borre sus dos ramas.
+
+Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstruir la imagen de la API y recrear Mailpit. Las migraciones del 0.8 no están aplicadas en la base `horarios`. Quien tenga el volumen de PostgreSQL ya creado añade `HORARIOS_RESOLVER_PASSWORD` a `.env` y repite `init-roles.sh` (SYSADMIN §5).
 
 ## Siguiente paso concreto
 
-Mezclado el PR de la entrega 2: **paso 0.8, entrega 3 de 4: usuarios, identidades, roles y permisos** (plantillas de rol y comando de sincronización), en sesión nueva y rama `feature/CORE-…` desde `develop`. Antes, briefing con `explorer`; el rango de requisitos se toma de la spec. Leer #85. Después, la entrega 4 (módulos, `audit_logs` particionada, E2E del 0.8 y cierre con `doc-precheck` y `doc-reviewer`).
+1. Cerrar la entrega 3: PR con `pr-check` y `espera-ci`.
+2. **Entrega 4 de 4**: `module_subscriptions`, `audit_logs` particionada, E2E del 0.8 (REQ-CORE-082) y cierre con `doc-precheck` y `doc-reviewer`.
 
-Nota de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla ordenada por el usuario la ejecuta la sesión.
+Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. El `git push --delete` de `espera-ci` lo bloquea el gancho si el checkout está en `develop` (sin issue abierto).
 
 ## Decisiones recientes
 

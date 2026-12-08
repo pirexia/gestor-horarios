@@ -156,6 +156,29 @@ Los tests de `tests/Feature/CoreCommitted/**` (transacciones reales, `TRUNCATE`,
 
 `branches.timezone` tiene dos barreras con fuentes de `tzdata` distintas: el servidor (`App\Support\Time\IanaTimezone`, lista de PHP) y la base de datos (disparador `enforce_branch_timezone`, `pg_timezone_names`: nombres `Área/Lugar` fuera de `Etc/`, `posix/` y `right/`, o `UTC`). Si una actualización de imagen deja un nombre válido en PHP y ausente en PostgreSQL, **el alta falla en la base de datos** (SQLSTATE 23514): fallo visible, no dato incoherente. Se resuelve actualizando `tzdata` de la imagen que va por detrás; el test de `BranchesTest` (REQ-CORE-070) lo detecta en CI.
 
+### Sincronización de plantillas de rol (paso 0.8, DEC-84 y DEC-87)
+
+**Cuándo**: después de migrar una versión que cambie una plantilla de rol (`role_template_permissions`). Es **idempotente**: ante la duda, se ejecuta. Nadie lo lanza automáticamente.
+
+**Cómo** (solo desde `tools`, que tiene las credenciales de `horarios_owner` y `horarios_platform`; en producción, la unidad de migraciones del 0.12):
+
+```bash
+podman compose --profile tools run --no-deps --rm tools php artisan migrate --database=pgsql_owner
+podman compose --profile tools run --no-deps --rm tools php artisan roles:sync-templates
+```
+
+Iguala los permisos de los roles de sistema de las organizaciones `activa` y `suspendida` con las plantillas; no toca las `archivada` ni `en_purga`, ni los roles propios. Una organización que vuelva de `archivada` a `activa` queda desfasada hasta la siguiente ejecución. El registro lleva `event.category = roles.templates_synced` y solo contadores.
+
+**Código de salida distinto de 0** (la salida dice cuál; el ID que muestra es el interno de la organización):
+
+| Causa | Efecto | Qué hacer |
+|-------|--------|-----------|
+| Ya hay otra ejecución en curso (bloqueo consultivo de sesión) | No se lee ni se escribe nada | Esperar a que termine y repetir |
+| Una plantilla concede un permiso con un ámbito que no admite | No se escribe en ninguna organización | Corregir la migración del módulo y repetir |
+| La conexión de plataforma no tiene su rol, o una conexión no responde | No se escribe nada | Revisar `DB_PLATFORM_*`, `DB_OWNER_*` y PostgreSQL |
+| Falla una organización (p. ej. `lock_timeout` de 10 s porque se está cambiando su estado) | Sus cambios se revierten; las demás se sincronizan | Resolver la causa (SQLSTATE de la salida) y repetir |
+| A una organización le faltan roles de sistema | Se sincronizan los que tiene; el comando **no crea roles** | El alta de roles de sistema es de la creación de organizaciones (1.6) |
+
 ## 6. Pendiente
 
 - Roles y secretos en Quadlet (staging y producción): paso 0.12.
