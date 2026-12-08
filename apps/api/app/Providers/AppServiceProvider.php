@@ -9,8 +9,8 @@ use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Organization\ActiveOrganizations;
 use App\Support\Organization\Cache\OrganizationCacheDrivers;
 use App\Support\Organization\Cache\OrganizationCacheGuard;
-use App\Support\Organization\DenyingActiveOrganizations;
-use App\Support\Organization\DenyingOrganizationResolver;
+use App\Support\Organization\DatabaseActiveOrganizations;
+use App\Support\Organization\DatabaseOrganizationResolver;
 use App\Support\Organization\DenyingRequestOrganizationResolver;
 use App\Support\Organization\OrganizationContext;
 use App\Support\Organization\OrganizationResolver;
@@ -30,11 +30,12 @@ class AppServiceProvider extends ServiceProvider
         // Contexto de organización (ADR-002 §6.1): un único servicio por proceso, sin organización al arrancar.
         $this->app->singleton(OrganizationContext::class);
 
-        // Traducción de public_id a ID interno: hasta el 0.8 deniega con un error tipado (la suite registra la sonda, DEC-23).
-        $this->app->bind(OrganizationResolver::class, DenyingOrganizationResolver::class);
+        // Traducción de public_id a ID interno, solo en consola y con el cuarto rol (D-50, DEC-52): si la conexión no es la
+        // prevista, deniega con un error tipado (la suite registra la sonda, DEC-23).
+        $this->app->bind(OrganizationResolver::class, DatabaseOrganizationResolver::class);
 
-        // Enumeración de organizaciones para el planificador (DEC-34): hasta el 0.8 deniega con un error tipado (la suite registra la sonda).
-        $this->app->bind(ActiveOrganizations::class, DenyingActiveOrganizations::class);
+        // Enumeración de las organizaciones `activa` para el planificador (DEC-34, DEC-76; la suite registra la sonda).
+        $this->app->bind(ActiveOrganizations::class, DatabaseActiveOrganizations::class);
 
         // Almacenes `redis` y `database` con prefijo por operación (ADR-002 §8, DEC-26).
         $this->app->afterResolving('cache', static function (CacheManager $manager): void {

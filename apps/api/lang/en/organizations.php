@@ -5,10 +5,9 @@ return [
         'option_required' => 'Missing --organization=<public_id>: this command works with organization data and has no default organization.',
         'invalid_format' => 'The --organization value is not a valid public identifier.',
         'not_found' => 'No organization exists with that public identifier.',
-        'resolver_unavailable' => 'The organization public identifier cannot be resolved yet: the organizations table arrives with step 0.8.',
+        'resolver_unavailable' => 'The organization resolver connection cannot be used: it does not connect or does not use the expected role (horarios_resolver with BYPASSRLS). Check DB_RESOLVER_USERNAME and DB_RESOLVER_PASSWORD of the process running the command and that the database is reachable.',
     ],
     'scheduler' => [
-        'enumerator_unavailable' => 'Organizations cannot be enumerated: the organizations table arrives with step 0.8.',
         'platform_without_bypassrls' => 'The platform connection does not have BYPASSRLS: enumerating organizations would silently return zero rows. Check DB_PLATFORM_USERNAME and DB_PLATFORM_PASSWORD of the scheduler.',
         'dispatch_failed' => 'Per-organization dispatch failed for :failed organization(s); dispatched to :dispatched.',
     ],

@@ -1,11 +1,12 @@
 <?php
 
-use App\Support\Organization\DenyingOrganizationResolver;
+use App\Support\Organization\DatabaseOrganizationResolver;
 use App\Support\Organization\OrganizationResolver;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 use Tests\Fixtures\Console\ProbeOrganizationCommand;
+use Tests\Support\OrganizationData;
 use Tests\Support\ProbeData;
 
 // Paso 0.7 · Comandos de organización con --organization=<public_id> (INV-001, INV-015). Spec §11.8.
@@ -71,10 +72,15 @@ it('REQ-CORE-049 · con el public_id de A el comando solo lee y escribe filas de
         ->and(DB::table('probe_parents')->count())->toBe(3));
 });
 
-it('REQ-CORE-048 · sin resolutor real (la aplicación sola) el comando falla limpio con mensaje claro, sin leer ni escribir', function () {
-    app()->bind(OrganizationResolver::class, DenyingOrganizationResolver::class);   // lo que registra la aplicación fuera de la suite
+it('REQ-CORE-048 · con el resolutor de la aplicación y una conexión que no es la suya el comando falla limpio con mensaje claro, sin leer ni escribir', function () {
+    app()->bind(OrganizationResolver::class, DatabaseOrganizationResolver::class);   // lo que registra la aplicación fuera de la suite
+    config([
+        'database.connections.pgsql_resolver.username' => config('database.connections.pgsql.username'),
+        'database.connections.pgsql_resolver.password' => config('database.connections.pgsql.password'),
+    ]);
+    DB::purge('pgsql_resolver');
 
-    [$exit, $output, $touched] = runProbeCommand(['--organization' => ProbeData::organizationPublicId(CO_A), '--write' => 'NO-DEBE-EXISTIR']);
+    [$exit, $output, $touched] = runProbeCommand(['--organization' => OrganizationData::publicId(CO_A), '--write' => 'NO-DEBE-EXISTIR']);
 
     expect($exit)->not->toBe(0)
         ->and($touched)->toBe([])
@@ -83,12 +89,12 @@ it('REQ-CORE-048 · sin resolutor real (la aplicación sola) el comando falla li
     inOrganization(CO_A, fn () => expect(DB::table('probe_parents')->where('code', 'NO-DEBE-EXISTIR')->count())->toBe(0));
 });
 
-it('REQ-CORE-048 · la aplicación sola (sin la suite) resuelve el resolutor que deniega, con error tipado y mensaje en cada idioma', function (string $environment) {
-    $script = 'echo get_class(app(App\\Support\\Organization\\OrganizationResolver::class)); try { app(App\\Support\\Organization\\OrganizationResolver::class)->resolve("01K00000000000000000009999"); } catch (Throwable $e) { echo "|".get_class($e); }';
+it('REQ-CORE-073 · la aplicación sola (sin la suite) usa el resolutor y el enumerador reales de organizations, con mensaje en cada idioma', function (string $environment) {
+    $script = 'echo get_class(app(App\\Support\\Organization\\OrganizationResolver::class))."|".get_class(app(App\\Support\\Organization\\ActiveOrganizations::class));';
     $process = new Process([PHP_BINARY, 'artisan', 'tinker', '--execute='.$script, '--env='.$environment], base_path(), ['APP_ENV' => $environment, 'CACHE_STORE' => 'database']);
     $process->mustRun();
 
-    expect(trim($process->getOutput()))->toBe('App\\Support\\Organization\\DenyingOrganizationResolver|App\\Support\\Organization\\OrganizationResolverUnavailable');
+    expect(trim($process->getOutput()))->toBe('App\\Support\\Organization\\DatabaseOrganizationResolver|App\\Support\\Organization\\DatabaseActiveOrganizations');
 
     foreach (['es', 'en', 'pt_PT'] as $locale) {
         expect(__('organizations.console.resolver_unavailable', [], $locale))->not->toBe('organizations.console.resolver_unavailable');

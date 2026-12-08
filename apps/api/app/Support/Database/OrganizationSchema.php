@@ -17,7 +17,7 @@ use InvalidArgumentException;
  * `ON DELETE RESTRICT` (DEC-25), `UNIQUE (organization_id, id)`, `public_id` ULID en minúsculas (DEC-54, salvo la lista
  * cerrada {@see self::TABLES_WITHOUT_PUBLIC_ID}), la política `organization_isolation` con `ENABLE` + `FORCE` y el mismo
  * predicado en `USING` y `WITH CHECK`, y los privilegios EXPLÍCITOS de `horarios_app` (DEC-82 y DEC-86: el script de roles
- * ya no concede nada por defecto). Se ejecuta con la conexión de `horarios_owner` (`migrate --database=pgsql_owner`).
+ * ya no concede nada por defecto), y el disparador de organización `archivada` si la raíz es `organizations` (DEC-77). Se ejecuta con la conexión de `horarios_owner` (`migrate --database=pgsql_owner`).
  *
  * Prohibido, en cualquier variante: un predicado que conceda filas sin contexto (`OR … IS NULL`).
  * El test de catálogo compara el predicado literal.
@@ -25,6 +25,15 @@ use InvalidArgumentException;
 final class OrganizationSchema
 {
     public const POLICY = 'organization_isolation';
+
+    /** Tabla raíz real de organizaciones (spec 0.8 §5.1). La sonda de los tests usa la suya, sin disparador de archivada. */
+    public const ROOT_TABLE = 'organizations';
+
+    /** Función de disparador de solo lectura de una organización `archivada` (DEC-77, DEC-89); la crea la migración de la raíz. */
+    public const ARCHIVED_FUNCTION = 'app.reject_archived_organization_writes';
+
+    /** Nombre del disparador que {@see self::protectArchived()} pone en cada tabla. */
+    public const ARCHIVED_TRIGGER = 'reject_archived_organization_writes';
 
     /** Predicado exacto de ADR-002 §3. */
     public const PREDICATE = 'organization_id = app.current_organization_id()';
@@ -95,6 +104,7 @@ final class OrganizationSchema
         }
         self::enableRls($table);
         self::grant($table, $privileges);
+        self::protectArchivedIfRooted($table, $rootTable);
     }
 
     /**
@@ -134,6 +144,8 @@ final class OrganizationSchema
 
         self::enableRls($table);
         self::grant($table, $privileges);
+        // El disparador del padre lo clona PostgreSQL en cada partición al unirla (`ATTACH PARTITION`).
+        self::protectArchivedIfRooted($table, $rootTable);
     }
 
     /**
@@ -189,20 +201,47 @@ final class OrganizationSchema
 
     /**
      * Crea la tabla raíz de organizaciones (sin `organization_id`: la fila ES la organización), con RLS forzada y la
-     * política propia de ADR-002 §3 (`USING (id = app.current_organization_id())`). El alta y el listado van por
-     * `horarios_platform`. Es una tabla compartida del registro de `config/organizations.php`. No concede ningún privilegio:
-     * los de la raíz son por columna y los fija su propia migración (DEC-59).
+     * política propia de ADR-002 §3 (`USING (id = app.current_organization_id())`). Es una tabla compartida del registro de
+     * `config/organizations.php`. No concede ningún privilegio: los de la raíz son por columna y los fija su propia
+     * migración (DEC-59).
+     *
+     * Añade `public_id` con su `CHECK` y `UNIQUE (public_id)` (DEC-54: en la raíz la unicidad es global); `$publicId = false`
+     * solo para la raíz de sonda, que tiene identificador propio. Los instantes (`created_at`, `updated_at`) los declara
+     * el callback, igual que en {@see self::create()}.
      *
      * @param  Closure(Blueprint): void  $columns
      */
-    public static function createRoot(string $table, Closure $columns): void
+    public static function createRoot(string $table, Closure $columns, bool $publicId = true): void
     {
-        DB::connection()->getSchemaBuilder()->create($table, static function (Blueprint $blueprint) use ($columns): void {
+        DB::connection()->getSchemaBuilder()->create($table, static function (Blueprint $blueprint) use ($columns, $publicId): void {
             $blueprint->id();
+            if ($publicId) {
+                $blueprint->text('public_id')->unique();
+            }
             $columns($blueprint);
         });
 
+        if ($publicId) {
+            self::addPublicIdCheck($table);
+        }
         self::enableRls($table, self::ROOT_PREDICATE);
+    }
+
+    /**
+     * Pone en una tabla de organización el disparador de solo lectura de las organizaciones `archivada` (DEC-77, DEC-89):
+     * rechaza `INSERT`, `UPDATE` y `DELETE` de sus filas a todo rol salvo `horarios_owner`. {@see self::create()} y
+     * {@see self::createPartitioned()} lo llaman solos cuando la raíz es `organizations`; una tabla escrita a mano debe
+     * llamarlo, y el test de catálogo falla si no lo tiene (REQ-CORE-074).
+     */
+    public static function protectArchived(string $table): void
+    {
+        $connection = DB::connection();
+        $connection->getSchemaBuilder();
+        $wrapped = $connection->getSchemaGrammar()->wrapTable($table);
+        $trigger = self::ARCHIVED_TRIGGER;
+        $function = self::ARCHIVED_FUNCTION;
+
+        DB::statement("CREATE TRIGGER {$trigger} BEFORE INSERT OR UPDATE OR DELETE ON {$wrapped} FOR EACH ROW EXECUTE FUNCTION {$function}()");
     }
 
     /**
@@ -310,6 +349,13 @@ final class OrganizationSchema
         $tail = '_'.substr(hash('sha256', $name), 0, 8).'_'.$suffix;
 
         return substr($stem, 0, self::MAX_IDENTIFIER_LENGTH - strlen($tail)).$tail;
+    }
+
+    private static function protectArchivedIfRooted(string $table, string $rootTable): void
+    {
+        if ($rootTable === self::ROOT_TABLE) {
+            self::protectArchived($table);
+        }
     }
 
     private static function addOrganizationColumn(Blueprint $blueprint, string $rootTable, bool $withUnique = true): void
