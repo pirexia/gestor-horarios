@@ -15,6 +15,10 @@
 
 **Paso 0.9** (2026-12-08): spec `docs/specs/0.9-auditoria-i18n.md` **APROBADA** y `ADR-004` **ACEPTADA** (4 entregas; paso crítico). **Entrega 1 de 4 mezclada** en `develop` (PR #97, squash `676299a`; 8 checks en verde en el PR; Pest 1083 y 7 omitidos, E2E real 14/14; reversión de `2026_12_09_000001` probada en desarrollo; CI de `develop` en verde tras la mezcla). Cerrados #94, #95 y #96; abiertos #90 (hasta 1.1 a 1.5, spec §5.9), #91 (se cierra al cierre del paso) y #79 (falta comprobar la paridad de cambios posteriores del padre).
 
+- **Entrega 2 de 4 implementada** (2026-12-09) en `feature/CORE-auditoria-lectura`, hasta `8c90d3a`: Pest 1116 y 7 omitidos, E2E real 18/18, linters limpios. **Sin push ni PR.** DEC-121 (sin usuario no hay lectura sensible). Variable `AUDIT_READ_QUOTA_PER_MINUTE=30`: falta en `apps/api/.env.example` (la edita el usuario).
+  - Para el cierre: validar las 9 decisiones de interpretación (403 sin usuario; 500 si una lectura registrada se revierte con 2xx/3xx; cada `recordRead` consume cupo; sin vinculación implícita de modelos, queda para el 1.1); documentar la variable en SYSADMIN.
+  - Para `security-reviewer`: la protección de lectura no cubre `getAttributes()`, `getRawOriginal()`, `pluck()` ni el *query builder* base.
+  - Hallazgo sin issue todavía (`sev:media` propuesta): `firstOrFail()` filtra la clase del modelo en el 404 y no emite el evento.
 - **Decisión del usuario (#96)**: la transacción de la petición revierte si hubo excepción o 5xx; un 4xx devuelto con `return` confirma. **Registrarla en un ADR o D-xx al cerrar el paso.** Para el 1.2: lo escrito en base de datos en una petición que lanza se revierte (sesión `database`, contadores de intentos, cupo de DEC-114).
 - Para el cierre: validar las decisiones de interpretación de `implementer` en la entrega 1, `security-reviewer` (incluidos #95 y #96), `db-reviewer` y documentación del §16.
 - Entrega 3: `role_permissions` pasa de `pendiente` a `explicita` (la spec §5.9 se contradice con REQ-CORE-094).
@@ -27,7 +31,7 @@ Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstrui
 
 ## Siguiente paso concreto
 
-**Paso 0.9, entrega 2** (lectura sensible y «no encontrado», REQ-CORE-091 y 092, con el E2E real de auditoría, flujos 1 a 3; spec §15 y ADR-004): `implementer`, en sesión limpia, en la rama `feature/CORE-auditoria-lectura` (creada desde `676299a`). `apps/api/.env.example` (`APP_LOCALE=es`, etc.) lo edita el usuario en la entrega 4.
+**Push y PR a `develop` de la entrega 2** (rama `feature/CORE-auditoria-lectura`); tras la mezcla, **entrega 3** (plataforma y comandos, REQ-CORE-093 y 094, spec §6.2 y §15). `apps/api/.env.example` (`APP_LOCALE=es`, etc.) lo edita el usuario en la entrega 4.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. El `git push --delete` de `espera-ci` lo bloquea el gancho si el checkout está en `develop` (sin issue abierto).
 
