@@ -2,7 +2,7 @@
 
 Aplicación web para planificar los **horarios del personal**, las **guardias de los equipos**, el **teletrabajo** y las **ausencias** en empresas de IT con varias delegaciones (branches) y personal en varios países.
 
-> **Estado:** fase 0 (cimientos). Todavía no hay código ejecutable. El plan de trabajo está en [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md).
+> **Estado:** fase 0 (cimientos). Hay esqueleto de API y web, aislamiento por organización y modelo de datos núcleo; todavía no hay funcionalidad de usuario. El plan de trabajo está en [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md).
 
 ## Qué hará
 

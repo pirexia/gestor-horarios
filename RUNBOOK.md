@@ -21,7 +21,7 @@ El CI falla si las migraciones no crean las particiones del año en curso y del 
 Con una **migración nueva**, una por año. No se modifica una migración ya publicada.
 
 1. Copia `apps/api/database/migrations/2026_12_08_000015_create_audit_logs_2028_partition.php` con fecha de nombre nueva y cambia el año: `OrganizationSchema::partition('audit_logs', 'audit_logs_AAAA', 'AAAA-01-01 00:00:00+00', '<AAAA+1>-01-01 00:00:00+00')` en `up()` y `OrganizationSchema::dropIfWithoutStorage('audit_logs_AAAA')` en `down()`.
-2. Añade la partición a las listas cerradas de los tests: `tests/Feature/Core/PrivilegesTest.php` y `AL_PARTITIONS` y `AL_DOWN_PARTITIONS` en `tests/Feature/Core/Schema/AuditLogsTest.php`.
+2. Añade la partición a las listas cerradas de los tests: `tests/Feature/Core/PrivilegesTest.php` y `AL_PARTITIONS` y `AL_DOWN_PARTITIONS` en `tests/Feature/Core/Schema/AuditLogsTest.php`. En ese mismo fichero, adelanta un año la fecha «fuera de rango» del test de REQ-CORE-079 (si no, falla) y actualiza los textos «Hoy existen 2026, 2027 y 2028» de este documento y de `SYSADMIN.md`.
 3. Aplica la migración como `horarios_owner` (en local: `podman compose --profile tools run --no-deps --rm tools php artisan migrate --database=pgsql_owner`).
 
 ### 1.3 Si falta una partición

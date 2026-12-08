@@ -31,8 +31,26 @@ Registro del gasto de cada subagente, para calibrar el tamaño de los tramos de 
 | 0.8 | `implementer` | Entrega 3, correcciones (reanudación) | 217000 | 6 | 4,0 | 36167 | 855 pasados, 7 omitidos |
 | 0.8 | `janitor` | Entrega 3, push y PR | 56058 | 8 | 0,7 | 7007 | #87 |
 | 0.8 | `janitor` | Entrega 3, tres issues | 55663 | 4 | 1,8 | 13916 | #88 a #90 |
+| 0.8 | `explorer` | Entrega 4, briefing | 196206 | 37 | 4,6 | 5303 |  |
+| 0.8 | `implementer` | Entrega 4, tramo 1 (tablas) | 231832 | 31 | 7,5 | 7478 | 865 pasados, 7 omitidos (Core) |
+| 0.8 | `implementer` | Entrega 4, tramo 2 (E2E) | 126487 | 18 | 3,3 | 7027 | E2E real 14/14 |
+| 0.8 | `db-reviewer` | Entrega 4 | 135265 | 13 | 1,4 | 10405 | 1 medio, 2 bajos |
+| 0.8 | `security-reviewer` | Entrega 4 | 142567 | 15 | 1,8 | 9504 | 3 bajos |
+| 0.8 | `implementer` | Entrega 4, tramo 3 (correcciones y docs) | 154675 | 16 | 4,0 | 9667 | 299/299 (afectados) |
+| 0.8 | `verificador` | Entrega 4, suite completa | 34188 | 14 | 2,4 | 2442 | Pest en rojo por contenedor equivocado; repetido por la sesión: 900 pasados, 7 omitidos |
+| 0.8 | `doc-precheck` | Cierre del paso | 58785 | 3 | 0,4 | 19595 | 2 cabeceras desactualizadas |
+| 0.8 | `doc-reviewer` | Cierre del paso | 214334 | 22 | 2,0 | 9742 | 4 medios, 5 bajos |
+| 0.8 | `janitor` | Entrega 4, dos issues y un comentario | 58757 | 8 | 0,9 | 7345 | #91, #92 |
 
 ## Resumen por tipo de agente
 
 | Agente | Observaciones | Media tokens | Mediana | Tok/llamada |
 |--------|--------------:|-------------:|--------:|------------:|
+| `db-reviewer` | 4 | 117217 | 134462 | 9976 |
+| `doc-precheck` | 1 | 58785 | 58785 | 19595 |
+| `doc-reviewer` | 1 | 214334 | 214334 | 9742 |
+| `explorer` | 3 | 167752 | 156438 | 6452 |
+| `implementer` | 10 | 194436 | 219330 | 8642 |
+| `janitor` | 4 | 55495 | 55861 | 9249 |
+| `security-reviewer` | 4 | 128542 | 147310 | 8569 |
+| `verificador` | 2 | 30824 | 30824 | 2802 |
