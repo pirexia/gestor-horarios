@@ -13,3 +13,8 @@ parameters:
         -
             identifier: trait.unused
             path: app/Support/Console/RunsInOrganization.php
+        # Igual con el comportamiento de los modelos auditables (ADR-004 §2): hasta el 1.1 solo lo usan los modelos de
+        # fixture de tests/Fixtures/Modules.
+        -
+            identifier: trait.unused
+            path: app/Support/Audit/RecordsAudit.php

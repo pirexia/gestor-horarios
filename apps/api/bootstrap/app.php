@@ -1,11 +1,14 @@
 <?php
 
+use App\Http\Middleware\AssignRequestId;
+use App\Support\Http\RequestFailure;
 use App\Support\Modules\ModuleLoader;
 use App\Support\Queue\Failed\SanitizedExceptionReporter;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withProviders(ModuleLoader::providers(dirname(__DIR__)))
@@ -14,11 +17,19 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Correlación de la auditoría: la primera de la pila (ADR-004 §6).
+        $middleware->prepend(AssignRequestId::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Las excepciones con valores o secretos en el mensaje se registran saneadas (REQ-CORE-043, sec M2).
         $exceptions->reportable(SanitizedExceptionReporter::report(...));
+
+        // Toda excepción renderizada marca la petición para revertir su transacción; la respuesta no cambia (issue #96).
+        $exceptions->respond(function (Response $response, Throwable $e, Request $request): Response {
+            RequestFailure::mark($request);
+
+            return $response;
+        });
 
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

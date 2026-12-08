@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\Database\OrganizationSchema;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CoreData;
 use Tests\Support\OrganizationData;
@@ -130,13 +132,19 @@ it('REQ-CORE-077 · ni la plataforma ni el resolutor leen o escriben la auditor�
     }
 })->with(['pgsql_platform', 'pgsql_resolver']);
 
-it('REQ-CORE-077 · el catálogo da solo SELECT e INSERT en el padre y en cada partición', function () {
+it('REQ-CORE-077 · REQ-CORE-057 · el catálogo da solo SELECT de tabla e INSERT por columna, sin id ni created_at, en el padre y en cada partición', function () {
     foreach (['audit_logs', ...auditPartitions()] as $table) {
         $granted = array_values(array_filter(
             ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'],
             fn (string $privilege): bool => DB::selectOne("select has_table_privilege('horarios_app', ?, ?) as ok", [$table, $privilege])->ok,
         ));
-        expect($granted)->toBe(['SELECT', 'INSERT'], $table)
+        $insertable = array_column(DB::select(
+            "select attname from pg_attribute where attrelid = ?::regclass and attnum > 0 and not attisdropped and has_column_privilege('horarios_app', attrelid, attnum, 'INSERT') order by attnum",
+            [$table],
+        ), 'attname');
+
+        expect($granted)->toBe(['SELECT'], $table)
+            ->and($insertable)->toBe(['organization_id', 'occurred_at', 'actor_type', 'actor_user_id', 'event', 'auditable_type', 'auditable_id', 'changes', 'context', 'request_id'], $table)
             ->and(DB::selectOne("select has_any_column_privilege('horarios_app', ?, 'UPDATE') as ok", [$table])->ok)->toBeFalse($table);
     }
 });
@@ -328,5 +336,103 @@ it('REQ-CORE-079 · el down() de las migraciones de auditoría borra particiones
 
         auditMigrationDown(AL_DOWN_PARENT);
         expect(DB::selectOne("select to_regclass('audit_logs')::text as name")->name)->toBeNull();
+    });
+});
+
+// Paso 0.9 · REQ-CORE-057 · anexo inmutable de `id` y `created_at` (INV-003; spec 0.9 §6.1; DEC-116 y 117; ADR-004 §11;
+// issues #91 y #79). Y los CHECK de formato de REQ-CORE-086.
+
+it('REQ-CORE-057 · INV-003 · la aplicación no puede fijar created_at ni id al anexar, ni por el padre ni en una partición', function (string $table) {
+    inOrganization(AL_A, function () use ($table) {
+        expect(auditState(['created_at' => '2000-01-01 00:00:00+00'], $table))->toBe('42501')
+            ->and(CoreData::state(fn () => DB::insert(
+                "insert into {$table} (id, occurred_at, actor_type, event, auditable_type) overriding system value values (999999, '2026-12-08 10:00:00+00', 'sistema', 'fic.evento', 'fic_objeto')",
+            )))->toBe('42501')
+            ->and(DB::table($table)->count())->toBe(0);
+    });
+})->with(['audit_logs', 'audit_logs_2026']);
+
+it('REQ-CORE-057 · sin esas columnas se acepta y created_at es el instante de la transacción', function (string $table) {
+    inOrganization(AL_A, function () use ($table) {
+        expect(auditState(table: $table))->toBe('ok')
+            ->and(DB::selectOne("select created_at = now()::timestamptz(0) as ok from {$table}")->ok)->toBeTrue();
+    });
+})->with(['audit_logs', 'audit_logs_2026']);
+
+it('REQ-CORE-057 · al propietario (sincronización de plantillas) el disparador le sustituye el created_at por now()', function () {
+    ProbeData::ownerSandbox(function () {
+        ProbeData::context(AL_A);
+        DB::table('audit_logs')->insert(CoreData::auditLog(['organization_id' => AL_A, 'created_at' => '2000-01-01 00:00:00+00']));
+
+        expect(DB::selectOne('select created_at = now()::timestamptz(0) as ok from audit_logs')->ok)->toBeTrue();
+    });
+});
+
+it('REQ-CORE-057 · partition() copia exactamente los privilegios de tabla y por columna del padre, de cada rol y sin privilegios de columna espurios (#79)', function () {
+    ProbeData::ownerSandbox(function () {
+        OrganizationSchema::createPartitioned('grant_probe', 'probe_organizations', 'occurred_at', function (Blueprint $table) {
+            $table->timestampTz('occurred_at');
+            $table->text('event');
+            $table->text('extra')->nullable();
+        }, ['SELECT']);
+        DB::statement('grant insert (organization_id, occurred_at, event) on grant_probe to horarios_app');
+        DB::statement('grant select (event) on grant_probe to horarios_platform');
+        DB::statement('grant delete on grant_probe to horarios_platform');
+
+        OrganizationSchema::partition('grant_probe', 'grant_probe_2026', '2026-01-01 00:00:00+00', '2027-01-01 00:00:00+00');
+
+        $acl = fn (string $table): array => array_column(DB::select(<<<'SQL'
+            select pg_get_userbyid(a.grantee) || ' ' || a.privilege_type as entry
+            from pg_class c cross join lateral aclexplode(c.relacl) a where c.oid = ?::regclass and a.grantee <> c.relowner
+            union all
+            select pg_get_userbyid(a.grantee) || ' ' || a.privilege_type || ' (' || att.attname || ')'
+            from pg_attribute att join pg_class c on c.oid = att.attrelid cross join lateral aclexplode(att.attacl) a
+            where c.oid = ?::regclass and att.attacl is not null and a.grantee <> c.relowner
+            order by 1
+            SQL, [$table, $table]), 'entry');
+
+        expect($acl('grant_probe_2026'))->toBe($acl('grant_probe'))
+            ->and($acl('grant_probe_2026'))->toBe([
+                'horarios_app INSERT (event)', 'horarios_app INSERT (occurred_at)', 'horarios_app INSERT (organization_id)',
+                'horarios_app SELECT', 'horarios_platform DELETE', 'horarios_platform SELECT (event)',
+            ]);
+    });
+});
+
+it('REQ-CORE-086 · INV-003 · la base de datos rechaza event, auditable_type o request_id fuera de formato y changes o context que no sean un objeto', function (array $overrides) {
+    inOrganization(AL_A, function () use ($overrides) {
+        expect(auditState($overrides))->toBe('23514');
+    });
+})->with([
+    'evento con mayúsculas' => [['event' => 'Creado']],
+    'evento con texto libre' => [['event' => 'se ha borrado']],
+    'evento acabado en punto' => [['event' => 'fic.']],
+    'tipo con nombre de clase' => [['auditable_type' => 'App\\Models\\User']],
+    'tipo con punto' => [['auditable_type' => 'fic.objeto']],
+    'request_id que no es un ULID en minúsculas' => [['request_id' => 'del-cliente']],
+    'changes como lista' => [['changes' => '[1]']],
+    'changes como cadena' => [['changes' => '"x"']],
+    'context como número' => [['context' => '1']],
+]);
+
+it('REQ-CORE-057 · el down() de la migración del 0.9 devuelve el INSERT de tabla y el up() vuelve a dejarlo por columna', function () {
+    ProbeData::ownerSandbox(function () {
+        $migration = require base_path('database/migrations/2026_12_09_000001_make_audit_logs_append_columns_immutable.php');
+        $tableInsert = fn (string $table): bool => DB::selectOne("select has_table_privilege('horarios_app', ?, 'INSERT') as ok", [$table])->ok;
+
+        $migration->down();
+        foreach (['audit_logs', ...AL_PARTITIONS] as $table) {
+            expect($tableInsert($table))->toBeTrue($table);
+        }
+        expect(auditPrivilegeParityViolations('pgsql_owner'))->toBe([])
+            ->and(DB::selectOne("select count(*) as n from pg_trigger where tgname = 'set_audit_created_at'")->n)->toBe(0)
+            ->and(DB::selectOne("select count(*) as n from pg_proc where proname = 'set_audit_created_at'")->n)->toBe(0);
+
+        $migration->up();
+        foreach (['audit_logs', ...AL_PARTITIONS] as $table) {
+            expect($tableInsert($table))->toBeFalse($table);
+        }
+        // En el padre y en cada partición existente.
+        expect(DB::selectOne("select count(*) as n from pg_trigger where tgname = 'set_audit_created_at'")->n)->toBe(1 + count(AL_PARTITIONS));
     });
 });

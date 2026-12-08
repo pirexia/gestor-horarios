@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Support\Audit\AuditSupport;
 use App\Support\Console\PurgeOrganizationQueue;
 use App\Support\Console\SyncRoleTemplates;
 use App\Support\Database\PlatformConnectionGuard;
+use App\Support\Http\RequestTransaction;
 use App\Support\Organization\ActiveOrganizations;
 use App\Support\Organization\Cache\OrganizationCacheDrivers;
 use App\Support\Organization\Cache\OrganizationCacheGuard;
@@ -48,6 +50,12 @@ class AppServiceProvider extends ServiceProvider
         // nada de `app/` lo conoce ni existe en ningún entorno de la aplicación (REQ-CORE-050, 052).
         $this->app->bind(RequestOrganizationResolver::class, DenyingRequestOrganizationResolver::class);
 
+        // Auditoría transversal (ADR-004): registro, actor y correlación, reloj.
+        AuditSupport::register($this->app);
+
+        // La transacción por petición se revierte si la petición falla (issue #96).
+        RequestTransaction::register($this->app);
+
         // Colas por organización (ADR-002 §7): manejador de la cola con contrato y runFor(), proveedor de fallos saneado.
         OrganizationQueue::register($this->app);
     }
@@ -69,6 +77,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Estampado de organization_id en el payload y ganchos del worker (ADR-002 §7.1 y §7.3).
         OrganizationQueue::boot($this->app);
+
+        // Morph map estricto y ejecución de los comandos de consola (ADR-004 §1 y §6).
+        AuditSupport::boot($this->app);
 
         // Sin contexto la caché usa el prefijo `platform:` desde el arranque (ADR-002 §8).
         $this->app->make(OrganizationContext::class);

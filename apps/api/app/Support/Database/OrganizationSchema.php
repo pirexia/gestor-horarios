@@ -155,7 +155,9 @@ final class OrganizationSchema
     /**
      * Crea una partición `[$from, $to)` de una tabla creada con {@see self::createPartitioned()}, le aplica RLS forzada
      * con la política única (una partición no hereda la política para el acceso directo, ADR-002 §3) y le concede
-     * EXPLÍCITAMENTE los mismos privilegios de tabla que tiene el padre (sin depender de valores por defecto, DEC-82).
+     * EXPLÍCITAMENTE los mismos privilegios que tiene el padre, de tabla Y POR COLUMNA, a cada rol con concesión en él
+     * (sin depender de valores por defecto, DEC-82; spec 0.9 DEC-117, issue #79). Solo copia al crear: un cambio posterior
+     * de privilegios en el padre se aplica también a cada partición en la misma migración (lo vigila REQ-CORE-077).
      * Los límites se escriben CON desplazamiento explícito (`2026-01-01 00:00:00+00`): son instantes UTC y no dependen del
      * `TimeZone` de la sesión que migra (DEC-51, spec §7).
      *
@@ -185,14 +187,7 @@ final class OrganizationSchema
         // RLS y privilegios ANTES de unir: la partición nunca es alcanzable a través del padre sin protegerse.
         self::enableRls($name);
 
-        $granted = array_values(array_filter(
-            self::GRANTABLE_PRIVILEGES,
-            static fn (string $privilege): bool => (bool) DB::selectOne(
-                'select has_table_privilege(?, ?::regclass, ?) as granted',
-                [self::APP_ROLE, $parent, $privilege],
-            )?->granted,
-        ));
-        self::grant($name, $granted);
+        self::copyPrivileges($parent, $name);
 
         DB::statement(sprintf(
             "ALTER TABLE %s ATTACH PARTITION %s FOR VALUES FROM ('%s') TO ('%s')",
@@ -201,6 +196,35 @@ final class OrganizationSchema
             $from,
             $to,
         ));
+    }
+
+    /**
+     * Copia a la partición los privilegios del padre leídos del catálogo: los de tabla de `pg_class.relacl` y los de
+     * columna de `pg_attribute.attacl` (ADR-004 §11). No sirve `information_schema.column_privileges`: lista también los
+     * heredados de la tabla y los copiaría como privilegios de columna. Los del propietario no se tocan.
+     */
+    private static function copyPrivileges(string $parent, string $name): void
+    {
+        $wrapped = DB::connection()->getSchemaGrammar()->wrapTable($name);
+
+        $grants = DB::select(<<<'SQL'
+            select case a.grantee when 0 then 'PUBLIC' else quote_ident(pg_get_userbyid(a.grantee)) end as grantee,
+                   a.privilege_type as privilege, null as column_name
+            from pg_class c cross join lateral aclexplode(c.relacl) a
+            where c.oid = ?::regclass and a.grantee <> c.relowner
+            union all
+            select case a.grantee when 0 then 'PUBLIC' else quote_ident(pg_get_userbyid(a.grantee)) end,
+                   a.privilege_type, quote_ident(att.attname)
+            from pg_attribute att
+            join pg_class c on c.oid = att.attrelid
+            cross join lateral aclexplode(att.attacl) a
+            where c.oid = ?::regclass and att.attacl is not null and not att.attisdropped and a.grantee <> c.relowner
+            SQL, [$parent, $parent]);
+
+        foreach ($grants as $grant) {
+            $privilege = $grant->column_name === null ? $grant->privilege : "{$grant->privilege} ({$grant->column_name})";
+            DB::statement("GRANT {$privilege} ON TABLE {$wrapped} TO {$grant->grantee}");
+        }
     }
 
     /**

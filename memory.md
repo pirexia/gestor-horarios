@@ -4,7 +4,8 @@
 
 ## Estado actual (cierre de sesión, 2026-12-08)
 
-- **Pasos 0.1 a 0.8 completados** en la rama; **falta mezclar el PR de la entrega 4 del 0.8**. En `develop`: PR #72, #76, #86 y #87.
+- **Pasos 0.1 a 0.8 completados** y mezclados en `develop` (el 0.8: PR #72, #76, #86, #87 y #93, squash `971970e`; CI en verde en `develop`).
+- `staging` y `main` siguen en el commit inicial (`776234d`). Decisión del usuario (2026-12-08): `staging` se promociona cuando toque según el plan; quiere montar un servidor Red Hat 10 y clonar desde `staging` (el despliegue exige antes el 0.12 y el 0.13).
 - **Plataforma**: Node 26, PostgreSQL 19 en desarrollo y CI (D-43). Rama por defecto: `develop`. Tres roles de base de datos (`horarios_owner`, `horarios_app`, `horarios_platform`) y, desde el 0.8, un cuarto, `horarios_resolver` (D-50), con contraseñas solo en `.env`.
 - API en `apps/api` (Laravel 13, PHP 8.4); web en `apps/web` (Vue 3, TypeScript 6). `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); perfiles `worker` (worker y `scheduler`), `tools` y `e2e` (`e2e-seed` y `e2e-api`).
 - Comandos: `podman compose --profile tools run --no-deps --rm tools …` (sin `--no-deps` tumba contenedores); migraciones con `--database=pgsql_owner`; el perfil `e2e` y Pest comparten `horarios_test`.
@@ -12,7 +13,7 @@
 
 ## Trabajo en curso
 
-**Paso 0.8, entrega 4** (2026-12-08): rama `feature/CORE-modulos-auditoria` desde `develop` (`19ae714`); código en `daa5c98`, `6c38296`, `8d2e100` y `72395fd`. Suite completa en verde (900 Pest y 7 omitidos, Vitest 10, E2E simulado 3 y real 14), reversión de las 5 migraciones ejecutada por el usuario y revisiones hechas (`db-reviewer`, `security-reviewer`, `doc-precheck`, `doc-reviewer`). Issues #91 y #92 abiertos y #90 comentado. **Queda**: PR (cierra #29, #66 y #85), CI y mezcla.
+**Paso 0.9** (2026-12-08): rama `feature/CORE-auditoria-i18n` desde `develop` (`971970e`). Especificación `docs/specs/0.9-auditoria-i18n.md` **APROBADA** y enmendada por **ADR-004 ACEPTADA** (REQ-CORE-057, 058 y 084 a 099; DEC-92 a DEC-120; 4 entregas; paso crítico). #90 seguirá abierto hasta los pasos 1.1 a 1.5 (spec §5.9); #91 entra en la entrega 1, junto con #94 (`sev:media`: T-17 no prohíbe `toBase()`). **Entrega 1 implementada** (2026-12-08; commits locales `76004b6` a `158a84e`, sin push ni PR; Pest 1050 pasados y 7 omitidos, Pint y Larastan en verde según `implementer`). **H-03 confirmado y corregido** (#95, `sev:alta`, commit `39c717a`; Pest 1058 y 7 omitidos). **Segundo fallo** (escritura parcial confirmada al lanzar excepción por HTTP): decisión del usuario (2026-12-08), la transacción de la petición revierte si hubo excepción o 5xx; un 4xx devuelto con `return` confirma. Corregido (#96, commit `f821588`; Pest 1083 y 7 omitidos; E2E real 14/14); **registrar la decisión en un ADR o D-xx al cerrar**. Para el 1.2: lo escrito en base de datos en una petición que lanza se revierte (sesión `database`, contadores de intentos, cupo de DEC-114). Faltan además: validar las decisiones de `implementer` (entrega 1), aplicar y revertir la migración `2026_12_09_000001` en desarrollo, y las revisiones del final del paso. En la entrega 3, `role_permissions` pasa de `pendiente` a `explicita` (contradicción de la spec §5.9).
 
 Pendientes para pasos posteriores: `roles:sync-templates` termina con error si una organización no tiene sus 8 roles de sistema (los crea el 1.6) y un fallo de conexión no deja registro estructurado. P-01 a P-07 del ADR-003. Issues `sev:baja`: #77 a #82, #84 (1.6), #91 (0.9) y #92 (1.1). `sev:media`: #88 (AUTH, 1.1, 1.2 y 1.4), #89 (PERM, 1.5 y 1.6) y #90 (auditoría, 0.9). Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios.
 
@@ -22,8 +23,7 @@ Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstrui
 
 ## Siguiente paso concreto
 
-1. Terminar el PR de la entrega 4 y mezclarlo con la orden del usuario.
-2. Cierre completo y, en sesión nueva, **paso 0.9** (auditoría e i18n transversales), empezando por #90.
+**Paso 0.9, entrega 1** (núcleo de auditoría de escritura; spec §15 y ADR-004): `implementer`, en sesión limpia. Incluir un test que verifique H-03 del ADR-004 (excepción SQL capturada dentro de `runFor()`: ¿responde bien sin guardar?). PA-01 a PA-05 quedan en el ADR-004. `apps/api/.env.example` (`APP_LOCALE=es`, etc.) lo edita el usuario en la entrega 4.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. El `git push --delete` de `espera-ci` lo bloquea el gancho si el checkout está en `develop` (sin issue abierto).
 

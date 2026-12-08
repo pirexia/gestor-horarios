@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Organization\OrganizationContext;
+use App\Support\Organization\TransactionAborted;
 use App\Support\Queue\OrganizationQueue;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Console\Kernel;
@@ -106,6 +107,36 @@ it('REQ-CORE-039 · control del harness: dos tests del mismo proceso registran s
 
     expect($this->failedJobs())->toHaveCount(1);
 })->with([1, 2]);
+
+it('#95 · REQ-CORE-039 · un job que captura un error SQL y termina bien queda como fallido y no guarda nada', function (int $tries) {
+    Log::spy();
+    dispatchAs(WK_A, new ProbeOrganizationJob('write-and-swallow', 'P-ABORTADA'));
+
+    $this->runWorker(tries: $tries);
+
+    $failed = $this->failedJobs();
+    expect(ProbeJobLog::$runs)->toHaveCount($tries)                     // se libera y se reintenta como cualquier fallo
+        ->and($failed)->toHaveCount(1)
+        ->and($failed[0]->exception)->toContain(TransactionAborted::class)
+        ->and($this->pendingJobs())->toBe([])
+        ->and(ProbeData::platformRows('probe_parents', "code = 'P-ABORTADA'"))->toBe([])
+        ->and(ProbeJobLog::$failures)->toHaveCount(1)
+        ->and(app(OrganizationContext::class)->hasContext())->toBeFalse()
+        ->and(DB::transactionLevel())->toBe(0);
+    Log::shouldHaveReceived('error')->withArgs(
+        fn (string $message) => $message === OrganizationContext::ABORTED_CATEGORY
+    )->times($tries);
+})->with([1, 2]);
+
+it('#95 · un job que captura el error SQL de una transacción anidada termina bien y guarda lo demás', function () {
+    dispatchAs(WK_A, new ProbeOrganizationJob('write-and-swallow-in-savepoint', 'P-GUARDADA'));
+
+    $this->runWorker();
+
+    expect($this->failedJobs())->toBe([])
+        ->and($this->pendingJobs())->toBe([])
+        ->and(ProbeData::platformRows('probe_parents', "code = 'P-GUARDADA'"))->toHaveCount(1);
+});
 
 it('REQ-CORE-040 · un trabajo de organización encolado sin contexto no ejecuta handle() y falla sin reintentos aunque el worker use --tries=3', function () {
     Log::spy();

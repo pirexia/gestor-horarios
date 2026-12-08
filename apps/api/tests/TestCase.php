@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Support\Audit\AuditRegistry;
 use App\Support\Organization\ActiveOrganizations;
 use App\Support\Organization\OrganizationContext;
 use App\Support\Organization\OrganizationResolver;
@@ -11,6 +12,7 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Tests\Fixtures\Http\TestingServiceProvider;
+use Tests\Fixtures\Modules\Auditoria\Infrastructure\AuditoriaAudit;
 use Tests\Fixtures\Organization\ProbeActiveOrganizations;
 use Tests\Fixtures\Organization\ProbeOrganizationResolver;
 use Tests\Fixtures\Queue\ProbeOrganizationJob;
@@ -49,6 +51,9 @@ abstract class TestCase extends BaseTestCase
 
         // Resolutor HTTP de prueba y rutas `api/_testing/*` (DEC-24): solo los registra la suite, nunca `app/`.
         $this->app->register(TestingServiceProvider::class);
+
+        // Modelos de *fixture* auditables del 0.9: su alias, eventos y cobertura, como los registrará cada módulo.
+        AuditoriaAudit::register($this->app->make(AuditRegistry::class));
     }
 
     /**
