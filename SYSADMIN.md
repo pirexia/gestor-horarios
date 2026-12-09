@@ -167,7 +167,10 @@ API_PROXY_TARGET=http://127.0.0.1:8023 npx vite --host 127.0.0.1 --port 5184 --s
 # En apps/web
 E2E_REAL=1 E2E_MANIFEST="$PWD/../api/storage/framework/testing/e2e-manifest.json" \
   E2E_API_A_URL=http://127.0.0.1:8021 E2E_API_B_URL=http://127.0.0.1:8022 E2E_BASE_URL=http://127.0.0.1:5184 \
+  E2E_CONSOLE='cd ../.. && podman compose --profile e2e run --no-deps --rm -T e2e-console php tests/Fixtures/E2E/console.php' \
   npm run test:e2e:real
+# E2E_CONSOLE (solo testing): vía del spec de consola (console-audit.real.spec.ts) para ejecutar organizations:purge-queue y
+# roles:sync-templates contra la base del E2E y leer sus rastros. e2e-console recibe las mismas credenciales que e2e-seed.
 
 # Al terminar: parar Vite (Ctrl+C) y, en la raíz
 podman compose --profile e2e stop e2e-api

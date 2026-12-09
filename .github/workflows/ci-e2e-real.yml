@@ -125,4 +125,13 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:5173
           E2E_API_A_URL: http://127.0.0.1:8001
           E2E_API_B_URL: http://127.0.0.1:8002
+          # Vía de testing de consola (REQ-CORE-093 y 094): el spec ejecuta los comandos de plataforma y lee sus rastros.
+          # Solo este paso recibe las credenciales de owner, plataforma y resolutor (las APIs no las tienen); son las de CI.
+          E2E_CONSOLE: php ${{ github.workspace }}/apps/api/tests/Fixtures/E2E/console.php
+          DB_OWNER_USERNAME: horarios_owner
+          DB_OWNER_PASSWORD: ci-owner-solo-para-tests
+          DB_PLATFORM_USERNAME: horarios_platform
+          DB_PLATFORM_PASSWORD: ci-platform-solo-para-tests
+          DB_RESOLVER_USERNAME: horarios_resolver
+          DB_RESOLVER_PASSWORD: ci-resolver-solo-para-tests
         run: npm run test:e2e:real
