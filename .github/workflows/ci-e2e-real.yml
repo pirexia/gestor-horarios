@@ -125,8 +125,17 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:5173
           E2E_API_A_URL: http://127.0.0.1:8001
           E2E_API_B_URL: http://127.0.0.1:8002
-          # Vía de testing de consola (REQ-CORE-093 y 094): el spec ejecuta los comandos de plataforma y lee sus rastros.
-          # Solo este paso recibe las credenciales de owner, plataforma y resolutor (las APIs no las tienen); son las de CI.
+        run: npm run test:e2e:real:sin-consola
+      # Vía de testing de consola (REQ-CORE-093 y 094): el spec ejecuta los comandos de plataforma y lee sus rastros.
+      # Solo este paso y el de siembra reciben las credenciales de owner, plataforma y resolutor (las APIs y el resto de pasos no); son las de CI.
+      - name: Playwright real (solo consola; con credenciales de CI)
+        working-directory: apps/web
+        env:
+          E2E_REAL: "1"
+          E2E_MANIFEST: ${{ runner.temp }}/e2e-manifest.json
+          E2E_BASE_URL: http://127.0.0.1:5173
+          E2E_API_A_URL: http://127.0.0.1:8001
+          E2E_API_B_URL: http://127.0.0.1:8002
           E2E_CONSOLE: php ${{ github.workspace }}/apps/api/tests/Fixtures/E2E/console.php
           DB_OWNER_USERNAME: horarios_owner
           DB_OWNER_PASSWORD: ci-owner-solo-para-tests
@@ -134,4 +143,4 @@ jobs:
           DB_PLATFORM_PASSWORD: ci-platform-solo-para-tests
           DB_RESOLVER_USERNAME: horarios_resolver
           DB_RESOLVER_PASSWORD: ci-resolver-solo-para-tests
-        run: npm run test:e2e:real
+        run: npm run test:e2e:real:consola

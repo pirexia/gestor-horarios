@@ -47,6 +47,8 @@ Registro del gasto de cada subagente, para calibrar el tamaño de los tramos de 
 | 0.9 | `explorer` | Entrega 3, briefing | 176310 | 29 | 4,0 | 6080 | 9 ambigüedades, 1 requirió decisión |
 | 0.9 | `implementer` | Entrega 3, tramo 1 (plataforma y colas) | 292408 | 73 | 18,9 | 4006 | 1185 pasados, 7 omitidos |
 | 0.9 | `implementer` | Entrega 3, tramo 2 (sincronización y E2E de consola) | 191037 | 52 | 11,0 | 3674 | 1188 pasados, 7 omitidos; E2E real 20/20 |
+| 0.9 | `janitor` | Entrega 3, PR #100 y espera de CI | 60751 | 7 | 3,1 | 8679 | API en rojo: REQ-CORE-054 contra el E2E de consola |
+| 0.9 | `implementer` | Entrega 3, arreglo del CI (paso propio de consola) | 82403 | 18 | 3,1 | 4578 | REQ-CORE-054 ejecutado de verdad; E2E real 20/20 |
 
 ## Resumen por tipo de agente
 

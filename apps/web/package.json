@@ -15,7 +15,9 @@
     "lint:i18n": "node scripts/lint-i18n.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test --project=simulado",
-    "test:e2e:real": "playwright test --project=real"
+    "test:e2e:real": "playwright test --project=real --project=real-consola",
+    "test:e2e:real:sin-consola": "playwright test --project=real",
+    "test:e2e:real:consola": "playwright test --project=real-consola"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",

@@ -193,7 +193,7 @@ services:
   #        E2E_API_A_URL=http://127.0.0.1:8021 E2E_API_B_URL=http://127.0.0.1:8022 E2E_BASE_URL=http://127.0.0.1:5184 \
   #        E2E_CONSOLE='cd ../.. && podman compose --profile e2e run --no-deps --rm -T e2e-console php tests/Fixtures/E2E/console.php' npm run test:e2e:real
   #   5. Parar Vite y: podman compose --profile e2e stop e2e-api
-  # Solo e2e-seed recibe DB_OWNER_*, DB_PLATFORM_* y DB_RESOLVER_* (ADR-002 D1, D-50); e2e-api solo las de horarios_app.
+  # Solo e2e-seed y e2e-console (misma plantilla) reciben DB_OWNER_*, DB_PLATFORM_* y DB_RESOLVER_* (ADR-002 D1, D-50); e2e-api solo las de horarios_app.
   e2e-seed: &e2e-seed
     profiles: [e2e]
     image: localhost/horarios-api:dev
