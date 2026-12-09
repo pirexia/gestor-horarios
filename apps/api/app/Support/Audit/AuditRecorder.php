@@ -217,14 +217,7 @@ final class AuditRecorder
         }
 
         foreach ($context as $key => $value) {
-            $valid = match ($keys[$key] ?? null) {
-                'code' => AuditChanges::isCode($value),
-                'int' => is_int($value),
-                'bool' => is_bool($value),
-                'ulid' => is_string($value) && preg_match(AuditExecution::REQUEST_ID_PATTERN, $value) === 1,
-                default => false,
-            };
-            if (! $valid) {
+            if (! AuditChanges::isContextValue($keys[$key] ?? null, $value)) {
                 throw new InvalidAuditData("Clave de context no admitida o con un valor no admitido en el evento «{$event}»: «{$key}».");
             }
             $result[(string) $key] = $value;

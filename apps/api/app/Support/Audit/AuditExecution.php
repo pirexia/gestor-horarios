@@ -15,8 +15,8 @@ use Illuminate\Support\Str;
  *
  * El `request_id` es un ULID en minúsculas que genera el servidor, nunca el cliente.
  *
- * El origen `scheduler` queda pendiente de verificar su mecanismo (ADR-004, PA-01, entrega 3): hoy lo que lanza el
- * planificador figura como `console`.
+ * El origen `scheduler` (PA-01) lo marca {@see PlatformAuditOrigin}: el subproceso que lanza `schedule:run` hereda un dato
+ * oculto del `Context` de Laravel; una ejecución manual en el mismo contenedor figura como `console`.
  */
 final class AuditExecution
 {
@@ -28,6 +28,9 @@ final class AuditExecution
     public const ORIGIN_CONSOLE = 'console';
 
     public const ORIGIN_QUEUE = 'queue';
+
+    /** Tarea que lanza el planificador (PA-01, {@see PlatformAuditOrigin}). */
+    public const ORIGIN_SCHEDULER = 'scheduler';
 
     /** @var list<array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null, reads: ReadLedger}> */
     private array $frames = [];
@@ -79,9 +82,9 @@ final class AuditExecution
     {
         $current = $this->frames === [] ? null : $this->frames[array_key_last($this->frames)];
 
-        $this->frames[] = $current !== null && $current['origin'] !== self::ORIGIN_CONSOLE
+        $this->frames[] = $current !== null && ! in_array($current['origin'], [self::ORIGIN_CONSOLE, self::ORIGIN_SCHEDULER], true)
             ? $current
-            : self::frame(self::ORIGIN_CONSOLE, command: $command);
+            : self::frame(PlatformAuditOrigin::isScheduler() ? self::ORIGIN_SCHEDULER : self::ORIGIN_CONSOLE, command: $command);
     }
 
     public function finishCommand(): void

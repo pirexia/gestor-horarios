@@ -72,6 +72,7 @@ const T17_ALLOWLIST = [];
 const T17_SUPPORT_EXPECTED = [
     'app/Support/Audit/AuditRecorder.php',
     'app/Support/Audit/GuardsAuditedWrites.php',
+    'app/Support/Audit/PlatformAuditRecorder.php',
     'app/Support/Console/PurgeOrganizationQueue.php',
     'app/Support/Console/SyncRoleTemplates.php',
     'app/Support/Database/DatabasePing.php',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Audit;
 
+use App\Support\Queue\PlatformQueueAudit;
 use App\Support\Time\Clock;
 use App\Support\Time\SystemClock;
 use Illuminate\Console\Events\CommandFinished;
@@ -32,9 +33,13 @@ final class AuditSupport
         $events->listen(CommandStarting::class, static function (CommandStarting $event) use ($app): void {
             $app->make(AuditExecution::class)->startCommand($event->command);
         });
+        // Rastro de plataforma de los comandos de colas (REQ-CORE-093): el de inicio va DESPUÉS de abrir el marco del
+        // comando y el de fin DESPUÉS de cerrarlo (ver PlatformQueueAudit).
+        PlatformQueueAudit::listenStarting($app);
         $events->listen(CommandFinished::class, static function () use ($app): void {
             $app->make(AuditExecution::class)->finishCommand();
         });
+        PlatformQueueAudit::listenFinished($app);
         // Una reversión (también de un punto de guardado) puede llevarse la fila `read`: su testigo deja de valer.
         $events->listen(TransactionRolledBack::class, static function () use ($app): void {
             $app->make(AuditExecution::class)->forgetReads();
