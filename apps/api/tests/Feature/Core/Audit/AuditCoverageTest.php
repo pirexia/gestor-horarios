@@ -247,9 +247,9 @@ it('REQ-CORE-058 · ningún código de app/ escribe sin auditar fuera de lo decl
 
     expect(writerViolations($coverage, config('audit.support_files'), config('audit.support_literals'), supportSources()))->toBe([]);
 
-    // La excepción transitoria es exactamente esta (REQ-CORE-094, entrega 3): no crece sin revisión.
+    // Desde la entrega 3 del 0.9 (REQ-CORE-094) no queda ninguna excepción transitoria: todo escritor audita.
     $unaudited = array_filter(array_map(fn (array $entry) => $entry['pendiente']['unaudited_writers'] ?? [], $coverage));
-    expect($unaudited)->toBe(['role_permissions' => ['app/Support/Console/SyncRoleTemplates.php']]);
+    expect($unaudited)->toBe([]);
 
     // Un modelo de app/ es un escritor: su tabla necesita la vía `modelo`.
     foreach (eloquentModelsIn(phpFilesUnder(base_path('app'))) as $model) {

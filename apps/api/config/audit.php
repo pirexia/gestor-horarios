@@ -39,6 +39,8 @@ return [
         'restored' => [],
         // Lectura sensible (REQ-CORE-091): solo la escribe `AuditRecorder::recordRead()`.
         'read' => ['purpose' => 'code'],
+        // Sincronización de plantillas (REQ-CORE-094): solo la escribe `roles:sync-templates`; `origin` y `command` los pone el sistema.
+        'role_permissions.synced' => [],
     ],
 
     /*
@@ -109,17 +111,18 @@ return [
             'DELETE', 'INSERT', 'UPDATE:linked_at', 'UPDATE:updated_at',
         ]]]],
         /*
-        | TRANSITORIO hasta la entrega 3 del 0.9 (REQ-CORE-094): `roles:sync-templates` ya escribe `role_permissions` de
-        | los roles de sistema y todavía no audita. Con la entrega 3 pasa a `explicita` (sistema) y sigue `pendiente`
-        | para los roles propios (1.5), como en la spec §5.9.
+        | Roles de sistema: `roles:sync-templates` audita una fila por rol modificado (REQ-CORE-094). Los roles propios
+        | siguen `pendiente` hasta el editor de roles (1.5); cada vía de una tabla se evalúa por separado.
         */
-        'role_permissions' => ['pendiente' => [
-            'step' => '0.9 (entrega 3, roles de sistema) y 1.5 (roles propios)',
-            'privileges' => ['horarios_app' => [
-                'DELETE', 'INSERT', 'UPDATE:permission_id', 'UPDATE:role_id', 'UPDATE:scope', 'UPDATE:updated_at',
-            ]],
-            'unaudited_writers' => ['app/Support/Console/SyncRoleTemplates.php'],
-        ]],
+        'role_permissions' => [
+            'explicita' => ['app/Support/Console/SyncRoleTemplates.php'],
+            'pendiente' => [
+                'step' => '1.5 (roles propios)',
+                'privileges' => ['horarios_app' => [
+                    'DELETE', 'INSERT', 'UPDATE:permission_id', 'UPDATE:role_id', 'UPDATE:scope', 'UPDATE:updated_at',
+                ]],
+            ],
+        ],
         'role_assignments' => ['pendiente' => ['step' => '1.4 y 1.5', 'privileges' => ['horarios_app' => [
             'DELETE', 'INSERT',
         ]]]],

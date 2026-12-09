@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Console;
 
+use App\Support\Audit\AuditRecorder;
 use App\Support\Database\OrganizationSchema;
 use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Organization\OrganizationContext;
@@ -49,6 +50,9 @@ final class SyncRoleTemplates extends Command
 {
     public const CATEGORY = 'roles.templates_synced';
 
+    /** Evento de auditoría de una fila por rol de sistema modificado (REQ-CORE-094, DEC-109). */
+    public const AUDIT_EVENT = 'role_permissions.synced';
+
     private const OWNER_CONNECTION = 'pgsql_owner';
 
     private const RUN_LOCK = 'roles:sync-templates';
@@ -59,19 +63,19 @@ final class SyncRoleTemplates extends Command
 
     protected $description = 'Iguala los permisos de los roles de sistema de cada organización con las plantillas globales.';
 
-    public function handle(DatabaseManager $db, OrganizationContext $context, PermissionScopes $scopes): int
+    public function handle(DatabaseManager $db, OrganizationContext $context, PermissionScopes $scopes, AuditRecorder $audit): int
     {
         $previous = $db->getDefaultConnection();
         $db->setDefaultConnection(self::OWNER_CONNECTION);
 
         try {
-            return $this->synchronize($db, $context, $scopes);
+            return $this->synchronize($db, $context, $scopes, $audit);
         } finally {
             $db->setDefaultConnection($previous);
         }
     }
 
-    private function synchronize(DatabaseManager $db, OrganizationContext $context, PermissionScopes $scopes): int
+    private function synchronize(DatabaseManager $db, OrganizationContext $context, PermissionScopes $scopes, AuditRecorder $audit): int
     {
         $owner = $db->connection(self::OWNER_CONNECTION);
         $counters = [
@@ -96,14 +100,14 @@ final class SyncRoleTemplates extends Command
         }
 
         try {
-            return $this->synchronizeAll($db, $owner, $context, $scopes, $counters);
+            return $this->synchronizeAll($db, $owner, $context, $scopes, $audit, $counters);
         } finally {
             $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [self::RUN_LOCK]);
         }
     }
 
     /** @param  array<string, int>  $counters */
-    private function synchronizeAll(DatabaseManager $db, Connection $owner, OrganizationContext $context, PermissionScopes $scopes, array $counters): int
+    private function synchronizeAll(DatabaseManager $db, Connection $owner, OrganizationContext $context, PermissionScopes $scopes, AuditRecorder $audit, array $counters): int
     {
         $organizations = $this->enumerate($db);
         if ($organizations === null) {
@@ -133,7 +137,7 @@ final class SyncRoleTemplates extends Command
             }
 
             try {
-                $result = $context->runFor($organizationId, fn (): ?array => $this->synchronizeOrganization($owner, $organizationId, $templates));
+                $result = $context->runFor($organizationId, fn (): ?array => $this->synchronizeOrganization($owner, $audit, $organizationId, $templates));
             } catch (Throwable $e) {
                 $counters['organizations_failed']++;
                 // Nunca el mensaje (en una QueryException lleva valores de la fila): clase y, si es de base de datos, SQLSTATE.
@@ -234,7 +238,7 @@ final class SyncRoleTemplates extends Command
      * @param  array<string, array<int, string>>  $templates
      * @return array{added: int, changed: int, removed: int, missing: list<string>}|null `null` si ya no es sincronizable
      */
-    private function synchronizeOrganization(Connection $owner, int $organizationId, array $templates): ?array
+    private function synchronizeOrganization(Connection $owner, AuditRecorder $audit, int $organizationId, array $templates): ?array
     {
         // El mismo bloqueo que los disparadores de estado (spec §5.5). El estado se lee DESPUÉS: si había un archivo en
         // curso, aquí se espera a que confirme y la lectura ya lo ve (READ COMMITTED).
@@ -257,6 +261,8 @@ final class SyncRoleTemplates extends Command
         $inserts = [];
         $changes = [];
         $removals = [];
+        /** @var array<int, array{added: array<int, string>, changed: array<int, array{string, string}>, removed: array<int, string>}> $perRole */
+        $perRole = [];
         foreach ($templates as $systemKey => $grants) {
             if (! isset($roles[$systemKey])) {
                 $missing[] = $systemKey;
@@ -269,13 +275,16 @@ final class SyncRoleTemplates extends Command
                 $grant = $current[$roleId][$permissionId] ?? null;
                 if ($grant === null) {
                     $inserts[] = ['organization_id' => $organizationId, 'role_id' => $roleId, 'permission_id' => $permissionId, 'scope' => $scope];
+                    $perRole[$roleId]['added'][$permissionId] = $scope;
                 } elseif ($grant->scope !== $scope) {
                     $changes[(int) $grant->id] = $scope;
+                    $perRole[$roleId]['changed'][$permissionId] = [(string) $grant->scope, $scope];
                 }
             }
             foreach ($current[$roleId] ?? [] as $permissionId => $grant) {
                 if (! isset($grants[$permissionId])) {
                     $removals[] = (int) $grant->id;
+                    $perRole[$roleId]['removed'][$permissionId] = (string) $grant->scope;
                 }
             }
         }
@@ -291,7 +300,47 @@ final class SyncRoleTemplates extends Command
             $owner->table('role_permissions')->insert($chunk);
         }
 
+        $this->audit($owner, $audit, $perRole);
+
         return ['added' => count($inserts), 'changed' => count($changes), 'removed' => count($removals), 'missing' => $missing];
+    }
+
+    /**
+     * Una fila `role_permissions.synced` por rol de sistema modificado (un rol con solo bajas cuenta como modificado; uno
+     * sin cambios no deja fila), en el `audit_logs` de la organización del contexto vigente, en la misma transacción y
+     * conexión que los cambios: si no se puede escribir, la excepción revierte los de esta organización (REQ-CORE-094).
+     * `changes` lleva la clave del permiso y su ámbito como valor-código (DEC-96).
+     *
+     * @param  array<int, array{added?: array<int, string>, changed?: array<int, array{string, string}>, removed?: array<int, string>}>  $perRole
+     */
+    private function audit(Connection $owner, AuditRecorder $audit, array $perRole): void
+    {
+        if ($perRole === []) {
+            return;
+        }
+
+        $permissionIds = [];
+        foreach ($perRole as $role) {
+            $permissionIds = [...$permissionIds, ...array_keys($role['added'] ?? []), ...array_keys($role['changed'] ?? []), ...array_keys($role['removed'] ?? [])];
+        }
+        $keys = $owner->table('permissions')->whereIn('id', array_values(array_unique($permissionIds)))->pluck('key', 'id')->all();
+
+        ksort($perRole);
+        foreach ($perRole as $roleId => $role) {
+            $entries = [];
+            foreach ($role['added'] ?? [] as $permissionId => $scope) {
+                $entries[(string) $keys[$permissionId]] = ['after' => $scope];
+            }
+            foreach ($role['changed'] ?? [] as $permissionId => [$before, $after]) {
+                $entries[(string) $keys[$permissionId]] = ['before' => $before, 'after' => $after];
+            }
+            foreach ($role['removed'] ?? [] as $permissionId => $scope) {
+                $entries[(string) $keys[$permissionId]] = ['before' => $scope];
+            }
+            ksort($entries);
+
+            $audit->recordExplicit('roles', $roleId, self::AUDIT_EVENT, $entries);
+        }
     }
 
     /** @param  array<string, int>  $counters */
