@@ -425,6 +425,7 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
 
 - [ ] **0.9 · Auditoría e i18n transversales** [SONNET]
   Auditoría automática en el ciclo de vida del ORM, auditoría de lectura de datos sensibles y detección de literales sin traducir.
+  En curso (2026-12-08; spec `docs/specs/0.9-auditoria-i18n.md`, `ADR-004`): entrega 1 de 4 (auditoría de escritura y transacción por petición; PR #97). Pendientes las entregas 2 (lectura sensible), 3 (plataforma y comandos), 4 (i18n) y el cierre.
 
 - [ ] **0.10 · Generador de módulos y tests de arquitectura** [SONNET]
   `make:module` con *stubs* (*provider*, rutas, migración con RLS, test de aislamiento, test de registro e idioma) y reglas `arch()` (§6). Se adelanta respecto a PE porque la modularidad es un requisito.

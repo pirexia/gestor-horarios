@@ -21,7 +21,7 @@ final class AuditItem extends OrganizationModel implements Auditable
 
     protected $table = 'audit_probe_items';
 
-    protected $fillable = ['name', 'note', 'api_token', 'quantity', 'status'];
+    protected $fillable = ['name', 'note', 'api_token', 'quantity', 'status', 'sensitive_note'];
 
     /** @return list<string> */
     public function uniqueIds(): array
@@ -38,6 +38,7 @@ final class AuditItem extends OrganizationModel implements Auditable
             'api_token' => AuditValue::Valor,
             'quantity' => AuditValue::Valor,
             'status' => AuditValue::Valor,
+            'sensitive_note' => AuditValue::Oculto,
             'deleted_at' => AuditValue::Valor,
         ];
     }
@@ -45,7 +46,7 @@ final class AuditItem extends OrganizationModel implements Auditable
     /** @return list<string> */
     public function sensitiveAttributes(): array
     {
-        return [];
+        return ['sensitive_note'];
     }
 
     /** @return HasMany<AuditLine, $this> */

@@ -14,12 +14,15 @@ use Tests\Fixtures\Modules\Auditoria\Models\AuditLine;
  */
 final class AuditoriaAudit
 {
+    public const PURPOSE = 'fixture.review';
+
     public static function register(AuditRegistry $registry): void
     {
         $registry->registerType('audit_probe_items', 'fixture_item', AuditItem::class);
         $registry->registerType('audit_probe_lines', 'fixture_line', AuditLine::class);
         $registry->registerCoverage('audit_probe_items', ['modelo' => AuditItem::class]);
         $registry->registerCoverage('audit_probe_lines', ['modelo' => AuditLine::class]);
+        $registry->registerPurpose(self::PURPOSE);
         $registry->registerEvent('fixture.published', ['purpose' => 'code', 'count' => 'int', 'draft' => 'bool', 'batch' => 'ulid']);
     }
 }

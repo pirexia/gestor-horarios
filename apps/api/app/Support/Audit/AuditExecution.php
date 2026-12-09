@@ -29,10 +29,10 @@ final class AuditExecution
 
     public const ORIGIN_QUEUE = 'queue';
 
-    /** @var list<array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null}> */
+    /** @var list<array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null, reads: ReadLedger}> */
     private array $frames = [];
 
-    /** @var array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null}|null */
+    /** @var array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null, reads: ReadLedger}|null */
     private ?array $implicit = null;
 
     public function __construct(private readonly Application $app) {}
@@ -114,6 +114,37 @@ final class AuditExecution
             : $this->app->make(AuditActorResolver::class)->resolve($frame['request']);
     }
 
+    /**
+     * Testigo de lectura (ADR-004 §8): la fila `read` de ese objeto está escrita en esta ejecución. Solo lo registra
+     * {@see AuditRecorder::recordRead()} después del `INSERT`, y muere con la petición o el trabajo.
+     */
+    public function rememberRead(string $alias, int $id): void
+    {
+        $this->current()['reads']->add($alias, $id);
+    }
+
+    public function hasRead(string $alias, int $id): bool
+    {
+        return $this->current()['reads']->has($alias, $id);
+    }
+
+    /** Verdadero si esta ejecución llegó a escribir alguna fila `read`, aunque después se haya revertido. */
+    public function performedReads(): bool
+    {
+        return $this->current()['reads']->performed();
+    }
+
+    /** Tras una reversión, las filas `read` pueden haber desaparecido: ningún testigo anterior sigue valiendo. */
+    public function forgetReads(): void
+    {
+        foreach ($this->frames as $frame) {
+            $frame['reads']->forget();
+        }
+        if ($this->implicit !== null) {
+            $this->implicit['reads']->forget();
+        }
+    }
+
     /** Verdadero mientras haya un marco de trabajo en cola: entre dos trabajos del worker sería estado residual. */
     public function inJob(): bool
     {
@@ -129,7 +160,7 @@ final class AuditExecution
     /**
      * @template T
      *
-     * @param  array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null}  $frame
+     * @param  array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null, reads: ReadLedger}  $frame
      * @param  Closure(): T  $callback
      * @return T
      */
@@ -145,7 +176,7 @@ final class AuditExecution
         }
     }
 
-    /** @return array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null} */
+    /** @return array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null, reads: ReadLedger} */
     private function current(): array
     {
         if ($this->frames !== []) {
@@ -156,7 +187,7 @@ final class AuditExecution
         return $this->implicit ??= self::frame($this->app->runningInConsole() ? self::ORIGIN_CONSOLE : self::ORIGIN_HTTP);
     }
 
-    /** @return array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null} */
+    /** @return array{origin: string, requestId: string, actorUserId: int|null, request: Request|null, command: string|null, reads: ReadLedger} */
     private static function frame(string $origin, ?string $requestId = null, ?int $actorUserId = null, ?Request $request = null, ?string $command = null): array
     {
         return [
@@ -165,6 +196,7 @@ final class AuditExecution
             'actorUserId' => $actorUserId,
             'request' => $request,
             'command' => $command,
+            'reads' => new ReadLedger,
         ];
     }
 }

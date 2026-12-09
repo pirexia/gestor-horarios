@@ -20,8 +20,8 @@ interface Auditable
     public function auditValuePolicy(): array;
 
     /**
-     * Atributos cuya lectura se audita (DEC-100). La ocultación y la lectura auditada llegan con la entrega 2 del 0.9
-     * (REQ-CORE-091).
+     * Atributos cuya lectura se audita (DEC-100, REQ-CORE-091): fuera de `toArray()`/`toJson()` y accesibles solo después
+     * de {@see AuditRecorder::recordRead()}. Su política de valores se declara aparte: un dato de salud es `oculto`.
      *
      * @return list<string>
      */

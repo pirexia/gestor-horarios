@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AssignRequestId;
 use App\Support\Http\RequestFailure;
+use App\Support\Http\ResourceNotFound;
 use App\Support\Modules\ModuleLoader;
 use App\Support\Queue\Failed\SanitizedExceptionReporter;
 use Illuminate\Foundation\Application;
@@ -23,6 +24,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // Las excepciones con valores o secretos en el mensaje se registran saneadas (REQ-CORE-043, sec M2).
         $exceptions->reportable(SanitizedExceptionReporter::report(...));
+
+        // «No encontrado» por identificador: evento de seguridad y el 404 de siempre (REQ-CORE-092).
+        $exceptions->render(function (ResourceNotFound $e): null {
+            $e->logSecurityEvent();
+
+            return null;
+        });
 
         // Toda excepción renderizada marca la petición para revertir su transacción; la respuesta no cambia (issue #96).
         $exceptions->respond(function (Response $response, Throwable $e, Request $request): Response {

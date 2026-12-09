@@ -26,6 +26,15 @@ it('REQ-CORE-050 · sin variable no registra nada; con variable exige testing y 
     }
 });
 
+it('REQ-CORE-050 · REQ-CORE-089 · el actor del E2E es opcional, solo en testing y entero positivo', function () {
+    $variable = E2EServerDecision::ACTOR_VARIABLE;
+
+    expect(E2EServerDecision::actorUserId(['APP_ENV' => 'testing']))->toBeNull()
+        ->and(E2EServerDecision::actorUserId(['APP_ENV' => 'testing', $variable => '9101']))->toBe(9101)
+        ->and(fn () => E2EServerDecision::actorUserId(['APP_ENV' => 'production', $variable => '9101']))->toThrow(RuntimeException::class)
+        ->and(fn () => E2EServerDecision::actorUserId(['APP_ENV' => 'testing', $variable => '0']))->toThrow(RuntimeException::class);
+});
+
 /** @return list<string> ficheros de los directorios dados cuyo contenido menciona el texto. */
 function e2eFilesMentioning(string $needle, string ...$directories): array
 {

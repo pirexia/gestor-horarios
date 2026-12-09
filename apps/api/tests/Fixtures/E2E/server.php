@@ -15,12 +15,15 @@
 | `tests/`, que la imagen de producción no lleva (DEC-43).
 */
 
+use App\Support\Audit\AuditRegistry;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\RegisterProviders;
 use Illuminate\Http\Request;
 use Tests\Fixtures\E2E\E2EServerDecision;
+use Tests\Fixtures\Http\TestingAuditActorState;
 use Tests\Fixtures\Http\TestingOrganizationState;
 use Tests\Fixtures\Http\TestingServiceProvider;
+use Tests\Fixtures\Modules\Auditoria\Infrastructure\AuditoriaAudit;
 
 $publicPath = getcwd();
 
@@ -38,6 +41,7 @@ require $root.'/vendor/autoload.php';
 
 try {
     $organizationId = E2EServerDecision::organizationId(getenv());
+    $actorUserId = E2EServerDecision::actorUserId(getenv());
 } catch (RuntimeException $e) {
     error_log('E2E server: '.$e->getMessage());
     http_response_code(500);
@@ -51,9 +55,12 @@ try {
 $app = require_once $root.'/bootstrap/app.php';
 
 if ($organizationId !== null) {
-    $app->afterBootstrapping(RegisterProviders::class, static function (Application $app) use ($organizationId): void {
+    $app->afterBootstrapping(RegisterProviders::class, static function (Application $app) use ($organizationId, $actorUserId): void {
         $app->register(TestingServiceProvider::class);
         $app->make(TestingOrganizationState::class)->set($organizationId);
+        // Auditoría (0.9): actor sintético y registro del *fixture* auditable, como en `Tests\TestCase`.
+        $app->make(TestingAuditActorState::class)->set($actorUserId);
+        AuditoriaAudit::register($app->make(AuditRegistry::class));
     });
 }
 

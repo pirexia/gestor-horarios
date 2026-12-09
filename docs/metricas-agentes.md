@@ -41,6 +41,9 @@ Registro del gasto de cada subagente, para calibrar el tamaño de los tramos de 
 | 0.8 | `doc-precheck` | Cierre del paso | 58785 | 3 | 0,4 | 19595 | 2 cabeceras desactualizadas |
 | 0.8 | `doc-reviewer` | Cierre del paso | 214334 | 22 | 2,0 | 9742 | 4 medios, 5 bajos |
 | 0.8 | `janitor` | Entrega 4, dos issues y un comentario | 58757 | 8 | 0,9 | 7345 | #91, #92 |
+| 0.9 | `explorer` | Entrega 2, briefing | 121541 | 34 | 2,9 | 3575 | 9 ambigüedades, 1 requiere decisión |
+| 0.9 | `implementer` | Entrega 2 (un tramo) | 270669 | 42 | 16,2 | 6444 | 1116 pasados, 7 omitidos; E2E real 18/18 |
+| 0.9 | `janitor` | Entrega 2, PR #98, issue #99 y espera de CI | 63548 | 11 | 3,8 | 5777 | 8/8 checks en verde |
 
 ## Resumen por tipo de agente
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Support\Audit\AuditExecution;
+use App\Support\Audit\SensitiveReadNotCommitted;
 use App\Support\Http\RequestFailure;
 use App\Support\Http\RolledBackResponse;
 use App\Support\Organization\OrganizationContext;
@@ -20,12 +22,16 @@ use Symfony\Component\HttpFoundation\Response;
  * La transacción se revierte, con la respuesta intacta, si la petición falló ({@see RequestFailure}, issue #96); con
  * ella desaparecen sus escrituras, su auditoría y los trabajos que encoló. Lo que deba persistir en una petición que
  * falla no puede escribirse dentro de ella.
+ *
+ * La respuesta sale después de confirmar. Si se revierte una petición que registró una lectura sensible y su respuesta
+ * era de éxito, se descarta: el dato no sale sin su fila `read` (REQ-CORE-091).
  */
 final class ResolveOrganization
 {
     public function __construct(
         private readonly RequestOrganizationResolver $resolver,
         private readonly OrganizationContext $context,
+        private readonly AuditExecution $execution,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -47,6 +53,10 @@ final class ResolveOrganization
                 return $response;
             });
         } catch (RolledBackResponse $rolledBack) {
+            if ($rolledBack->response->getStatusCode() < 400 && $this->execution->performedReads()) {
+                throw new SensitiveReadNotCommitted;
+            }
+
             return $rolledBack->response;
         }
     }
