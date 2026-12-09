@@ -302,6 +302,15 @@ it('REQ-CORE-066 · el catálogo detecta cada tipo prohibido en una tabla de org
     'array de varchar' => ['varchar(10)[]', 'character varying'],
 ]);
 
+it('REQ-CORE-066 · REQ-CORE-093 · el catálogo de tipos recorre también la categoría plataforma: un varchar en platform_audit_logs se detecta', function () {
+    ProbeData::ownerSandbox(function () {
+        DB::statement('alter table platform_audit_logs add column bad varchar(10)');
+
+        $violations = RlsCatalog::violations('pgsql_owner', ['platform_audit_logs'])['types'];
+        expect($violations)->toHaveCount(1)->and($violations[0])->toContain('platform_audit_logs.bad')->toContain('character varying');
+    });
+});
+
 it('REQ-CORE-066 · el catálogo acepta text, bigint, timestamptz, date, boolean, smallint, uuid y jsonb', function () {
     ProbeData::ownerSandbox(function () {
         DB::statement('create table typed_ok (id bigint generated always as identity primary key, organization_id bigint not null default app.current_organization_id(), unique (organization_id, id), a text, b timestamptz, c date, d boolean, e smallint, f uuid, g jsonb, h text[])');

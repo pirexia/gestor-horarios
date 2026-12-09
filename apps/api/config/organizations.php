@@ -22,6 +22,9 @@ return [
     |  - catalogo: datos de referencia de solo lectura para las organizaciones (países, zonas horarias,
     |    festivos nacionales). Se añaden con la migración que las crea.
     |  - raiz: `organizations` (la fila ES la organización): sin `organization_id` pero con RLS forzada por `id`.
+    |  - plataforma: rastro de las operaciones de plataforma (`platform_audit_logs`, 0.9, DEC-111): sin `organization_id`
+    |    (la organización afectada va en `affected_organization_id`, sin FK) y sin RLS; solo `INSERT` por columna de
+    |    `horarios_platform`; la lectura llega con el backoffice (1.6).
     */
     'shared_tables' => [
         'migrations' => 'framework',
@@ -33,6 +36,7 @@ return [
         'permissions' => 'catalogo',
         'role_templates' => 'catalogo',
         'role_template_permissions' => 'catalogo',
+        'platform_audit_logs' => 'plataforma',
     ],
 
     /*
