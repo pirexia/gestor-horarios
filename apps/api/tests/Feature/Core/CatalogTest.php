@@ -130,7 +130,9 @@ it('REQ-CORE-034 · toda tabla es de organización o figura en el registro de co
     expect(RlsCatalog::violations()['shared'])->toBe([]);
 
     $registry = config('organizations.shared_tables');
-    foreach (['jobs', 'job_batches', 'failed_jobs', 'migrations'] as $table) {
+    // Desde el 0.9 (entrega 3), también el rastro de plataforma, con su categoría propia (DEC-111).
+    expect($registry['platform_audit_logs'] ?? null)->toBe('plataforma');
+    foreach (['jobs', 'job_batches', 'failed_jobs', 'migrations', 'platform_audit_logs'] as $table) {
         expect($registry)->toHaveKey($table);
         expect(DB::selectOne(
             "select count(*) as n from pg_attribute where attrelid = ?::regclass and attname = 'organization_id'",
@@ -151,6 +153,7 @@ it('REQ-CORE-034 · REQ-CORE-080 · el registro de tablas compartidas es exactam
         'permissions' => 'catalogo',
         'role_templates' => 'catalogo',
         'role_template_permissions' => 'catalogo',
+        'platform_audit_logs' => 'plataforma',
     ])->and(config('organizations.security_definer_functions'))->toBe([]);
 });
 

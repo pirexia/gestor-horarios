@@ -60,6 +60,8 @@ function closedPrivilegeList(): array
         'audit_logs_2027' => ['horarios_app' => ['SELECT']],
         'audit_logs_2028' => ['horarios_app' => ['SELECT']],
         'audit_logs_id_seq' => ['horarios_app' => ['USAGE']],
+        // Rastro de plataforma (0.9, DEC-111 y 116): solo INSERT POR COLUMNA de la plataforma (más abajo); ningún rol de la
+        // aplicación lee, corrige, borra ni vacía la tabla, y nadie usa su secuencia (una identidad no lo exige).
         // Catálogos compartidos: solo lectura y nadie usa sus secuencias.
         'modules' => ['horarios_app' => ['SELECT']],
         'permissions' => ['horarios_app' => ['SELECT']],
@@ -91,6 +93,9 @@ function closedPrivilegeList(): array
         foreach (['organization_id', 'occurred_at', 'actor_type', 'actor_user_id', 'event', 'auditable_type', 'auditable_id', 'changes', 'context', 'request_id'] as $column) {
             $list["{$table}.{$column}"] = ['horarios_app' => ['INSERT']];
         }
+    }
+    foreach (['occurred_at', 'actor_type', 'actor_os_user', 'actor_host', 'event', 'affected_organization_id', 'context', 'request_id'] as $column) {
+        $list["platform_audit_logs.{$column}"] = ['horarios_platform' => ['INSERT']];
     }
     // Fixtures auditables del 0.9 (solo tests): DML completo para la aplicación.
     foreach (['audit_probe_items', 'audit_probe_lines'] as $probe) {
@@ -173,6 +178,15 @@ it('REQ-CORE-061 · el detector de privilegios rechaza una concesión de más a 
     'aplicación corrige una columna de una partición' => ['grant update (changes) on audit_logs_2026 to horarios_app', 'audit_logs_2026.changes: horarios_app'],
     'partición sin privilegios' => ['revoke select, insert on audit_logs_2028 from horarios_app', 'audit_logs_2028: horarios_app'],
     'plataforma lee la auditoría' => ['grant select on audit_logs to horarios_platform', 'audit_logs: horarios_platform'],
+    // REQ-CORE-093 (entrega 3): el rastro de plataforma es de solo anexar por columna.
+    'plataforma lee el rastro de plataforma' => ['grant select on platform_audit_logs to horarios_platform', 'platform_audit_logs: horarios_platform'],
+    'plataforma borra del rastro de plataforma' => ['grant delete on platform_audit_logs to horarios_platform', 'platform_audit_logs: horarios_platform'],
+    'plataforma corrige una columna del rastro' => ['grant update (event) on platform_audit_logs to horarios_platform', 'platform_audit_logs.event: horarios_platform'],
+    'plataforma fija created_at en el rastro' => ['grant insert (created_at) on platform_audit_logs to horarios_platform', 'platform_audit_logs.created_at: horarios_platform'],
+    'plataforma fija id en el rastro' => ['grant insert (id) on platform_audit_logs to horarios_platform', 'platform_audit_logs.id: horarios_platform'],
+    'aplicación inserta en el rastro de plataforma' => ['grant insert on platform_audit_logs to horarios_app', 'platform_audit_logs: horarios_app'],
+    'resolutor lee el rastro de plataforma' => ['grant select on platform_audit_logs to horarios_resolver', 'platform_audit_logs: horarios_resolver'],
+    'plataforma con la secuencia del rastro' => ['grant usage on sequence platform_audit_logs_id_seq to horarios_platform', 'platform_audit_logs_id_seq: horarios_platform'],
 ]);
 
 it('REQ-CORE-061 · el detector de privilegios rechaza una tabla nueva sin concesión explícita a un rol que no debe tenerla y detecta la que PUBLIC hereda', function () {

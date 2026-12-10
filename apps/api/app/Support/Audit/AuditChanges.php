@@ -40,6 +40,18 @@ final class AuditChanges
         return is_string($value) && strlen($value) <= self::CODE_MAX_LENGTH && preg_match(self::CODE_PATTERN, $value) === 1;
     }
 
+    /** Valor admitido en `context` según el tipo de su clave (DEC-97): `code`, `int`, `bool` o `ulid`; cualquier otro, no. */
+    public static function isContextValue(?string $type, mixed $value): bool
+    {
+        return match ($type) {
+            'code' => self::isCode($value),
+            'int' => is_int($value),
+            'bool' => is_bool($value),
+            'ulid' => is_string($value) && preg_match(AuditExecution::REQUEST_ID_PATTERN, $value) === 1,
+            default => false,
+        };
+    }
+
     /**
      * Columnas que la política no declara (DEC-93).
      *

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\Console;
 
+use App\Support\Audit\PlatformAuditRecorder;
+use App\Support\Audit\PlatformAuditUnavailable;
 use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Organization\OrganizationResolver;
 use App\Support\Organization\OrganizationResolverUnavailable;
@@ -28,8 +30,13 @@ use Illuminate\Support\Str;
  * nuevo). `job_batches` no lleva organización y
  * se queda para la poda. Los trabajos ya reservados por un worker se OMITEN salvo `--include-reserved` (la spec no
  * lo dice: decisión de seguridad; la salida cuenta cuántos se omitieron). Confirmación siempre, salvo `--force`; el registro lleva el
- * actor (usuario del SO, host e instante). La salida y el registro llevan solo contadores y `event.category`, nunca payloads. La
- * auditoría llega con el 0.9.
+ * actor (usuario del SO, host e instante). La salida y el registro llevan solo contadores y `event.category`, nunca payloads.
+ *
+ * Rastro de plataforma (0.9, REQ-CORE-093, DEC-115): ANTES de borrar se inserta y CONFIRMA `queue.purge_started` en
+ * `platform_audit_logs` (organización afectada y opciones); si no se puede, el comando termina con código distinto de cero
+ * SIN borrar. Al terminar, `queue.purge_finished` con los contadores; si esa fila falla, el comando termina con código
+ * distinto de cero (lo borrado no se deshace). Si falla a mitad, queda la de inicio sin la de fin. Sin dependencia del
+ * estado de la organización. El registro estructurado `queue.purge.organization` se mantiene.
  */
 final class PurgeOrganizationQueue extends Command
 {
@@ -41,7 +48,7 @@ final class PurgeOrganizationQueue extends Command
 
     protected $description = 'Borra los trabajos pendientes y fallidos de una organización (comando de plataforma).';
 
-    public function handle(OrganizationResolver $resolver, DatabaseManager $db): int
+    public function handle(OrganizationResolver $resolver, DatabaseManager $db, PlatformAuditRecorder $audit): int
     {
         $publicId = $this->option('organization');
 
@@ -79,6 +86,16 @@ final class PurgeOrganizationQueue extends Command
         }
 
         $includeReserved = (bool) $this->option('include-reserved');
+
+        // La fila de inicio se confirma ANTES del primer borrado; sin ella no se borra nada (REQ-CORE-093).
+        try {
+            $audit->recordConfirmed('queue.purge_started', $organizationId, ['include_reserved' => $includeReserved]);
+        } catch (PlatformAuditUnavailable $e) {
+            $this->components->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+
         $platform = $db->connection(PlatformConnectionGuard::CONNECTION);
         $deleted = [];
         $reserved = 0;
@@ -89,7 +106,20 @@ final class PurgeOrganizationQueue extends Command
             $unattributable += $unknown;
         }
 
-        // Rastro del actor (la auditoría de aplicación llega con el 0.9): usuario del SO, host e instante, y solo contadores.
+        $finished = true;
+        try {
+            $audit->recordConfirmed('queue.purge_finished', $organizationId, [
+                'jobs_deleted' => $deleted['jobs'],
+                'failed_jobs_deleted' => $deleted['failed_jobs'],
+                'reserved_skipped' => $reserved,
+                'unattributable' => $unattributable,
+                'include_reserved' => $includeReserved,
+            ]);
+        } catch (PlatformAuditUnavailable) {
+            $finished = false;
+        }
+
+        // Registro estructurado del actor: usuario del SO, host e instante, y solo contadores.
         Log::info(self::CATEGORY, [
             'event.category' => self::CATEGORY,
             'jobs' => $deleted['jobs'],
@@ -97,8 +127,8 @@ final class PurgeOrganizationQueue extends Command
             'reserved_skipped' => $reserved,
             'unattributable' => $unattributable,
             'include_reserved' => $includeReserved,
-            'os_user' => $this->osUser(),
-            'host' => (string) gethostname(),
+            'os_user' => PlatformAuditRecorder::osUser(),
+            'host' => PlatformAuditRecorder::host(),
             'at' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format(DATE_ATOM),
         ]);
         $this->components->info(__('organizations.queue.purged', ['jobs' => $deleted['jobs'], 'failed_jobs' => $deleted['failed_jobs']]));
@@ -109,14 +139,13 @@ final class PurgeOrganizationQueue extends Command
             $this->components->warn(__('organizations.queue.unattributable', ['count' => $unattributable]));
         }
 
+        if (! $finished) {
+            $this->components->error(PlatformAuditUnavailable::atFinish()->getMessage());
+
+            return self::FAILURE;
+        }
+
         return self::SUCCESS;
-    }
-
-    private function osUser(): string
-    {
-        $info = function_exists('posix_getpwuid') ? posix_getpwuid(posix_geteuid()) : false;
-
-        return is_array($info) ? $info['name'] : get_current_user();
     }
 
     /** @return array{int, int, int} [borradas, reservadas omitidas, no atribuibles] */

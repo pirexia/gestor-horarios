@@ -15,6 +15,13 @@ export default defineConfig({
     {
       name: 'real',
       testMatch: /.*\.real\.spec\.ts/,
+      testIgnore: /console-audit\.real\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5183' },
+    },
+    // Solo el spec de consola (REQ-CORE-093 y 094): necesita E2E_CONSOLE y, en CI, tiene su propio paso con credenciales.
+    {
+      name: 'real-consola',
+      testMatch: /console-audit\.real\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5183' },
     },
   ],

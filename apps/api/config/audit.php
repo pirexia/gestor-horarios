@@ -39,6 +39,49 @@ return [
         'restored' => [],
         // Lectura sensible (REQ-CORE-091): solo la escribe `AuditRecorder::recordRead()`.
         'read' => ['purpose' => 'code'],
+        // Sincronización de plantillas (REQ-CORE-094): solo la escribe `roles:sync-templates`; `origin` y `command` los pone el sistema.
+        'role_permissions.synced' => [],
+    ],
+
+    /*
+    | Registro cerrado de eventos del RASTRO DE PLATAFORMA (`platform_audit_logs`; REQ-CORE-093, DEC-97, DEC-115; ADR-004 §10):
+    | código => claves admitidas de `context` con su tipo (`code`, `int`, `bool`, `ulid`). `origin` y `command` los pone el
+    | sistema. Nunca identificadores de trabajos ni payloads. Los recuentos de `queue:*` y de la poda son la DIFERENCIA de
+    | filas de `failed_jobs` o `job_batches` antes y después de ejecutar: APROXIMADOS si hay workers u otros procesos
+    | escribiendo en esas tablas a la vez (un fallo nuevo reduce la diferencia). `exit_code` es el código de salida.
+    */
+    'platform_events' => [
+        'queue.purge_started' => ['include_reserved' => 'bool'],
+        'queue.purge_finished' => [
+            'jobs_deleted' => 'int', 'failed_jobs_deleted' => 'int', 'reserved_skipped' => 'int', 'unattributable' => 'int',
+            'include_reserved' => 'bool',
+        ],
+        'queue.retry_started' => [],
+        'queue.retry_finished' => ['failed_jobs_before' => 'int', 'failed_jobs_after' => 'int', 'failed_jobs_removed' => 'int', 'exit_code' => 'int'],
+        'queue.forget_started' => [],
+        'queue.forget_finished' => ['failed_jobs_before' => 'int', 'failed_jobs_after' => 'int', 'failed_jobs_removed' => 'int', 'exit_code' => 'int'],
+        'queue.flush_started' => [],
+        'queue.flush_finished' => ['failed_jobs_before' => 'int', 'failed_jobs_after' => 'int', 'failed_jobs_removed' => 'int', 'exit_code' => 'int'],
+        'queue.prune_failed_started' => ['retention_hours' => 'int'],
+        'queue.prune_failed_finished' => ['failed_jobs_before' => 'int', 'failed_jobs_after' => 'int', 'failed_jobs_removed' => 'int', 'exit_code' => 'int'],
+        'queue.prune_batches_started' => ['retention_hours' => 'int'],
+        'queue.prune_batches_finished' => ['job_batches_before' => 'int', 'job_batches_after' => 'int', 'job_batches_removed' => 'int', 'exit_code' => 'int'],
+    ],
+
+    /*
+    | Tablas COMPARTIDAS en las que escribe `horarios_platform` (REQ-CORE-058 (e), REQ-CORE-093): tabla => paso y lista
+    | cerrada de privilegios de escritura de la plataforma. Las de colas se auditan con las filas de inicio y fin de
+    | `PlatformQueueAudit` y de la purga; `platform_audit_logs` es el propio rastro. Un privilegio de más, o una tabla
+    | compartida que la plataforma pueda escribir y no figure aquí, hace fallar el test.
+    */
+    'platform_tables' => [
+        'platform_audit_logs' => ['step' => '0.9 (rastro de plataforma)', 'privileges' => ['horarios_platform' => [
+            'INSERT:actor_host', 'INSERT:actor_os_user', 'INSERT:actor_type', 'INSERT:affected_organization_id', 'INSERT:context',
+            'INSERT:event', 'INSERT:occurred_at', 'INSERT:request_id',
+        ]]],
+        'jobs' => ['step' => '0.7 (purga por organización; filas `queue.purge_*`)', 'privileges' => ['horarios_platform' => ['DELETE']]],
+        'failed_jobs' => ['step' => '0.7 (purga, poda, `queue:forget`, `queue:flush`, `queue:retry`)', 'privileges' => ['horarios_platform' => ['DELETE']]],
+        'job_batches' => ['step' => '0.7 (poda de lotes)', 'privileges' => ['horarios_platform' => ['DELETE']]],
     ],
 
     /*
@@ -68,17 +111,18 @@ return [
             'DELETE', 'INSERT', 'UPDATE:linked_at', 'UPDATE:updated_at',
         ]]]],
         /*
-        | TRANSITORIO hasta la entrega 3 del 0.9 (REQ-CORE-094): `roles:sync-templates` ya escribe `role_permissions` de
-        | los roles de sistema y todavía no audita. Con la entrega 3 pasa a `explicita` (sistema) y sigue `pendiente`
-        | para los roles propios (1.5), como en la spec §5.9.
+        | Roles de sistema: `roles:sync-templates` audita una fila por rol modificado (REQ-CORE-094). Los roles propios
+        | siguen `pendiente` hasta el editor de roles (1.5); cada vía de una tabla se evalúa por separado.
         */
-        'role_permissions' => ['pendiente' => [
-            'step' => '0.9 (entrega 3, roles de sistema) y 1.5 (roles propios)',
-            'privileges' => ['horarios_app' => [
-                'DELETE', 'INSERT', 'UPDATE:permission_id', 'UPDATE:role_id', 'UPDATE:scope', 'UPDATE:updated_at',
-            ]],
-            'unaudited_writers' => ['app/Support/Console/SyncRoleTemplates.php'],
-        ]],
+        'role_permissions' => [
+            'explicita' => ['app/Support/Console/SyncRoleTemplates.php'],
+            'pendiente' => [
+                'step' => '1.5 (roles propios)',
+                'privileges' => ['horarios_app' => [
+                    'DELETE', 'INSERT', 'UPDATE:permission_id', 'UPDATE:role_id', 'UPDATE:scope', 'UPDATE:updated_at',
+                ]],
+            ],
+        ],
         'role_assignments' => ['pendiente' => ['step' => '1.4 y 1.5', 'privileges' => ['horarios_app' => [
             'DELETE', 'INSERT',
         ]]]],
@@ -113,6 +157,7 @@ return [
     'support_files' => [
         'app/Support/Audit/AuditRecorder.php' => ['audit_logs'],
         'app/Support/Audit/GuardsAuditedWrites.php' => [],
+        'app/Support/Audit/PlatformAuditRecorder.php' => [],
         'app/Support/Console/PurgeOrganizationQueue.php' => [],
         'app/Support/Console/SyncRoleTemplates.php' => ['role_permissions'],
         'app/Support/Database/DatabasePing.php' => [],

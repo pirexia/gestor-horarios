@@ -31,6 +31,9 @@ final class AuditRegistry
     /** @var array<string, array<string, string>> código de evento => [clave de context => tipo] */
     private array $events = [];
 
+    /** @var array<string, array<string, string>> código de evento de PLATAFORMA => [clave de context => tipo] */
+    private array $platformEvents = [];
+
     /** @var array<string, array<string, mixed>> por tabla */
     private array $coverage = [];
 
@@ -38,7 +41,7 @@ final class AuditRegistry
     private array $purposes = [];
 
     /**
-     * @param  array{types?: array<string, string>, events?: array<string, array<string, string>>, coverage?: array<string, array<string, mixed>>, purposes?: list<string>}  $config
+     * @param  array{types?: array<string, string>, events?: array<string, array<string, string>>, platform_events?: array<string, array<string, string>>, coverage?: array<string, array<string, mixed>>, purposes?: list<string>}  $config
      */
     public function __construct(array $config = [])
     {
@@ -47,6 +50,9 @@ final class AuditRegistry
         }
         foreach ($config['events'] ?? [] as $code => $keys) {
             $this->registerEvent($code, $keys);
+        }
+        foreach ($config['platform_events'] ?? [] as $code => $keys) {
+            $this->registerPlatformEvent($code, $keys);
         }
         foreach ($config['coverage'] ?? [] as $table => $entry) {
             $this->registerCoverage($table, $entry);
@@ -102,6 +108,30 @@ final class AuditRegistry
         }
 
         $this->events[$code] = $contextKeys;
+    }
+
+    /**
+     * Evento del rastro de plataforma (`platform_audit_logs`, DEC-115): registro aparte del de organización, con la misma
+     * forma y las mismas reglas.
+     *
+     * @param  array<string, string>  $contextKeys  clave => tipo de {@see self::CONTEXT_TYPES}
+     */
+    public function registerPlatformEvent(string $code, array $contextKeys = []): void
+    {
+        if (preg_match(self::EVENT_PATTERN, $code) !== 1) {
+            throw new InvalidArgumentException("Código de evento de plataforma no válido: «{$code}».");
+        }
+        if (array_diff($contextKeys, self::CONTEXT_TYPES) !== [] || isset($contextKeys['origin']) || isset($contextKeys['command'])) {
+            throw new InvalidArgumentException("Claves de context no válidas para el evento de plataforma «{$code}».");
+        }
+
+        $this->platformEvents[$code] = $contextKeys;
+    }
+
+    /** @return array<string, string>|null claves de `context` del evento de plataforma, o `null` si no está registrado */
+    public function platformContextKeys(string $event): ?array
+    {
+        return $this->platformEvents[$event] ?? null;
     }
 
     /** @param  array<string, mixed>  $entry  ver `config/audit.php` */

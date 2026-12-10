@@ -418,6 +418,10 @@ it('REQ-CORE-086 · INV-003 · la base de datos rechaza event, auditable_type o 
 it('REQ-CORE-057 · el down() de la migración del 0.9 devuelve el INSERT de tabla y el up() vuelve a dejarlo por columna', function () {
     ProbeData::ownerSandbox(function () {
         $migration = require base_path('database/migrations/2026_12_09_000001_make_audit_logs_append_columns_immutable.php');
+        // La función del disparador la comparte `platform_audit_logs` (entrega 3): se revierte primero, como en un despliegue.
+        $platformMigration = require base_path('database/migrations/2026_12_09_000002_create_platform_audit_logs_table.php');
+        DB::statement('truncate platform_audit_logs');
+        $platformMigration->down();
         $tableInsert = fn (string $table): bool => DB::selectOne("select has_table_privilege('horarios_app', ?, 'INSERT') as ok", [$table])->ok;
 
         $migration->down();
@@ -434,5 +438,8 @@ it('REQ-CORE-057 · el down() de la migración del 0.9 devuelve el INSERT de tab
         }
         // En el padre y en cada partición existente.
         expect(DB::selectOne("select count(*) as n from pg_trigger where tgname = 'set_audit_created_at'")->n)->toBe(1 + count(AL_PARTITIONS));
+
+        $platformMigration->up();
+        expect(DB::selectOne("select count(*) as n from pg_trigger where tgname = 'set_audit_created_at'")->n)->toBe(2 + count(AL_PARTITIONS));
     });
 });

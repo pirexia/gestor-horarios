@@ -209,7 +209,7 @@ it('REQ-CORE-054 · start.sh se niega a arrancar las APIs con credenciales de ow
     'sin manifiesto' => [['E2E_MANIFEST' => '/no/existe.json'], 'no existe el manifiesto'],
 ]);
 
-it('REQ-CORE-054 · compose: solo e2e-seed recibe credenciales de owner y plataforma, nunca e2e-api', function () {
+it('REQ-CORE-054 · compose: solo e2e-seed y e2e-console reciben credenciales de owner y plataforma, nunca e2e-api', function () {
     $path = base_path('../../compose.yaml');
     if (! is_file($path)) {
         $this->markTestSkipped('El repositorio completo no está montado (en el contenedor solo está apps/api).');
@@ -225,13 +225,14 @@ it('REQ-CORE-054 · compose: solo e2e-seed recibe credenciales de owner y plataf
     expect(array_keys($services['e2e-seed']['environment']))->toContain(...$credentials)
         ->and(array_intersect($credentials, array_keys($services['e2e-api']['environment'])))->toBe([]);
 
-    // Cuarto rol (D-50): solo `tools` y `e2e-seed` reciben `DB_RESOLVER_*`; ni la API, ni el worker, ni el planificador, ni e2e-api.
+    // Cuarto rol (D-50): solo `tools`, `e2e-seed` y `e2e-console` reciben `DB_RESOLVER_*`; ni la API, ni el worker, ni el planificador, ni e2e-api.
     $resolver = ['DB_RESOLVER_USERNAME', 'DB_RESOLVER_PASSWORD'];
     $receivers = array_keys(array_filter($services, fn (array $service) => array_intersect($resolver, array_keys($service['environment'] ?? [])) !== []));
-    expect($receivers)->toEqualCanonicalizing(['tools', 'e2e-seed']);
+    expect($receivers)->toEqualCanonicalizing(['tools', 'e2e-seed', 'e2e-console'])
+        ->and($receivers)->not->toContain('e2e-api');
 });
 
-it('REQ-CORE-054 · workflow: las credenciales de owner y plataforma solo existen en el paso de siembra', function () {
+it('REQ-CORE-054 · workflow: las credenciales de owner y plataforma solo existen en el paso de siembra y en el de consola', function () {
     $path = base_path('../../.github/workflows/ci-e2e-real.yml');
     if (! is_file($path)) {
         $this->markTestSkipped('El repositorio completo no está montado (en el contenedor solo está apps/api).');
@@ -241,10 +242,26 @@ it('REQ-CORE-054 · workflow: las credenciales de owner y plataforma solo existe
 
     expect(array_keys($job['env']))->not->toContain('DB_OWNER_USERNAME')->not->toContain('DB_PLATFORM_USERNAME')->not->toContain('DB_RESOLVER_USERNAME');
 
-    $seeding = array_values(array_filter($job['steps'], $withCredentials));
-    expect($seeding)->toHaveCount(1)
-        ->and($seeding[0]['run'])->toContain('tests/Fixtures/E2E/seed.php')
-        ->and($seeding[0]['run'])->not->toContain('composer');
+    $holders = array_values(array_filter($job['steps'], $withCredentials));
+    $seeding = array_values(array_filter($holders, fn (array $step) => str_contains($step['run'] ?? '', 'tests/Fixtures/E2E/seed.php')));
+    $console = array_values(array_filter($holders, fn (array $step) => str_contains($step['run'] ?? '', 'test:e2e:real:consola') && isset($step['env']['E2E_CONSOLE']) && str_contains($step['env']['E2E_CONSOLE'], 'tests/Fixtures/E2E/console.php')));
+
+    // Exactamente dos pasos con credenciales: siembra y consola; ninguno más.
+    expect($holders)->toHaveCount(2)
+        ->and($seeding)->toHaveCount(1)
+        ->and($seeding[0]['run'])->not->toContain('composer')
+        ->and($console)->toHaveCount(1);
+
+    // El resto, incluido el Playwright normal, ni credenciales ni E2E_CONSOLE.
+    $normal = array_values(array_filter($job['steps'], fn (array $step) => str_contains($step['run'] ?? '', 'test:e2e:real:sin-consola')));
+    expect($normal)->toHaveCount(1)
+        ->and($withCredentials($normal[0]))->toBeFalse()
+        ->and(array_keys($normal[0]['env']))->not->toContain('E2E_CONSOLE');
+    foreach ($job['steps'] as $step) {
+        if ($step !== $seeding[0] && $step !== $console[0]) {
+            expect($withCredentials($step))->toBeFalse();
+        }
+    }
 });
 
 it('REQ-CORE-054 · start.sh se niega a arrancar si .env o .env.testing definen credenciales de owner o de plataforma (sin mostrar el valor)', function (string $file, string $line) {

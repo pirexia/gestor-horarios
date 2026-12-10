@@ -15,7 +15,7 @@
 
 **Paso 0.9** (2026-12-08): spec `docs/specs/0.9-auditoria-i18n.md` **APROBADA** y `ADR-004` **ACEPTADA** (4 entregas; paso crítico). **Entrega 1 de 4 mezclada** en `develop` (PR #97, squash `676299a`; 8 checks en verde en el PR; Pest 1083 y 7 omitidos, E2E real 14/14; reversión de `2026_12_09_000001` probada en desarrollo; CI de `develop` en verde tras la mezcla). Cerrados #94, #95 y #96; abiertos #90 (hasta 1.1 a 1.5, spec §5.9), #91 (se cierra al cierre del paso) y #79 (falta comprobar la paridad de cambios posteriores del padre).
 
-- **Entrega 2 de 4 implementada** (2026-12-09) en `feature/CORE-auditoria-lectura`, hasta `8c90d3a`: Pest 1116 y 7 omitidos, E2E real 18/18, linters limpios. **PR #98** a `develop` (8/8 checks en verde; mezclado solo si figura en `git log` de `develop`). DEC-121 (sin usuario no hay lectura sensible). Variable `AUDIT_READ_QUOTA_PER_MINUTE=30`: falta en `apps/api/.env.example` (la edita el usuario).
+- **Entrega 2 de 4 implementada** (2026-12-09) en `feature/CORE-auditoria-lectura`, hasta `8c90d3a`: Pest 1116 y 7 omitidos, E2E real 18/18, linters limpios. **PR #98 mezclado** en `develop` (squash `448adf2`, 8/8 checks en verde). DEC-121 (sin usuario no hay lectura sensible). Variable `AUDIT_READ_QUOTA_PER_MINUTE=30`: falta en `apps/api/.env.example` (la edita el usuario).
   - Para el cierre: validar las 9 decisiones de interpretación (403 sin usuario; 500 si una lectura registrada se revierte con 2xx/3xx; cada `recordRead` consume cupo; sin vinculación implícita de modelos, queda para el 1.1); documentar la variable en SYSADMIN.
   - Para `security-reviewer`: la protección de lectura no cubre `getAttributes()`, `getRawOriginal()`, `pluck()` ni el *query builder* base.
   - Issue #99 (`sev:media`, antes del 1.1): `firstOrFail()` filtra la clase del modelo en el 404 y no emite el evento.
@@ -31,7 +31,7 @@ Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstrui
 
 ## Siguiente paso concreto
 
-Mezclar el PR #98 si sigue abierto; después, **entrega 3** (plataforma y comandos, REQ-CORE-093 y 094, spec §6.2 y §15). `apps/api/.env.example` (`APP_LOCALE=es`, etc.) lo edita el usuario en la entrega 4.
+**Entrega 3 implementada** en `feature/CORE-auditoria-plataforma` (hasta `f48def2`; Pest 1188 y 7 omitidos, E2E real 20/20; sin push hasta que el usuario lo apruebe; en CI hay que validar `E2E_CONSOLE` en `ci-e2e-real.yml`; el paso de Playwright recibe credenciales de CI de owner, plataforma y resolutor). Después, **entrega 4** (i18n, REQ-CORE-095 a 099). La 4 puede ir en paralelo (spec §15). `apps/api/.env.example` (`APP_LOCALE=es`, etc.) lo edita el usuario en la entrega 4.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. El `git push --delete` de `espera-ci` lo bloquea el gancho si el checkout está en `develop` (sin issue abierto).
 
