@@ -9,6 +9,7 @@ use App\Support\Console\PurgeOrganizationQueue;
 use App\Support\Console\SyncRoleTemplates;
 use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Http\RequestTransaction;
+use App\Support\I18n\MissingKeyHandler;
 use App\Support\Organization\ActiveOrganizations;
 use App\Support\Organization\Cache\OrganizationCacheDrivers;
 use App\Support\Organization\Cache\OrganizationCacheGuard;
@@ -80,6 +81,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Morph map estricto y ejecución de los comandos de consola (ADR-004 §1 y §6).
         AuditSupport::boot($this->app);
+
+        // Clave de idioma ausente: excepción en local y testing; registro y respaldo es-ES en producción (DEC-105).
+        MissingKeyHandler::register($this->app);
 
         // Sin contexto la caché usa el prefijo `platform:` desde el arranque (ADR-002 §8).
         $this->app->make(OrganizationContext::class);
