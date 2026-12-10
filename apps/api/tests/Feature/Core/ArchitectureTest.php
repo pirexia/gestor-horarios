@@ -1,10 +1,13 @@
 <?php
 
+use App\Http\Controllers\HealthController;
 use App\Support\Organization\BelongsToOrganization;
 use App\Support\Organization\OrganizationBuilder;
 use App\Support\Organization\OrganizationModel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
+use Tests\Fixtures\Modules\Auditoria\Models\AuditItem;
 
 // Paso 0.7 · Reglas de código del aislamiento (ADR-002 §5 y T-17). Spec §11.2 y §11.10: REQ-CORE-055 (DEC-45 A).
 //
@@ -397,18 +400,18 @@ function httpClasses(): array
 }
 
 it('REQ-CORE-092 · INV-001 · ninguna acción de controlador recibe un modelo Eloquent por vinculación implícita (T-17, issue #99)', function () {
-    expect(httpClasses())->toContain(App\Http\Controllers\HealthController::class)   // no es un verde vacío
+    expect(httpClasses())->toContain(HealthController::class)   // no es un verde vacío
         ->and(implicitModelBindings(httpClasses()))->toBe([]);
 });
 
 it('REQ-CORE-092 · el detector de vinculación implícita detecta un parámetro tipado con un modelo (control)', function () {
     $bad = new class
     {
-        public function show(Tests\Fixtures\Modules\Auditoria\Models\AuditItem $item): void {}
+        public function show(AuditItem $item): void {}
 
-        public function nullable(?Tests\Fixtures\Modules\Auditoria\Models\AuditItem $item = null): void {}
+        public function nullable(?AuditItem $item = null): void {}
 
-        public function fine(string $publicId, Illuminate\Http\Request $request): void {}
+        public function fine(string $publicId, Request $request): void {}
     };
 
     expect(implicitModelBindings([$bad::class]))->toHaveCount(2);

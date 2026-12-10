@@ -39,6 +39,7 @@ final class ResourceNotFound extends NotFoundHttpException
      * Con lo que se sepa en el manejador: la organización y el actor si hay contexto, el alias del modelo si está en el
      * mapa de morfismo, y nunca un `public_id` (no es fiable: puede ser un identificador interno o ninguno).
      */
+    /** @param  ModelNotFoundException<Model>  $e */
     public static function fromModelNotFound(ModelNotFoundException $e): self
     {
         $context = app(OrganizationContext::class);
