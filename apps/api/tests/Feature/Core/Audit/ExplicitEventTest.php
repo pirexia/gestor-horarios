@@ -60,6 +60,9 @@ it('REQ-CORE-090 · REQ-CORE-086 · un código fuera del registro, una clave de 
     'clave de changes con texto' => [['Motivo de baja' => ['after' => 'x']], [], 'fixture.published'],
     'changes sin antes ni después' => [['name' => ['valor' => 'x']], [], 'fixture.published'],
     'changed falso' => [['name' => ['changed' => false]], [], 'fixture.published'],
+    'columna con valor: texto más largo que el tope' => [['name' => ['after' => str_repeat('a', 256)]], [], 'fixture.published'],
+    'columna con valor: un array' => [['name' => ['after' => ['a' => 1]]], [], 'fixture.published'],
+    'columna con valor: un objeto' => [['quantity' => ['after' => new stdClass]], [], 'fixture.published'],
 ]);
 
 it('REQ-CORE-090 · la variante sin modelo registra por tabla e identificador con el alias de la tabla (ADR-004 §7)', function () {
@@ -69,6 +72,19 @@ it('REQ-CORE-090 · la variante sin modelo registra por tabla e identificador co
 
     expect(fn () => inOrganization(EE_A, fn () => app(AuditRecorder::class)->recordExplicit('tabla_sin_alias', 1, 'fixture.published')))
         ->toThrow(InvalidAuditData::class);
+});
+
+it('REQ-CORE-090 · una columna con política valor admite escalares y texto de hasta el tope', function () {
+    recordOn($this->item, ['name' => ['before' => str_repeat('a', 255), 'after' => null], 'quantity' => ['after' => 3], 'status' => ['after' => true]]);
+
+    expect(AuditData::last(EE_A)['changes'])->toHaveKeys(['name', 'quantity', 'status']);
+});
+
+it('REQ-CORE-090 · REQ-CORE-091 · el evento read no se admite como explícito, ni con modelo ni por tabla', function () {
+    expect(fn () => inOrganization(EE_A, fn () => app(AuditRecorder::class)->recordExplicit('audit_probe_items', (int) $this->item->getKey(), 'read')))
+        ->toThrow(InvalidAuditData::class)
+        ->and(fn () => recordOn($this->item, [], [], 'read'))->toThrow(InvalidAuditData::class)
+        ->and(AuditData::events(EE_A))->toBe(['created']);
 });
 
 it('REQ-CORE-090 · INV-001 · no se registra sobre un modelo sin guardar ni sobre uno de otra organización', function () {

@@ -4,6 +4,7 @@ use App\Support\Audit\Auditable;
 use App\Support\Audit\AuditChanges;
 use App\Support\Audit\AuditRegistry;
 use App\Support\Audit\AuditValue;
+use App\Support\Audit\InvalidAuditData;
 use App\Support\Audit\RecordsAudit;
 use App\Support\Organization\OrganizationModel;
 use Illuminate\Database\ClassMorphViolationException;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Fixtures\Models\ProbeParent;
 use Tests\Fixtures\Modules\Auditoria\Models\AuditItem;
 use Tests\Fixtures\Modules\Auditoria\Models\AuditLine;
+use Tests\Support\OrganizationData;
 use Tests\Support\ProbeData;
 
 // Paso 0.9 · Contrato `Auditable` y catálogo (INV-003, INV-015). REQ-CORE-084; spec 0.9 DEC-93, 94 y 103; ADR-004 §1 y §2.
@@ -64,6 +66,12 @@ function auditContractViolations(array $models, ?string $connection = null): arr
         foreach (array_diff(array_keys($policy), $expected) as $column) {
             $violations[] = "{$name}: política de {$column}, que no es una columna auditable";
         }
+        foreach (array_diff($model->sensitiveAttributes(), $columns) as $attribute) {
+            $violations[] = "{$name}: el atributo sensible {$attribute} no es una columna de la tabla";
+        }
+        foreach (AuditChanges::sensitiveViolations($model) as $violation) {
+            $violations[] = "{$name}: {$violation}";
+        }
         foreach ($policy as $column => $value) {
             if (! $value instanceof AuditValue) {
                 $violations[] = "{$name}: la política de {$column} no es valor ni oculto";
@@ -114,6 +122,50 @@ it('REQ-CORE-084 · el detector rechaza un modelo sin Auditable, sin alias o con
     expect(auditContractViolations([$bare]))->toHaveCount(1)
         ->and(implode(' ', auditContractViolations([$partial])))
         ->toContain('sin alias')->toContain('columna note sin política')->toContain('política de inexistente');
+});
+
+it('REQ-CORE-084 · INV-008 · un atributo sensible sin política oculto, sin cast encrypted o que no es columna se rechaza, en el test y al escribir (control)', function () {
+    $make = fn (AuditValue $policy, array $casts, string $attribute = 'note') => new class($policy, $casts, $attribute) extends OrganizationModel implements Auditable
+    {
+        use RecordsAudit;
+
+        protected $table = 'audit_probe_items';
+
+        public function __construct(private AuditValue $policy = AuditValue::Oculto, private array $castMap = [], private string $attribute = 'note')
+        {
+            parent::__construct();
+        }
+
+        public function getCasts()
+        {
+            return $this->castMap;
+        }
+
+        public function auditValuePolicy(): array
+        {
+            return ['name' => AuditValue::Valor, 'note' => $this->policy, 'api_token' => AuditValue::Oculto, 'quantity' => AuditValue::Valor,
+                'status' => AuditValue::Valor, 'sensitive_note' => AuditValue::Oculto, 'deleted_at' => AuditValue::Valor];
+        }
+
+        public function sensitiveAttributes(): array
+        {
+            return [$this->attribute];
+        }
+    };
+
+    $asValue = $make(AuditValue::Valor, ['note' => 'encrypted']);
+    $noCast = $make(AuditValue::Oculto, []);
+    $notColumn = $make(AuditValue::Oculto, ['fantasma' => 'encrypted'], 'fantasma');
+    $good = $make(AuditValue::Oculto, ['note' => 'encrypted']);
+
+    expect(implode(' ', auditContractViolations([$asValue])))->toContain('no tiene la política oculto')
+        ->and(implode(' ', auditContractViolations([$noCast])))->toContain('no tiene el cast encrypted')
+        ->and(implode(' ', auditContractViolations([$notColumn])))->toContain('fantasma no es una columna')->toContain('no está en auditValuePolicy')
+        ->and(AuditChanges::sensitiveViolations($good))->toBe([]);
+
+    // Al escribir: el gancho previo lo impide (falla en cerrado, INV-008).
+    expect(fn () => inOrganization(OrganizationData::ORG_A, fn () => $asValue->forceFill(['name' => 'x'])->save()))->toThrow(InvalidAuditData::class)
+        ->and(fn () => inOrganization(OrganizationData::ORG_A, fn () => $noCast->forceFill(['name' => 'x'])->save()))->toThrow(InvalidAuditData::class);
 });
 
 it('REQ-CORE-084 · el morph map es estricto y se deriva del registro: auditable_type es el alias, nunca la clase (DEC-94)', function () {

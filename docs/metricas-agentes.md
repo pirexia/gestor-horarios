@@ -53,6 +53,13 @@ Registro del gasto de cada subagente, para calibrar el tamaño de los tramos de 
 | 0.9 | `explorer` | Entrega 4, briefing | 126306 | 29 | 2,9 | 4355 | 10 puntos, ninguno requirió decisión |
 | 0.9 | `implementer` | Entrega 4, tramo 1 (API) | 105686 | 19 | 7,1 | 5562 | 1205 pasados, 8 omitidos |
 | 0.9 | `implementer` | Entrega 4, tramo 2 (web y E2E de idioma) | 100415 | 26 | 3,9 | 3862 | E2E real 24/24, Vitest 33/33 |
+| 0.9 | `janitor` | Entrega 4, PR #102, issue #103 y espera de CI | 62580 | 9 | 3,8 | 6953 | 8/8 checks; #102 mezclado |
+| 0.9 | `security-reviewer` | Cierre del paso | 200397 | 41 | 6,5 | 4888 | 3 medios, 7 bajos |
+| 0.9 | `db-reviewer` | Cierre del paso | 83804 | 12 | 1,9 | 6984 | 3 bajos, 4 riesgos aceptados |
+| 0.9 | `implementer` | Cierre, correcciones de revisión | 185425 | 56 | 10,6 | 3311 | 1228 pasados, 8 omitidos |
+| 0.9 | `implementer` | Cierre, documentación del §16 | 136301 | 23 | 2,7 | 5926 | 7 skills, SYSADMIN, RUNBOOK, RAT |
+| 0.9 | `doc-precheck` | Cierre del paso | 68255 | 10 | 0,8 | 6826 | 1 ❌ real (memory.md) |
+| 0.9 | `doc-reviewer` | Cierre del paso | 140242 | 34 | 3,0 | 4125 | 3 medios, 6 bajos |
 
 ## Resumen por tipo de agente
 

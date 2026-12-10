@@ -22,6 +22,8 @@ interface Auditable
     /**
      * Atributos cuya lectura se audita (DEC-100, REQ-CORE-091): fuera de `toArray()`/`toJson()` y accesibles solo después
      * de {@see AuditRecorder::recordRead()}. Su política de valores se declara aparte: un dato de salud es `oculto`.
+     * Es obligatorio que cada uno figure en {@see self::auditValuePolicy()} como `oculto` y tenga el cast `encrypted`
+     * (INV-008): lo exigen {@see AuditChanges::sensitiveViolations()} al escribir y el test de contrato.
      *
      * @return list<string>
      */

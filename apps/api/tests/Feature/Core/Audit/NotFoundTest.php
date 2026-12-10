@@ -105,3 +105,48 @@ it('REQ-CORE-092 · lo propio responde 200 y no emite nada; un borrado lógico e
     $this->getJson("/api/_testing/audit/items/{$this->own->public_id}")->assertNotFound();
     expect($events)->toHaveCount(1);
 });
+
+it('REQ-CORE-092 · issue #99 · un firstOrFail suelto responde el mismo 404 que el resolutor, sin la clase del modelo, y emite el evento de seguridad', function (bool $debug) {
+    config()->set('app.debug', $debug);
+    $events = securityEvents();
+
+    $viaResolver = $this->getJson('/api/_testing/audit/items/'.NF_MISSING)->assertNotFound();
+    $viaOrFail = $this->getJson('/api/_testing/audit/items/'.NF_MISSING.'/or-fail')->assertNotFound();
+    $viaOrFailForeign = $this->getJson("/api/_testing/audit/items/{$this->foreign->public_id}/or-fail")->assertNotFound();
+
+    // Con depuración la traza (fichero y línea del lanzamiento) difiere por construcción: solo se compara en producción.
+    if (! $debug) {
+        $headers = fn ($response) => array_diff_key($response->headers->all(), ['x-request-id' => true, 'date' => true]);
+        expect($viaOrFail->getContent())->toBe($viaResolver->getContent())->and($viaOrFailForeign->getContent())->toBe($viaResolver->getContent())
+            ->and($headers($viaOrFail))->toBe($headers($viaResolver))->and($headers($viaOrFailForeign))->toBe($headers($viaResolver))
+            ->and($viaOrFail->getContent())->not->toContain('AuditItem')->not->toContain('No query results')->not->toContain($this->foreign->public_id);
+    }
+    expect($viaOrFail->getContent())->not->toContain('No query results');
+
+    $base = ['event.category' => 'security.resource_not_found', 'organization_id' => NF_A, 'actor_user_id' => NF_USER];
+    expect($events->getArrayCopy())->toBe([
+        $base + ['resource' => 'fixture_item', 'public_id' => NF_MISSING],
+        $base + ['resource' => 'fixture_item', 'via' => 'model_not_found'],
+        $base + ['resource' => 'fixture_item', 'via' => 'model_not_found'],
+    ]);   // sin public_id en el de la red de seguridad: no es fiable
+})->with(['producción' => [false], 'con depuración' => [true]]);
+
+it('REQ-CORE-092 · issue #99 · la vinculación implícita de un modelo de organización está prohibida: falla en cerrado y sin datos', function () {
+    $this->withoutExceptionHandling();
+    $item = new AuditItem;
+
+    expect($item->getRouteKeyName())->toBe('public_id')
+        ->and(fn () => $item->resolveRouteBinding($this->own->public_id))->toThrow(LogicException::class)
+        ->and(fn () => $item->resolveRouteBinding($this->own->public_id, 'public_id'))->toThrow(LogicException::class)
+        ->and(fn () => $item->resolveChildRouteBinding('lines', 'x', null))->toThrow(LogicException::class)
+        ->and(fn () => $this->getJson("/api/_testing/audit/bound/{$this->own->public_id}"))->toThrow(LogicException::class);
+});
+
+it('REQ-CORE-092 · issue #99 · las sondas del 0.7 con firstOrFail dan el mismo 404 que el resolutor', function (string $url) {
+    config()->set('app.debug', false);
+    $events = securityEvents();
+
+    $body = $this->getJson($url)->assertNotFound()->getContent();
+
+    expect(json_decode($body, true))->toBe(['message' => ''])->and($events)->toHaveCount(1)->and($events[0])->toMatchArray(['via' => 'model_not_found', 'organization_id' => NF_A]);
+})->with(['probe-parents' => ['/api/_testing/probe-parents/'.NF_MISSING], 'branches' => ['/api/_testing/branches/'.NF_MISSING]]);

@@ -35,6 +35,10 @@ Admin de organización, RRHH, Admin de branch, Gestor de equipo, Coordinador de 
 8. **Aprobaciones** (D-14): quien solicita no puede aprobar su propia solicitud, aunque tenga el permiso.
 9. **Super Admin de plataforma** no es un rol de organización: solo actúa desde el backoffice, con *break-glass* auditado.
 
+## Orden de comprobación al leer datos sensibles
+
+**Permiso → ámbito → cupo → fila `read` → datos.** `AuditRecorder::recordRead()` va después de permiso y ámbito (si no, un usuario sin derecho consumiría cupo y dejaría filas) y antes de tocar los atributos. Se deniega sin usuario y con el cupo superado (`429`). Detalle en la skill `auditoria`.
+
 ## Errores característicos
 
 - Comprobar el rol en vez del permiso (`if ($user->isTeamManager())`).

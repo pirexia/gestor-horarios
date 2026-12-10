@@ -38,6 +38,20 @@ final class PlatformQueueAudit
     /** Comandos de la lista de mantenimiento que NO se auditan: solo leen. */
     public const READ_ONLY = ['queue:failed'];
 
+    /** Comandos vetados: fallan con mensaje traducido y código distinto de cero (ver {@see Console\VetoedClearCommand}). */
+    public const VETOED = ['queue:clear', 'queue:retry-batch'];
+
+    /**
+     * Resto de `queue:*`, que no tocan filas de ninguna organización: ciclo de vida del worker y señales de control por
+     * caché (`work`, `listen`, `restart`, `pause`, `continue`, `resume`), lectura de tamaños (`monitor`) y generadores de
+     * migraciones de desarrollo (`table`, `failed-table`, `batches-table`). Un `queue:*` nuevo debe clasificarse en una de
+     * estas listas, en {@see self::EVENTS}, en {@see self::READ_ONLY} o en {@see self::VETOED}: lo exige un test.
+     */
+    public const HARMLESS = [
+        'queue:work', 'queue:listen', 'queue:restart', 'queue:pause', 'queue:continue', 'queue:resume', 'queue:monitor',
+        'queue:table', 'queue:failed-table', 'queue:batches-table',
+    ];
+
     /**
      * Comando => [evento de inicio, evento de fin, tabla que se cuenta, prefijo de las claves de recuento].
      *

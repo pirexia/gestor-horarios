@@ -12,6 +12,7 @@ use App\Support\Organization\OrganizationContext;
 use App\Support\Organization\RequestOrganizationResolver;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -23,11 +24,14 @@ use Symfony\Component\HttpFoundation\Response;
  * ella desaparecen sus escrituras, su auditoría y los trabajos que encoló. Lo que deba persistir en una petición que
  * falla no puede escribirse dentro de ella.
  *
- * La respuesta sale después de confirmar. Si se revierte una petición que registró una lectura sensible y su respuesta
- * era de éxito, se descarta: el dato no sale sin su fila `read` (REQ-CORE-091).
+ * La respuesta sale después de confirmar. Si una petición revertida responde con un 2xx o 3xx (`HttpResponseException`) y
+ * no leyó nada sensible, la respuesta no cambia pero se registra un `critical` estructurado, sin datos. Si la petición
+ * registró una lectura sensible, la respuesta de éxito se descarta: el dato no sale sin su fila `read` (REQ-CORE-091).
  */
 final class ResolveOrganization
 {
+    public const ROLLED_BACK_SUCCESS_CATEGORY = 'audit.success_response_rolled_back';
+
     public function __construct(
         private readonly RequestOrganizationResolver $resolver,
         private readonly OrganizationContext $context,
@@ -53,8 +57,14 @@ final class ResolveOrganization
                 return $response;
             });
         } catch (RolledBackResponse $rolledBack) {
-            if ($rolledBack->response->getStatusCode() < 400 && $this->execution->performedReads()) {
-                throw new SensitiveReadNotCommitted;
+            if ($rolledBack->response->getStatusCode() < 400) {
+                if ($this->execution->performedReads()) {
+                    throw new SensitiveReadNotCommitted;
+                }
+
+                // Una respuesta de éxito para una petición cuyas escrituras, auditoría y trabajos se han revertido: sin lectura
+                // sensible no se cambia el estado (nada salió sin su fila), pero el cliente cree que se guardó. Solo estructura.
+                Log::critical(self::ROLLED_BACK_SUCCESS_CATEGORY, ['event.category' => self::ROLLED_BACK_SUCCESS_CATEGORY]);
             }
 
             return $rolledBack->response;

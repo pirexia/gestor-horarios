@@ -91,6 +91,9 @@ final class AuditRecorder
      */
     public function recordExplicit(string $table, int $id, string $event, array $changes = [], array $context = []): void
     {
+        if ($event === self::READ_EVENT) {
+            throw new InvalidAuditData('Una lectura se registra con recordRead(), no como evento explícito.');
+        }
         $alias = $this->registry->aliasForTable($table)
             ?? throw new InvalidAuditData("La tabla «{$table}» no tiene alias en el registro de auditoría.");
 

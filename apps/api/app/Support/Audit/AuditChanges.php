@@ -24,6 +24,9 @@ final class AuditChanges
 
     public const CODE_MAX_LENGTH = 64;
 
+    /** Longitud máxima de un valor de columna con política `valor` en un evento explícito (tipo escalar y longitud acotados). */
+    public const VALUE_MAX_LENGTH = 255;
+
     public static function isSecret(string $column): bool
     {
         foreach (self::SECRET_PATTERNS as $pattern) {
@@ -74,6 +77,31 @@ final class AuditChanges
         }
 
         return self::isSecret($column) ? AuditValue::Oculto : $declared;
+    }
+
+    /**
+     * Contrato de los atributos sensibles (INV-008, INV-003; REQ-CORE-084 y 091): cada uno ha de tener política declarada
+     * `oculto` (nunca `valor`: el rastro no puede guardar un dato de salud) y cast `encrypted` (cifrado en reposo).
+     *
+     * @return list<string> incumplimientos, vacío si el modelo lo respeta
+     */
+    public static function sensitiveViolations(Model&Auditable $model): array
+    {
+        $policy = $model->auditValuePolicy();
+        $violations = [];
+        foreach ($model->sensitiveAttributes() as $attribute) {
+            if (! ($policy[$attribute] ?? null) instanceof AuditValue) {
+                $violations[] = "el atributo sensible {$attribute} no está en auditValuePolicy()";
+            } elseif ($policy[$attribute] !== AuditValue::Oculto) {
+                $violations[] = "el atributo sensible {$attribute} no tiene la política oculto";
+            }
+            $cast = $model->getCasts()[$attribute] ?? null;
+            if (! is_string($cast) || ! str_starts_with($cast, 'encrypted')) {
+                $violations[] = "el atributo sensible {$attribute} no tiene el cast encrypted";
+            }
+        }
+
+        return $violations;
     }
 
     /**
@@ -167,6 +195,14 @@ final class AuditChanges
                 $result[$key] = ['changed' => true];
 
                 continue;
+            }
+            if ($declared === AuditValue::Valor && ! array_key_exists('changed', $entry)) {
+                foreach ($entry as $value) {
+                    if ($value !== null && ! is_int($value) && ! is_float($value) && ! is_bool($value)
+                        && ! (is_string($value) && strlen($value) <= self::VALUE_MAX_LENGTH)) {
+                        throw new InvalidAuditData("Valor de changes no admitido en «{$key}»: solo escalares, y texto de hasta ".self::VALUE_MAX_LENGTH.' caracteres.');
+                    }
+                }
             }
             if ($declared === null && ! array_key_exists('changed', $entry)) {
                 foreach ($entry as $value) {

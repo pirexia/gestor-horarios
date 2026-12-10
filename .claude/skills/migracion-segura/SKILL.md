@@ -38,6 +38,9 @@ Durante un despliegue conviven la versión anterior y la nueva. El esquema debe 
 
 - Particiones: solo con `OrganizationSchema::partition()`, que usa `ATTACH PARTITION` (`SHARE UPDATE EXCLUSIVE` en el padre; `CREATE TABLE … PARTITION OF` tomaría `ACCESS EXCLUSIVE` y detendría la tabla). Créalas **por adelantado** por migración (año en curso y siguiente): sin partición `DEFAULT`, una fila fuera de rango falla.
 
+- Una migración o un relleno que **escribe datos de negocio de tablas auditables** no deja rastro por sí solo (DEC-120): las migraciones quedan fuera del mapa de cobertura y las vigila `db-reviewer`. Si el relleno cambia datos que importan a nómina, a un derecho laboral o a datos personales, déjalo en un job o comando que audite con `AuditRecorder`, o justifícalo en la propia migración.
+- `partition()` copia a la partición nueva **todos los privilegios de tabla y los privilegios por columna** del padre, de cada rol (`pg_attribute.attacl`, no `information_schema`). `audit_logs` y sus particiones tienen `INSERT` por columna (sin `id` ni `created_at`): una partición creada fuera de `partition()` no los hereda y rompe REQ-CORE-057.
+
 ## Datos de referencia
 
 Los catálogos sin `organization_id` (países, zonas horarias, festivos nacionales importados) se cargan con *seeders* idempotentes o jobs, nunca con `INSERT` dentro de la migración, salvo valores fijos del propio esquema (estados, tipos cerrados).
