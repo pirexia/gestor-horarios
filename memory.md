@@ -31,7 +31,7 @@ Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstrui
 
 ## Siguiente paso concreto
 
-**Entrega 3 implementada** en `feature/CORE-auditoria-plataforma` (hasta `f48def2`; Pest 1188 y 7 omitidos, E2E real 20/20; sin push hasta que el usuario lo apruebe; en CI hay que validar `E2E_CONSOLE` en `ci-e2e-real.yml`; el paso de Playwright recibe credenciales de CI de owner, plataforma y resolutor). Después, **entrega 4** (i18n, REQ-CORE-095 a 099). La 4 puede ir en paralelo (spec §15). `apps/api/.env.example` (`APP_LOCALE=es`, etc.) lo edita el usuario en la entrega 4.
+**Entrega 4 implementada** en `feature/CORE-i18n` (hasta `419d190`; Pest 1205 y 8 omitidos, Vitest 33/33, E2E real 24/24). PR pendiente de aprobación. Entregas 1 a 3 mezcladas (#97, #98 y #100). **Después, el cierre del paso**: `security-reviewer`, `db-reviewer`, `doc-precheck` + `doc-reviewer`, documentación del §16 de la spec, #90 con la tabla de §5.9, cerrar #91, registrar en ADR o D-xx la decisión del #96, demostrar una vez en CI los sabotajes de `lint:i18n` (norma del 0.6), renombrar el paso «API real (siembra; único paso con owner y plataforma)» de `ci-e2e-real.yml` y marcar el 0.9 en el plan. Hallazgo: sin `lang/*/validation.php` los 422 de reglas estándar salen en inglés con es-ES por defecto. **El usuario edita `apps/api/.env.example`**: `APP_LOCALE=es`, `APP_FALLBACK_LOCALE=es` y `AUDIT_READ_QUOTA_PER_MINUTE=30`.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. El `git push --delete` de `espera-ci` lo bloquea el gancho si el checkout está en `develop` (sin issue abierto).
 
