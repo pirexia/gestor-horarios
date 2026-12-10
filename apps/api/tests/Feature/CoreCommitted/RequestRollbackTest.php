@@ -6,7 +6,9 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
@@ -249,4 +251,39 @@ it('#96 · #95 · con la transacción abortada, una petición que ya revierte co
     $this->postJson('/api/_testing/abortada')->assertUnprocessable()->assertJsonValidationErrors('campo');
 
     expect(committedState())->toBe(RR_NOTHING);
+});
+
+it('#96 · REQ-CORE-051 · INV-003 · una respuesta 2xx o 3xx de una petición revertida, sin lectura sensible, mantiene el estado y deja un critical estructurado sin datos', function (int $status) {
+    $logged = new ArrayObject;
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use ($logged): void {
+        if ($event->level === 'critical') {
+            $logged->append([$event->message, $event->context]);
+        }
+    });
+    rollbackRoute('boom', function () use ($status) {
+        writeAndDispatch();
+
+        abort(response()->json(['data' => 'aceptado'], $status));
+    });
+
+    $this->postJson('/api/_testing/boom')->assertStatus($status)->assertExactJson(['data' => 'aceptado']);
+
+    expect(committedState())->toBe(RR_NOTHING)
+        ->and($logged->getArrayCopy())->toBe([[ResolveOrganization::ROLLED_BACK_SUCCESS_CATEGORY, ['event.category' => 'audit.success_response_rolled_back']]]);
+})->with([200, 201, 302]);
+
+it('#96 · REQ-CORE-051 · un rechazo (4xx) de una petición revertida no deja ese critical', function () {
+    $logged = new ArrayObject;
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use ($logged): void {
+        if ($event->level === 'critical') {
+            $logged->append($event->message);
+        }
+    });
+    rollbackRoute('boom', function () {
+        abort(response()->json(['data' => 'rechazado'], 409));
+    });
+
+    $this->postJson('/api/_testing/boom')->assertConflict();
+
+    expect($logged)->toHaveCount(0);
 });
