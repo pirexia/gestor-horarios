@@ -36,7 +36,7 @@ Con una **migración nueva**, una por año. No se modifica una migración ya pub
 
 ### 1.5 Alarma de partición
 
-Una alarma que avise antes de que falte la partición del año siguiente (antes de 2029) **no existe todavía**: queda para el paso 1.18. Hasta entonces vale la comprobación de §1.1.
+Una alarma que avise antes de que falte la partición del año siguiente (antes de 2029) **no existe todavía**: no tiene paso asignado todavía (candidata a los pasos 0.11 o 0.13, a decidir al planificarlos). Hasta entonces vale la comprobación de §1.1.
 
 ## 2. Un comando de colas falla por no poder auditar
 
