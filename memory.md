@@ -4,7 +4,7 @@
 
 ## Estado actual (cierre de sesión, 2026-12-10)
 
-- **Pasos 0.1 a 0.9 completados** (el 0.9 en el PR de cierre `chore/CORE-cierre-paso-0-9`; entregas mezcladas en `develop`: #97 `676299a`, #98 `448adf2`, #100 `a656377`, #102 `be9c473`).
+- **Pasos 0.1 a 0.9 completados** (el 0.9: #97 `676299a`, #98 `448adf2`, #100 `a656377`, #102 `be9c473` y cierre #104 `c26bf0b`).
 - `staging` y `main` siguen en el commit inicial (`776234d`). Decisión del usuario (2026-12-08): `staging` se promociona cuando toque según el plan; quiere montar un servidor Red Hat 10 y clonar desde `staging` (el despliegue exige antes el 0.12 y el 0.13).
 - **Plataforma**: Node 26, PostgreSQL 19 en desarrollo y CI (D-43). Rama por defecto: `develop`. Cuatro roles de base de datos (`horarios_owner`, `horarios_app`, `horarios_platform`, `horarios_resolver`; D-50), con contraseñas solo en `.env`.
 - API en `apps/api` (Laravel 13, PHP 8.4); web en `apps/web` (Vue 3, TypeScript 6). `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); perfiles `worker`, `tools` y `e2e` (`e2e-seed`, `e2e-api` y `e2e-console`).
@@ -13,9 +13,9 @@
 
 ## Trabajo en curso
 
-**Cierre del paso 0.9** en `chore/CORE-cierre-paso-0-9` (desde `be9c473`; commits locales: 6 de correcciones de revisión hasta `ebb0021` y 3 de documentación hasta `f0b9c36`, más cambios sin commitear en plan, CHANGELOG y memory). Revisiones hechas: `security-reviewer` (sin críticos ni altos; 3 medios corregidos: D1 atributos sensibles `oculto` + `encrypted`, D2 `queue:clear` y `queue:retry-batch` vetados, D3 `ModelNotFoundException` global y reglas contra `*OrFail`; cierra #99), `db-reviewer` (3 bajos, a issue), `doc-precheck`; `doc-reviewer` hecho (3 medios y 6 bajos corregidos); falta el PR de cierre y su mezcla; DEC-122 a 125 añadidas a la spec. Verificado: Pest 1228 y 8 omitidos (7 de ficheros fuera de `apps/api` y 1 cruce API↔web).
+**Paso 0.9 COMPLETADO y mezclado** (2026-12-10): entregas #97, #98, #100 y #102 y PR de cierre #104 (squash `c26bf0b`, 8/8 checks; cierra #91 y #99). Revisiones hechas: `security-reviewer` (sin críticos ni altos; 3 medios corregidos), `db-reviewer` (3 bajos), `doc-precheck` y `doc-reviewer` (3 medios y 6 bajos corregidos). Pest 1228 y 8 omitidos en local (7 de ficheros fuera de `apps/api` que el CI sí ejecuta y 1 cruce API↔web que `lint:i18n` hace); CI en verde. Spec con DEC-92 a 125; D-51 en el plan.
 
-Pendiente tras mezclar el PR de cierre (acciones externas, con confirmación): publicar el comentario de #90 (tabla de §5.9; #90 sigue abierto hasta 1.1 a 1.5) y cerrar #91; cerrar #99 (lo cierra el PR); abrir issues `sev:baja` de D5 (`recordRead` dentro de un punto de guardado), D8 (actor nulo en HTTP autenticado, para el 1.2), D10, los bajos de `db-reviewer` (guarda de tabla vacía en 000001, índices de `platform_audit_logs`) y renombrar el paso «API real (siembra; único paso con owner y plataforma)» de `ci-e2e-real.yml`; demostrar una vez en CI los sabotajes de `lint:i18n` (norma del 0.6). Abierto: #103 (`sev:media`, `lang/*/validation.php`; resolver antes del 1.1).
+Issues abiertos de este paso: **#90** (`sev:media`, auditoría de las tablas pendientes en 1.1 a 1.5; comentario con la tabla de §5.9), **#79** (comprobar la paridad de cambios posteriores del padre) y **#103** (`sev:media`, `lang/*/validation.php`; resolver antes del 1.1). Issues `sev:baja` creados al cierre: D5 (`recordRead` en un punto de guardado), D8 (actor nulo en HTTP autenticado, para el 1.2), bajos de `db-reviewer` y renombrar el paso de siembra de `ci-e2e-real.yml`. Falta demostrar una vez en CI los sabotajes de `lint:i18n` (norma del 0.6).
 
 **Tarea del usuario**: editar `apps/api/.env.example` (`APP_LOCALE=es`, `APP_FALLBACK_LOCALE=es`, `AUDIT_READ_QUOTA_PER_MINUTE=30` y `CACHE_STORE=redis`, porque con el driver `database` el cupo de lecturas no limita).
 
@@ -27,8 +27,7 @@ Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstrui
 
 ## Siguiente paso concreto
 
-1. Commit, push y PR de cierre (`chore/CORE-cierre-paso-0-9`), con `Closes #91` y `Closes #99`; mezclar con squash (espera-ci) y después publicar el comentario de #90.
-2. Después, **paso 0.10** (generador de módulos y tests de arquitectura) según el plan, con sesión limpia y `spec-writer` si el paso lo pide.
+**Paso 0.10 · Generador de módulos y tests de arquitectura** (plan §12), en sesión limpia: leer `memory.md` y el plan, revisar `gh pr list --author "app/renovate"`, y empezar por `spec-writer` si el paso lo pide. Antes del 1.1: #103 y #99 (cerrado) ya resueltos o planificados; #88 y #89 siguen abiertos.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. Cada comando de git o `gh` que cambie estado se pide con formulario, también los commits que hace `implementer`.
 
