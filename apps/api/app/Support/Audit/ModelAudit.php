@@ -21,6 +21,7 @@ final class ModelAudit
     /** Gancho previo: no escribe nada. */
     public function arm(Model&Auditable $model, AuditOperation $operation): void
     {
+        $this->assertSensitiveContract($model);
         $this->recorder->assertWritable($model->getConnection()->getName());
         $this->registry->aliasFor($model);
 
@@ -34,6 +35,22 @@ final class ModelAudit
         }
 
         AuditTokens::arm($model, $operation);
+    }
+
+    /** @var array<class-string, true> clases cuyo contrato de atributos sensibles ya se comprobó */
+    private static array $sensitiveChecked = [];
+
+    /** INV-008: un atributo sensible sin política `oculto` o sin cast `encrypted` impide escribir el modelo. */
+    private function assertSensitiveContract(Model&Auditable $model): void
+    {
+        if (isset(self::$sensitiveChecked[$model::class])) {
+            return;
+        }
+        $violations = AuditChanges::sensitiveViolations($model);
+        if ($violations !== []) {
+            throw new InvalidAuditData("Contrato de atributos sensibles incumplido en «{$model->getTable()}»: ".implode('; ', $violations).'.');
+        }
+        self::$sensitiveChecked[$model::class] = true;
     }
 
     /**

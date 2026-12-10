@@ -77,6 +77,31 @@ final class AuditChanges
     }
 
     /**
+     * Contrato de los atributos sensibles (INV-008, INV-003; REQ-CORE-084 y 091): cada uno ha de tener política declarada
+     * `oculto` (nunca `valor`: el rastro no puede guardar un dato de salud) y cast `encrypted` (cifrado en reposo).
+     *
+     * @return list<string> incumplimientos, vacío si el modelo lo respeta
+     */
+    public static function sensitiveViolations(Model&Auditable $model): array
+    {
+        $policy = $model->auditValuePolicy();
+        $violations = [];
+        foreach ($model->sensitiveAttributes() as $attribute) {
+            if (! ($policy[$attribute] ?? null) instanceof AuditValue) {
+                $violations[] = "el atributo sensible {$attribute} no está en auditValuePolicy()";
+            } elseif ($policy[$attribute] !== AuditValue::Oculto) {
+                $violations[] = "el atributo sensible {$attribute} no tiene la política oculto";
+            }
+            $cast = $model->getCasts()[$attribute] ?? null;
+            if (! is_string($cast) || ! str_starts_with($cast, 'encrypted')) {
+                $violations[] = "el atributo sensible {$attribute} no tiene el cast encrypted";
+            }
+        }
+
+        return $violations;
+    }
+
+    /**
      * Alta: lo que se inserta.
      *
      * @param  array<string, mixed>  $values

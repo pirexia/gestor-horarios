@@ -23,6 +23,12 @@ final class AuditItem extends OrganizationModel implements Auditable
 
     protected $fillable = ['name', 'note', 'api_token', 'quantity', 'status', 'sensitive_note'];
 
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['sensitive_note' => 'encrypted'];
+    }
+
     /** @return list<string> */
     public function uniqueIds(): array
     {
