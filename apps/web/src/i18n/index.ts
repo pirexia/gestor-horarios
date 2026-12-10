@@ -7,11 +7,24 @@ export type MessageSchema = typeof esES
 // es-ES va en el paquete principal (idioma por defecto y de reserva); el resto se carga bajo demanda.
 const loaders = import.meta.glob<{ default: MessageSchema }>(['../locales/*.json', '!../locales/es-ES.json'])
 
+/**
+ * Clave ausente (REQ-CORE-097, DEC-105). En desarrollo y en tests, excepción: un hueco no pasa inadvertido.
+ * En producción se registra `i18n.missing_key` (clave e idioma, sin datos personales) y se devuelve la clave para
+ * que `vue-i18n` siga con el respaldo (es-ES).
+ */
+export function handleMissingKey(locale: string, key: string): string {
+  if (import.meta.env.DEV || import.meta.env.MODE === 'test') throw new Error(`i18n.missing_key: ${key} (${locale})`)
+  console.error('i18n.missing_key', { key, locale })
+  return key
+}
+
 export const i18n = createI18n<[MessageSchema], string, false>({
   legacy: false,
   locale: DEFAULT_LOCALE,
   fallbackLocale: DEFAULT_LOCALE,
   messages: { [DEFAULT_LOCALE]: esES },
+  missingWarn: false,
+  missing: (locale, key) => handleMissingKey(locale, key),
 })
 
 export function isSupported(code: string): boolean {
