@@ -473,3 +473,41 @@ it('REQ-CORE-093 · el registro de eventos de plataforma es exactamente el aprob
         }
     }
 });
+
+it('REQ-CORE-093 · INV-003 · todo comando queue:* registrado está clasificado: auditado, de solo lectura, vetado o inocuo (un queue:* nuevo sin clasificar falla)', function () {
+    $registered = collect(array_keys(Artisan::all()))->filter(fn (string $name) => str_starts_with($name, 'queue:'))->values()->all();
+    $classified = [...array_keys(PlatformQueueAudit::EVENTS), ...PlatformQueueAudit::READ_ONLY, ...PlatformQueueAudit::VETOED, ...PlatformQueueAudit::HARMLESS];
+
+    expect($registered)->toContain('queue:clear', 'queue:flush', 'queue:work')
+        ->and(array_diff($registered, $classified))->toBe([], 'queue:* sin clasificar en PlatformQueueAudit')
+        ->and(array_diff($classified, $registered))->toBe([], 'clasificado pero no registrado')
+        ->and(count($classified))->toBe(count(array_unique($classified)), 'un comando en dos clasificaciones');
+    // El alias `queue:resume` figura como comando del framework, no como el mismo que `queue:continue`.
+});
+
+it('REQ-CORE-093 · INV-003 · los comandos queue:* vetados fallan con código distinto de cero y mensaje traducido, y no borran ni reencolan nada', function (string $command, string $alternative) {
+    palFailedJob();
+    palPendingJob(PAL_A);
+
+    foreach (['es', 'en', 'pt_PT'] as $locale) {
+        app()->setLocale($locale);
+        $exit = Artisan::call($command, $command === 'queue:clear' ? ['--force' => true] : ['id' => ['x']]);
+
+        expect($exit)->not->toBe(0)
+            ->and(Artisan::output())->toContain(__('audit.console.queue_command_vetoed', ['command' => $command, 'alternative' => $alternative]))
+            ->toContain($alternative);
+    }
+    app()->setLocale('es');
+
+    expect(DB::connection('pgsql_owner')->table('jobs')->count())->toBe(1)
+        ->and(palFailedCount())->toBe(1)
+        ->and(palRows())->toBe([]);
+    DB::connection('pgsql_owner')->table('jobs')->delete();
+
+    // Como proceso real.
+    [$exit, $output] = palArtisan($command.($command === 'queue:clear' ? ' --force' : ''));
+    expect($exit)->not->toBe(0)->and($output)->toContain($alternative);
+})->with([
+    'queue:clear' => ['queue:clear', 'organizations:purge-queue'],
+    'queue:retry-batch' => ['queue:retry-batch', 'queue:retry'],
+]);

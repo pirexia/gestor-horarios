@@ -8,6 +8,10 @@ use App\Support\Audit\AuditExecution;
 use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Organization\OrganizationContext;
 use App\Support\Queue\Failed\SanitizingFailedJobProvider;
+use App\Support\Queue\Console\VetoedClearCommand;
+use App\Support\Queue\Console\VetoedRetryBatchCommand;
+use Illuminate\Queue\Console\ClearCommand;
+use Illuminate\Queue\Console\RetryBatchCommand;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Queue\CallQueuedHandler;
@@ -37,6 +41,10 @@ final class OrganizationQueue
 
     public static function register(Application $app): void
     {
+        // Comandos vetados: borran o reencolan entre organizaciones sin rastro de plataforma (REQ-CORE-093, DEC-115).
+        $app->extend(ClearCommand::class, static fn (): ClearCommand => new VetoedClearCommand);
+        $app->extend(RetryBatchCommand::class, static fn (): RetryBatchCommand => new VetoedRetryBatchCommand);
+
         $app->bind(CallQueuedHandler::class, OrganizationCallQueuedHandler::class);
 
         $app->extend('queue.failer', static function (mixed $provider, Application $app): mixed {
