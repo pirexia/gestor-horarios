@@ -53,6 +53,12 @@ final class ProbeAuditController
         return response()->json(['data' => ['sensitive_note' => $this->item($publicId)->getAttribute('sensitive_note')]]);
     }
 
+    /** `firstOrFail()` suelto: lo prohíbe T-17 en app/, y aquí hace de sonda de la red de seguridad (issue #99). */
+    public function orFail(string $publicId): JsonResponse
+    {
+        return response()->json(['data' => AuditItem::query()->where('public_id', $publicId)->firstOrFail()]);
+    }
+
     /** Rastro de un elemento visible, para el E2E: la API real aún no consulta `audit_logs` (1.1). */
     public function trail(string $publicId): JsonResponse
     {

@@ -128,6 +128,8 @@ const T17_FORBIDDEN = [
     'setKeysForSaveQuery o setEventDispatcher' => '/\b(setKeysForSaveQuery|setEventDispatcher)\b/',
     'touch con columnas' => '/(->|::)\s*touch\s*\(\s*[^)\s]/',
     'incrementEach/decrementEach' => '/\b(incrementEach|decrementEach)\s*\(/',
+    // Paso 0.9 · issue #99 (REQ-CORE-092): el «no encontrado» va por PublicIdResolver; estos métodos lanzan ModelNotFoundException.
+    '*OrFail (firstOrFail, findOrFail...) y sole: usar PublicIdResolver' => '/(->|::)\s*\w*OrFail\s*\(|->\s*(sole|soleValue)\s*\(/',
     'Event::fake en el código de la aplicación' => '/\bEvent\s*::\s*fake/',
 ];
 
@@ -167,6 +169,9 @@ it('REQ-CORE-055 · el detector de T-17 detecta cada uso prohibido (control del 
         rmdir($dir);
     }
 })->with([
+    ['*OrFail (firstOrFail, findOrFail...) y sole: usar PublicIdResolver', 'Item::query()->where("a", 1)->firstOrFail();'],
+    ['*OrFail (firstOrFail, findOrFail...) y sole: usar PublicIdResolver', 'Item::findOrFail(1);'],
+    ['*OrFail (firstOrFail, findOrFail...) y sole: usar PublicIdResolver', '$q->sole();'],
     ['withoutGlobalScope(s)', 'Model::query()->withoutGlobalScope(OrganizationScope::class);'],
     ['withoutGlobalScope(s)', 'Model::withoutGlobalScopes()->get();'],
     ['newQueryWithoutScope(s)', '$m->newQueryWithoutScopes();'],
@@ -339,4 +344,72 @@ it('REQ-CORE-055 · fijar qué ficheros de app/Support contienen construcciones 
 
     // Cada uno, además, clasificado como escritor (o no) en el mapa de cobertura de auditoría (REQ-CORE-058; ADR-004 §12).
     expect(array_keys(config('audit.support_files')))->toBe(T17_SUPPORT_EXPECTED);
+});
+
+/**
+ * Parámetros de acción tipados con un modelo Eloquent (vinculación implícita de ruta), en el código HTTP de `app/` y de los
+ * módulos de fixtures (issue #99, REQ-CORE-092): el recurso se resuelve con `PublicIdResolver`; la vinculación implícita
+ * correría antes de `ResolveOrganization`.
+ *
+ * @param  list<class-string>  $classes
+ * @return list<string> `Clase::método($parámetro)`
+ */
+function implicitModelBindings(array $classes): array
+{
+    $found = [];
+    foreach ($classes as $class) {
+        foreach ((new ReflectionClass($class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+            if ($method->isConstructor() || $method->isStatic() || $method->getDeclaringClass()->getName() !== $class) {
+                continue;
+            }
+            foreach ($method->getParameters() as $parameter) {
+                $type = $parameter->getType();
+                $types = $type instanceof ReflectionUnionType ? $type->getTypes() : [$type];
+                foreach ($types as $named) {
+                    if ($named instanceof ReflectionNamedType && ! $named->isBuiltin() && is_a($named->getName(), Model::class, true)) {
+                        $found[] = "{$class}::{$method->getName()}(\${$parameter->getName()})";
+                    }
+                }
+            }
+        }
+    }
+
+    return $found;
+}
+
+/** @return list<class-string> clases de los ficheros bajo un directorio Http de app/ o de los módulos de fixtures */
+function httpClasses(): array
+{
+    $files = array_filter(
+        phpFilesUnder(base_path('app'), base_path('tests/Fixtures/Modules')),
+        fn (string $file) => ! str_starts_with($file, base_path('app/Support').'/') && str_contains($file, '/Http/'),
+    );
+    $classes = [];
+    foreach ($files as $file) {
+        $source = (string) file_get_contents($file);
+        if (preg_match('/^namespace\s+([^;]+);/m', $source, $ns) && preg_match('/^(?:(?:final|readonly|abstract)\s+)*class\s+(\w+)/m', $source, $cls)
+            && class_exists($ns[1].'\\'.$cls[1])) {
+            $classes[] = $ns[1].'\\'.$cls[1];
+        }
+    }
+
+    return $classes;
+}
+
+it('REQ-CORE-092 · INV-001 · ninguna acción de controlador recibe un modelo Eloquent por vinculación implícita (T-17, issue #99)', function () {
+    expect(httpClasses())->toContain(App\Http\Controllers\HealthController::class)   // no es un verde vacío
+        ->and(implicitModelBindings(httpClasses()))->toBe([]);
+});
+
+it('REQ-CORE-092 · el detector de vinculación implícita detecta un parámetro tipado con un modelo (control)', function () {
+    $bad = new class
+    {
+        public function show(Tests\Fixtures\Modules\Auditoria\Models\AuditItem $item): void {}
+
+        public function nullable(?Tests\Fixtures\Modules\Auditoria\Models\AuditItem $item = null): void {}
+
+        public function fine(string $publicId, Illuminate\Http\Request $request): void {}
+    };
+
+    expect(implicitModelBindings([$bad::class]))->toHaveCount(2);
 });

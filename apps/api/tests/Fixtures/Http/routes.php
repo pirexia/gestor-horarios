@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use Tests\Fixtures\Http\ProbeAuditController;
 use Tests\Fixtures\Http\ProbeBranchController;
 use Tests\Fixtures\Http\ProbeParentController;
+use Tests\Fixtures\Modules\Auditoria\Models\AuditItem;
 
 /*
 |--------------------------------------------------------------------------
@@ -29,6 +30,9 @@ Route::prefix('api/_testing')->middleware(['api', ResolveOrganization::class])->
     Route::get('/audit/items/{publicId}', [ProbeAuditController::class, 'show']);
     Route::get('/audit/items/{publicId}/sensitive', [ProbeAuditController::class, 'sensitive']);
     Route::get('/audit/items/{publicId}/unrecorded', [ProbeAuditController::class, 'unrecorded']);
+    // Sondas de la red de seguridad del «no encontrado» (issue #99): fixtures, no ejemplo a seguir.
+    Route::get('/audit/items/{publicId}/or-fail', [ProbeAuditController::class, 'orFail']);
+    Route::get('/audit/bound/{item}', fn (AuditItem $item) => response()->json(['data' => ['public_id' => $item->public_id]]));   // debe fallar en cerrado
     Route::get('/audit/items/{publicId}/trail', [ProbeAuditController::class, 'trail']);
 });
 

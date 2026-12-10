@@ -5,6 +5,7 @@ use App\Support\Http\RequestFailure;
 use App\Support\Http\ResourceNotFound;
 use App\Support\Modules\ModuleLoader;
 use App\Support\Queue\Failed\SanitizedExceptionReporter;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -24,6 +25,10 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // Las excepciones con valores o secretos en el mensaje se registran saneadas (REQ-CORE-043, sec M2).
         $exceptions->reportable(SanitizedExceptionReporter::report(...));
+
+        // Red de seguridad (issue #99): un `ModelNotFoundException` suelto (`firstOrFail()`, vinculación implícita) es el mismo
+        // 404 sin mensaje y con el mismo evento de seguridad; la regla T-17 lo prohíbe, pero esto no depende de que se cumpla.
+        $exceptions->map(ModelNotFoundException::class, ResourceNotFound::fromModelNotFound(...));
 
         // «No encontrado» por identificador: evento de seguridad y el 404 de siempre (REQ-CORE-092).
         $exceptions->render(function (ResourceNotFound $e): null {
