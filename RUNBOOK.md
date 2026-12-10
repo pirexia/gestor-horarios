@@ -1,6 +1,6 @@
 # RUNBOOK — Operación
 
-> Estado: versión mínima del paso 0.8, solo para las particiones de auditoría. El resto del runbook llega en el paso 0.11. Entorno y roles de base de datos: [`SYSADMIN.md`](SYSADMIN.md).
+> Estado: versión mínima de los pasos 0.8 y 0.9 (particiones de auditoría y comandos de colas auditados). El resto del runbook llega en el paso 0.11. Entorno y roles de base de datos: [`SYSADMIN.md`](SYSADMIN.md).
 
 ## 1. Partición anual de `audit_logs`
 
@@ -30,7 +30,25 @@ Con una **migración nueva**, una por año. No se modifica una migración ya pub
 
 **Actuación**: añadir la partición de ese año (§1.2), desplegar y aplicar la migración, y repetir las operaciones que fallaron.
 
-## 2. Reversión de una versión
+### 1.4 Privilegios de la partición nueva
+
+`OrganizationSchema::partition()` copia a la partición los privilegios del padre, también los **por columna** (`INSERT` sin `id` ni `created_at`). Tras aplicar la migración, comprueba con `\dp audit_logs_AAAA` que `horarios_app` solo tiene `INSERT` de esas columnas; si no es así, la partición no se creó con `partition()`: repítela. Una partición sin ellos hace fallar las inserciones auditadas.
+
+### 1.5 Alarma de partición
+
+Una alarma que avise antes de que falte la partición del año siguiente (antes de 2029) **no existe todavía**: queda para el paso 1.18. Hasta entonces vale la comprobación de §1.1.
+
+## 2. Un comando de colas falla por no poder auditar
+
+`queue:retry`, `queue:forget`, `queue:flush`, la poda y `organizations:purge-queue` escriben una fila de inicio en `platform_audit_logs` **antes** de operar. Si no pueden, no ejecutan nada y terminan con código distinto de cero y un mensaje traducido; en el registro técnico queda `audit.write_failed` con la clase de excepción y el SQLSTATE.
+
+1. Comprueba la conexión de `horarios_platform` y que la tabla `platform_audit_logs` existe (migración `2026_12_09_000002`).
+2. Revisa el SQLSTATE: privilegios (`42501`), base de datos no disponible o falta de espacio.
+3. Resuelve la causa y repite el comando. No hay forma de saltarse la auditoría, y es deliberado.
+4. Si falla la fila de **fin**, el comando ya hizo su trabajo: el código distinto de cero avisa de que falta el rastro de fin. Anótalo en el registro de operaciones.
+5. `queue:clear` y `queue:retry-batch` están vetados: usa `organizations:purge-queue` o `queue:retry`.
+
+## 3. Reversión de una versión
 
 En producción **se revierte el código, no las migraciones de auditoría**: el esquema es compatible con la versión anterior.
 
