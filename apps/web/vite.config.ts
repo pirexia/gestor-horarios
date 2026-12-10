@@ -12,5 +12,5 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: process.env.API_PROXY_TARGET ?? 'http://api:8000', changeOrigin: false } },
   },
-  test: { environment: 'happy-dom', include: ['src/**/*.spec.ts'] },
+  test: { environment: 'happy-dom', include: ['src/**/*.spec.ts', 'scripts/**/*.spec.ts'] },
 })

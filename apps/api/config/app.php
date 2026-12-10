@@ -1,5 +1,9 @@
 <?php
 
+// Registro de idiomas de la API (DEC-104): de ahí sale el idioma por defecto.
+$locales = require __DIR__.'/locales.php';
+$defaultLocale = $locales['languages'][$locales['default']];
+
 return [
 
     /*
@@ -78,9 +82,10 @@ return [
     |
     */
 
-    'locale' => env('APP_LOCALE', 'en'),
+    // Por defecto es-ES (directorio `es`), tomado del registro de idiomas de la API (DEC-104, REQ-CORE-095).
+    'locale' => env('APP_LOCALE', $defaultLocale),
 
-    'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
+    'fallback_locale' => env('APP_FALLBACK_LOCALE', $defaultLocale),
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 
