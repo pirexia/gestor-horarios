@@ -15,6 +15,13 @@ Idiomas iniciales: **es-ES (por defecto), en y pt-PT**, con **registro de idioma
 
 La capa 2 es la que se olvida y la que no se puede añadir después sin reescribir.
 
+## Registro de idiomas y comprobaciones (paso 0.9)
+
+- **API**: `apps/api/config/locales.php` es el registro (código BCP-47 → directorio de `lang/`; por defecto `es-ES`: `es`, `en`, `pt-PT` → `pt_PT`). Formato plano, una línea por idioma, porque `lint:i18n` de la web lo lee sin ejecutar PHP. `APP_LOCALE` y `APP_FALLBACK_LOCALE` valen `es`.
+- **Paridad**: mismas claves, valores no vacíos y mismos parámetros (`:attribute`, `{seconds}`) en todos los idiomas, y toda clave literal de `__()`, `trans()`, `trans_choice()` o `$fail(…)->translate()` existe.
+- **`lint:i18n` (web)** revisa también `src/modules/*/locales/*.json`, los literales en plantillas (nodos de texto y atributos `aria-label`, `title`, `placeholder`, `alt`, `label`…, incluso `:title="'…'"`) y `document.title`/`alert`/`confirm`/`prompt`, y cruza su registro con el de la API: sin `apps/api` visible solo avisa, y con `CI=true` falla.
+- **Clave ausente**: en `local` y `testing` lanza excepción; en el resto registra `i18n.missing_key` (clave e idioma, sin valores) y responde con el texto es-ES. Una clave dinámica solo la cubre este manejador.
+
 ## Reglas prácticas
 
 - El idioma del destinatario se resuelve **al generar**, no al encolar: el job lo recibe en su payload.
