@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\Log;
  * caché con prefijo de organización. Cuenta primero y compara después: dos peticiones simultáneas no pasan las dos con
  * el último hueco.
  *
+ * Solo es fiable con `CACHE_STORE=redis` (SYSADMIN.md): con el almacén `database` el contador comparte la transacción de la
+ * petición y un rollback (el 429 lo provoca siempre) lo deshace, con lo que el cupo no limitaría nada.
+ *
  * El exceso queda SOLO en el registro estructurado: el 429 revierte la transacción de la petición.
  */
 final class ReadQuota

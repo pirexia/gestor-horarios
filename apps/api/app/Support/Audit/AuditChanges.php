@@ -24,6 +24,9 @@ final class AuditChanges
 
     public const CODE_MAX_LENGTH = 64;
 
+    /** Longitud máxima de un valor de columna con política `valor` en un evento explícito (tipo escalar y longitud acotados). */
+    public const VALUE_MAX_LENGTH = 255;
+
     public static function isSecret(string $column): bool
     {
         foreach (self::SECRET_PATTERNS as $pattern) {
@@ -192,6 +195,14 @@ final class AuditChanges
                 $result[$key] = ['changed' => true];
 
                 continue;
+            }
+            if ($declared === AuditValue::Valor && ! array_key_exists('changed', $entry)) {
+                foreach ($entry as $value) {
+                    if ($value !== null && ! is_int($value) && ! is_float($value) && ! is_bool($value)
+                        && ! (is_string($value) && strlen($value) <= self::VALUE_MAX_LENGTH)) {
+                        throw new InvalidAuditData("Valor de changes no admitido en «{$key}»: solo escalares, y texto de hasta ".self::VALUE_MAX_LENGTH.' caracteres.');
+                    }
+                }
             }
             if ($declared === null && ! array_key_exists('changed', $entry)) {
                 foreach ($entry as $value) {
