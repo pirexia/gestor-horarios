@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use Tests\Fixtures\Http\ProbeAuditController;
 use Tests\Fixtures\Http\ProbeBranchController;
 use Tests\Fixtures\Http\ProbeParentController;
+use Tests\Fixtures\Http\ProbeZfixController;
 use Tests\Fixtures\Modules\Auditoria\Models\AuditItem;
 
 /*
@@ -34,6 +35,12 @@ Route::prefix('api/_testing')->middleware(['api', ResolveOrganization::class])->
     Route::get('/audit/items/{publicId}/or-fail', [ProbeAuditController::class, 'orFail']);
     Route::get('/audit/bound/{item}', fn (AuditItem $item) => response()->json(['data' => ['public_id' => $item->public_id]]));   // debe fallar en cerrado
     Route::get('/audit/items/{publicId}/trail', [ProbeAuditController::class, 'trail']);
+    // Dorado ZFIX del generador (paso 0.10, DEC-145 y DEC-147; REQ-CORE-914).
+    Route::post('/zfix/things', [ProbeZfixController::class, 'store']);
+    Route::get('/zfix/things', [ProbeZfixController::class, 'index']);
+    Route::get('/zfix/raw-count', [ProbeZfixController::class, 'rawCount']);
+    Route::get('/zfix/audit-count', [ProbeZfixController::class, 'auditCount']);
+    Route::get('/zfix/things/{publicId}', [ProbeZfixController::class, 'show']);
 });
 
 // Comprobación de que el proceso tiene APP_KEY y cifra (E2E con apps/api/.env oculto): sin organización, solo `api`.
