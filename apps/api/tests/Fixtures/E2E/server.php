@@ -24,6 +24,7 @@ use Tests\Fixtures\Http\TestingAuditActorState;
 use Tests\Fixtures\Http\TestingOrganizationState;
 use Tests\Fixtures\Http\TestingServiceProvider;
 use Tests\Fixtures\Modules\Auditoria\Infrastructure\AuditoriaAudit;
+use Tests\Support\FixtureModules;
 
 $publicPath = getcwd();
 
@@ -61,6 +62,8 @@ if ($organizationId !== null) {
         // Auditoría (0.9): actor sintético y registro del *fixture* auditable, como en `Tests\TestCase`.
         $app->make(TestingAuditActorState::class)->set($actorUserId);
         AuditoriaAudit::register($app->make(AuditRegistry::class));
+        // Dorado ZFIX del generador (0.10, DEC-148 c; REQ-CORE-914): solo con la variable, que exige `testing`.
+        FixtureModules::register($app);
     });
 }
 

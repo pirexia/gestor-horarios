@@ -10,7 +10,7 @@
 | Es el ÚNICO paso del E2E con credenciales de `horarios_owner` y `horarios_platform` (DB_OWNER_*, DB_PLATFORM_*): los
 | procesos de API solo reciben las de `horarios_app`. Se niega a correr si APP_ENV no es `testing`, si la base no
 | termina en `_test` o `_e2e` o si DB_HOST no es local (E2ESeedGuard: protege la base de desarrollo y las ajenas). Migra DESDE CERO con `pgsql_owner` las migraciones del
-| producto y las de `tests/Fixtures/Database/migrations`, siembra «Organización Ficticia A» y «B» con `ProbeData` y
+| producto, las de `tests/Fixtures/Database/migrations` y la del dorado ZFIX (0.10, REQ-CORE-914), siembra «Organización Ficticia A» y «B» con `ProbeData` y
 | escribe el manifiesto (public_id, códigos, centinelas sintéticos e ID internos). Nunca datos reales.
 |
 | Además (0.8) crea A y B en la tabla REAL `organizations`, con los mismos ID internos, y sus `branches`: con
@@ -56,7 +56,7 @@ $app->make(Kernel::class)->bootstrap();
 
 $status = Artisan::call('migrate:fresh', [
     '--database' => 'pgsql_owner',
-    '--path' => [$root.'/database/migrations', $root.'/tests/Fixtures/Database/migrations'],
+    '--path' => [$root.'/database/migrations', $root.'/tests/Fixtures/Database/migrations', $root.'/tests/Fixtures/Modules/Zfix/Database/migrations'],
     '--realpath' => true,
     '--force' => true,
 ]);
