@@ -33,7 +33,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // REQ-CORE-907: la API no sirve ficheros locales; la ruta storage/{path} del framework no lleva permiso.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
