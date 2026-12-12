@@ -17,6 +17,7 @@ use Tests\Fixtures\Organization\ProbeActiveOrganizations;
 use Tests\Fixtures\Organization\ProbeOrganizationResolver;
 use Tests\Fixtures\Queue\ProbeOrganizationJob;
 use Tests\Fixtures\Queue\ProbePlatformJob;
+use Tests\Support\FixtureModules;
 use Tests\Support\ProbeData;
 use Throwable;
 
@@ -24,6 +25,18 @@ abstract class TestCase extends BaseTestCase
 {
     /** Nombre de la tarea programada de sonda por organización (REQ-CORE-019). */
     public const PROBE_SCHEDULED_TASK = 'probe.per-organization';
+
+    /**
+     * Los módulos de *fixture* (el dorado `ZFIX`, spec 0.10 DEC-148 c) se registran al crear la aplicación, ANTES de que
+     * `RefreshDatabase` migre: así su migración, su idioma y su auditoría ya están cargados. Solo la suite los registra.
+     */
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+        FixtureModules::register($app);
+
+        return $app;
+    }
 
     protected function setUp(): void
     {

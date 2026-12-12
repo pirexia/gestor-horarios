@@ -1,0 +1,36 @@
+<?php
+
+return [
+    // `make:module` module generator (spec 0.10, REQ-CORE-900). Translated console messages (INV-009).
+    'environment_forbidden' => 'make:module only runs in the local and testing environments (current environment: :env). Nothing was written.',
+    'validation_failed' => 'No file was written: :count validation error(s).',
+    'error' => 'Error: :message',
+    'errors' => [
+        'code_format' => 'The code «:code» is not valid: it must be 2 to 8 uppercase letters (A-Z).',
+        'code_exists' => 'A module with the code «:code» already exists.',
+        'directory_exists' => 'The module directory already exists: :path.',
+        'file_exists' => 'Nothing is overwritten: :path already exists.',
+        'name_required' => '--name is missing: the module name in es-ES.',
+        'phase_invalid' => '--phase must be an integer greater than or equal to 0.',
+        'dependency_format' => 'The dependency «:code» is not a valid module code.',
+        'dependency_unknown' => 'The dependency «:code» is not in the module registry.',
+        'dependency_cycle' => 'A module cannot depend on itself: it would form a cycle.',
+        'essential_dependency' => 'An essential module cannot depend on «:code», which is not essential.',
+        'entity_options' => '--entity, --table and --alias are required together.',
+        'entity_format' => 'The entity «:entity» is not valid: it must be PascalCase (letters and digits, starting with an uppercase letter).',
+        'table_format' => 'The table «:table» is not valid: lowercase letters, digits and underscores, starting with a letter.',
+        'table_exists' => 'The table «:table» already exists in the catalog, in a migration or among the shared tables.',
+        'alias_format' => 'The alias «:alias» is not valid: lowercase letters, digits and underscores, starting with a letter.',
+        'alias_exists' => 'The audit alias «:alias» is already registered.',
+        'timestamp_invalid' => '--timestamp «:timestamp» is not valid: format YYYY_MM_DD_HHMMSS with a real date and time.',
+        'destination_forbidden' => 'The --:option option («:value») only accepts its default value or a path under tests/Fixtures/.',
+        'namespace_forbidden' => 'The namespace «:value» is not valid: only App\\Modules or, with a tests/Fixtures/ destination, Tests\\Fixtures\\Modules.',
+        'catalog_unavailable' => 'The database table catalog could not be checked: :reason',
+    ],
+    'dry_run' => 'With --dry-run nothing is written. Files that would be created (:count):',
+    'created' => 'Module :code generated: :count files.',
+    'file' => '  :path',
+    'cache_warning' => 'bootstrap/cache/modules.php exists: the module will not be discovered until modules:clear is run.',
+    'next_steps' => 'Manual steps left: module documentation (docs/modulos/:code/), translation of the en and pt-PT texts, OpenAPI once there are routes and, until step 1.7, the web part of the module.',
+    'write_failed' => 'Failed to write :path (:reason). Files already written, to review with git status:',
+];

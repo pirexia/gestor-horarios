@@ -33,6 +33,7 @@ it('REQ-CORE-909 · el código real cumple: ningún modelo ni migración de un m
 
     // No es un verde vacío: los modelos del fixture Auditoria se leen y sus tablas tienen dueño.
     expect($owners)->toBe([
+        'zfix_things' => 'Tests\Fixtures\Modules\Zfix',
         'audit_probe_items' => 'Tests\Fixtures\Modules\Auditoria',
         'audit_probe_lines' => 'Tests\Fixtures\Modules\Auditoria',
     ])->and(ModuleRules::tables($sets, $owners))->toBe([]);
@@ -85,4 +86,16 @@ it('REQ-CORE-909 · una migración sobre tablas sin dueño de módulo (las del n
     $probe = ModuleProbe::create()->module('Alpha')->migration('Alpha', '2026_01_01_000000_create_alpha_things', ['alpha_things']);
 
     expect(ModuleRules::tables([$probe->set()], []))->toBe([]);
+});
+
+it('REQ-CORE-909 · control positivo: un modelo de sonda en otro módulo que mapea la tabla del dorado (zfix_things) pone la regla en rojo', function () {
+    $probe = ModuleProbe::create()->module('Beta')->model('Beta', 'Domain/Models/Intruder.php', 'zfix_things');
+    $sets = [ModuleSet::fixtures(), $probe->set()];
+    $owners = tableOwners(app(AuditRegistry::class), $sets);
+
+    $violations = ModuleRules::tables($sets, $owners);
+
+    expect($owners['zfix_things'])->toBe('Tests\\Fixtures\\Modules\\Zfix')
+        ->and($violations)->toHaveCount(1)
+        ->and($violations[0])->toContain('Beta/Domain/Models/Intruder.php')->toContain('«zfix_things»')->toContain('Tests\\Fixtures\\Modules\\Zfix');
 });

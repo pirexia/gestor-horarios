@@ -4,6 +4,7 @@ use App\Providers\AppServiceProvider;
 use App\Support\Modules\InvalidModuleDescriptor;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Modules\ModuleRule;
+use Illuminate\Container\Container;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\FakeModuleDescriptor;
 
@@ -39,4 +40,19 @@ it('REQ-CORE-902 · registrar y validar módulos no escribe en modules ni en per
     $registry->assertCoherent();
 
     expect([$count('modules'), $count('permissions')])->toBe($before);
+});
+
+it('REQ-CORE-901 · REQ-CORE-902 · un proveedor de módulo que se registra ANTES que AppServiceProvider conserva su descriptor (el registro es el mismo)', function () {
+    // Orden real: `withProviders()` va delante de `bootstrap/providers.php`. Con `singleton()` el enlace descartaba la instancia.
+    $container = new Container;
+    $container->make(ModuleRegistry::class)->register(new FakeModuleDescriptor('PROBE'));
+    $container->singletonIf(ModuleRegistry::class);
+
+    expect($container->make(ModuleRegistry::class)->has('PROBE'))->toBeTrue();
+
+    $lost = new Container;
+    $lost->make(ModuleRegistry::class)->register(new FakeModuleDescriptor('PROBE'));
+    $lost->singleton(ModuleRegistry::class);   // control: re-enlazar pierde lo registrado
+
+    expect($lost->make(ModuleRegistry::class)->has('PROBE'))->toBeFalse();
 });

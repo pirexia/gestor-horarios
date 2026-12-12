@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }}\{{ module }}\Infrastructure;
+
+use App\Support\Modules\ModuleDescriptor;
+use App\Support\Modules\PermissionDeclaration;
+
+/**
+ * Descriptor del módulo {{ code }} (DEC-130). Generado por `make:module` (stubs v{{ version }}, spec 0.10). No declara
+ * permisos: los añade la especificación del módulo, cada uno con sus ámbitos aplicables.
+ */
+final readonly class {{ module }}Descriptor implements ModuleDescriptor
+{
+    public function code(): string
+    {
+        return '{{ code }}';
+    }
+
+    public function nameKey(): string
+    {
+        return '{{ lower }}.name';
+    }
+
+    public function phase(): int
+    {
+        return {{ phase }};
+    }
+
+    /** @return list<string> */
+    public function dependsOn(): array
+    {
+        return {{ depends_on_literal }};
+    }
+
+    public function essential(): bool
+    {
+        return {{ essential_literal }};
+    }
+
+    /** @return list<PermissionDeclaration> */
+    public function declaredPermissions(): array
+    {
+        return [];
+    }
+}

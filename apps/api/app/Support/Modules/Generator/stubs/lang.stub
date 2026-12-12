@@ -1,0 +1,6 @@
+<?php
+
+return [
+    // Módulo {{ code }} (generado por `make:module`, stubs v{{ version }}): nombre del módulo, texto es-ES pendiente de traducir.
+    'name' => {{ name_literal }},
+];

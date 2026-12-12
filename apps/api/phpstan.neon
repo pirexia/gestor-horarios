@@ -5,6 +5,8 @@ parameters:
     paths:
         - app
         - routes
+        # El *fixture* dorado ZFIX, generado por `make:module`, pasa Larastan al nivel del proyecto (spec 0.10, REQ-CORE-911).
+        - tests/Fixtures/Modules/Zfix
     # Nivel 6 desde el principio (§9 del plan); el objetivo es el 8.
     level: 6
     ignoreErrors:
@@ -13,8 +15,3 @@ parameters:
         -
             identifier: trait.unused
             path: app/Support/Console/RunsInOrganization.php
-        # Igual con el comportamiento de los modelos auditables (ADR-004 §2): hasta el 1.1 solo lo usan los modelos de
-        # fixture de tests/Fixtures/Modules.
-        -
-            identifier: trait.unused
-            path: app/Support/Audit/RecordsAudit.php

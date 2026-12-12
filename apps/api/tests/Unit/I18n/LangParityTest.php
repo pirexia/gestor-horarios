@@ -32,3 +32,17 @@ it('REQ-CORE-096 · el comparador detecta una clave solo en es, un valor vacío 
         ->and(I18nSources::parityProblems(['es' => $good, 'en' => $good, 'pt_PT' => ['a.b' => 'Olá :campo', 'a.c' => 'Adeus']]))
         ->toBe(['pt_PT: parámetros de a.b distintos de es (campo frente a attribute)']);
 });
+
+it('REQ-CORE-096 · REQ-CORE-903 · la paridad cubre también los ficheros de idioma de los módulos de fixture (tests/Fixtures/lang, DEC-148 e)', function () {
+    $byLocale = [];
+    foreach (I18nSources::registry() as $directory) {
+        $flat = [];
+        foreach (glob(I18nSources::path("tests/Fixtures/lang/{$directory}/*.php")) ?: [] as $file) {
+            $flat += I18nSources::flatten((array) require $file, basename($file, '.php'));
+        }
+        $byLocale[$directory] = $flat;
+    }
+
+    expect($byLocale['es'])->toHaveKey('zfix.name')   // no es un verde vacío: el dorado ZFIX está
+        ->and(I18nSources::parityProblems($byLocale))->toBe([]);
+});

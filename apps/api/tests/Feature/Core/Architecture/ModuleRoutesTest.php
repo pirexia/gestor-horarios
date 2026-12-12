@@ -147,3 +147,28 @@ it('REQ-CORE-907 · con ambos alias el permiso se deniega antes de ejecutar nada
 
     expect($ran)->toBeFalse();
 });
+
+it('REQ-CORE-907 · el dorado ZFIX (módulo no esencial) es un módulo más: una ruta suya sin permission:, con el orden invertido o sin module-enabled: pone la regla en rojo', function (string $case, string $expected) {
+    $sets = ModuleSet::project();
+    [$essential, $codes] = ModuleRules::registryMaps(app(ModuleRegistry::class), $sets);
+    $controller = 'Tests\\Fixtures\\Modules\\Zfix\\Http\\ThingController';
+
+    $register = match ($case) {
+        'sin permission' => fn (Router $r) => $r->get('api/zfix/things', [$controller, 'index']),
+        'orden invertido' => fn (Router $r) => $r->middleware(['permission:zfix.thing.ver', 'module-enabled:ZFIX'])->get('api/zfix/things', [$controller, 'index']),
+        'sin module-enabled' => fn (Router $r) => $r->middleware(['permission:zfix.thing.ver'])->get('api/zfix/things', [$controller, 'index']),
+        'correcta' => fn (Router $r) => $r->middleware(['module-enabled:ZFIX', 'permission:zfix.thing.ver'])->get('api/zfix/things', [$controller, 'index']),
+    };
+    $router = new Router(app('events'), app());
+    $register($router);
+
+    $violations = ModuleRules::routes($router->getRoutes()->getRoutes(), $sets, $essential, $codes, []);
+
+    expect($essential)->toHaveKey('Tests\\Fixtures\\Modules\\Zfix', false);
+    $expected === '' ? expect($violations)->toBe([]) : expect(implode("\n", $violations))->toContain($expected);
+})->with([
+    ['sin permission', 'sin permission:'],
+    ['orden invertido', 'module-enabled va después de permission'],
+    ['sin module-enabled', 'módulo no esencial sin module-enabled:ZFIX'],
+    ['correcta', ''],
+]);

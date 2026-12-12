@@ -8,13 +8,14 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Tests\Fixtures\Modules\Auditoria\Models\AuditItem;
+use Tests\Fixtures\Modules\Zfix\Domain\Models\FixtureThing;
 
 // Paso 0.7 · Reglas de código del aislamiento (ADR-002 §5 y T-17). Spec §11.2 y §11.10: REQ-CORE-055 (DEC-45 A).
 //
 // Alcance del 0.7: `app/Modules/**`, los modelos de sonda y los módulos de prueba (`tests/Fixtures/Modules`).
 // Los ayudantes de recorrido de ficheros están en tests/Pest.php (los comparten los tests de auditoría).
 
-/** Rutas de código de módulo cubiertas por la regla (el 0.10 amplía la lista con el generador). */
+/** Rutas de código de módulo cubiertas por la regla: `app/Modules` y los módulos de fixture, con el dorado ZFIX del generador (0.10). */
 function moduleCodeFiles(): array
 {
     return phpFilesUnder(base_path('app/Modules'), base_path('tests/Fixtures/Modules'));
@@ -415,4 +416,15 @@ it('REQ-CORE-092 · el detector de vinculación implícita detecta un parámetro
     };
 
     expect(implicitModelBindings([$bad::class]))->toHaveCount(2);
+});
+
+it('REQ-CORE-911 · moduleCodeFiles() incluye el dorado ZFIX y sus ficheros pasan T-17 y las reglas de modelo y de auditoría', function () {
+    $files = array_map(fn (string $file) => str_replace(base_path().'/', '', $file), moduleCodeFiles());
+
+    expect($files)->toContain(
+        'tests/Fixtures/Modules/Zfix/Infrastructure/ZfixServiceProvider.php',
+        'tests/Fixtures/Modules/Zfix/Domain/Models/FixtureThing.php',
+        'tests/Fixtures/Modules/Zfix/Database/migrations/2026_12_12_000100_create_zfix_things_table.php',
+    )->and(array_filter(t17Violations(moduleCodeFiles())))->toBe([])
+        ->and(eloquentModelsIn(modelCandidateFiles()))->toContain(FixtureThing::class);
 });
