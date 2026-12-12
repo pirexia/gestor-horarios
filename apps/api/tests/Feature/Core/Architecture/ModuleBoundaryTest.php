@@ -106,8 +106,32 @@ it('REQ-CORE-908 · control positivo: también se ve en un fichero sin clase (ro
         ->and(implode("\n", $violations))->toContain('Http/routes.php')->toContain('Domain\\Models\\Thing');
 });
 
-it('REQ-CORE-908 · el registro de módulos reales no tiene ningún módulo de app/Modules todavía: las raíces se recorren igual', function () {
+it('REQ-CORE-908 · no hay ningún módulo en app/Modules todavía y el dorado ZFIX es el único registrado: las raíces se recorren igual', function () {
     expect(ModuleSet::application()->modules())->toBe([])
-        ->and(ModuleSet::fixtures()->modules())->toBe(['Ajeno', 'Auditoria', 'Demo'])
-        ->and(app(ModuleRegistry::class)->all())->toBe([]);
+        ->and(ModuleSet::fixtures()->modules())->toBe(['Ajeno', 'Auditoria', 'Demo', 'Zfix'])
+        ->and(array_keys(app(ModuleRegistry::class)->all()))->toBe(['ZFIX']);
+});
+
+it('REQ-CORE-908 · el dorado ZFIX es caso válido permanente: se analiza y cumple la frontera', function () {
+    $zfix = phpFilesUnder(base_path('tests/Fixtures/Modules/Zfix'));
+
+    expect(count($zfix))->toBeGreaterThanOrEqual(5)
+        ->and(SourceScan::usesOf(base_path('tests/Fixtures/Modules/Zfix/Domain/Models/FixtureThing.php')))->toContain('App\\Support\\Audit\\Auditable')
+        ->and(ModuleRules::boundary(ModuleSet::project()))->toBe([]);
+});
+
+it('REQ-CORE-908 · control positivo: un segundo módulo que importa Domain\\Models del dorado ZFIX pone la regla en rojo; uno que importa solo su superficie pública, no', function () {
+    $probe = ModuleProbe::create()->module('Beta');
+    $zfix = 'Tests\\Fixtures\\Modules\\Zfix';
+    $probe->usingFile('Beta', 'Application/Reaches.php', [$zfix.'\\Domain\\Models\\FixtureThing']);
+
+    $violations = ModuleRules::boundary([ModuleSet::fixtures(), $probe->set()]);
+
+    expect($violations)->toHaveCount(1)
+        ->and($violations[0])->toContain('Beta/Application/Reaches.php')->toContain('FixtureThing')->toContain('fuera de la superficie pública');
+
+    $clean = ModuleProbe::create()->module('Gamma');
+    $clean->usingFile('Gamma', 'Application/Reacts.php', [$zfix.'\\Domain\\Contracts\\ThingReader']);
+
+    expect(ModuleRules::boundary([ModuleSet::fixtures(), $clean->set()]))->toBe([]);
 });

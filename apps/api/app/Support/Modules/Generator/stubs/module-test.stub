@@ -1,0 +1,55 @@
+<?php
+
+{{ imports }}
+
+// Módulo {{ code }} · REQ-CORE-901 (proveedor descubrible y registro), REQ-CORE-902 (descriptor) y REQ-CORE-903 (idioma).
+// Generado por `make:module` (stubs v{{ version }}, spec 0.10).
+
+/** Fichero del proveedor del módulo: de él salen la raíz de módulos y el directorio de idioma. */
+function {{ lower }}ProviderFile(): string
+{
+    return (string) (new ReflectionClass({{ module }}ServiceProvider::class))->getFileName();
+}
+
+it('REQ-CORE-901 · el proveedor de {{ code }} es descubrible en Infrastructure', function () {
+    $root = dirname({{ lower }}ProviderFile(), 3);
+
+    expect(ModuleLoader::discover($root, '{{ namespace_php }}'))->toContain({{ module }}ServiceProvider::class);
+});
+
+it('REQ-CORE-901 · REQ-CORE-902 · el proveedor está registrado y el registro contiene el descriptor con los valores del generador', function () {
+    $descriptor = app(ModuleRegistry::class)->all()['{{ code }}'] ?? null;
+
+    expect(app()->getProvider({{ module }}ServiceProvider::class))->toBeInstanceOf({{ module }}ServiceProvider::class)
+        ->and($descriptor)->not->toBeNull()
+        ->and($descriptor->code())->toBe('{{ code }}')
+        ->and($descriptor->nameKey())->toBe('{{ lower }}.name')
+        ->and($descriptor->phase())->toBe({{ phase }})
+        ->and($descriptor->dependsOn())->toBe({{ depends_on_literal }})
+        ->and($descriptor->essential())->toBe({{ essential_literal }});
+});
+{% if entity %}
+
+it('REQ-CORE-901 · las migraciones del módulo se cargan desde Database/migrations', function () {
+    $path = dirname({{ lower }}ProviderFile(), 2).'/Database/migrations';
+
+    expect(app('migrator')->paths())->toContain($path);
+});
+{% endif %}
+
+it('REQ-CORE-903 · el módulo tiene su fichero de idioma en cada idioma del registro, con el nombre no vacío', function () {
+    foreach (config('locales.languages') as $directory) {
+        $file = {{ lang_test_root }}.'/'.$directory.'/{{ lower }}.php';
+
+        expect($file)->toBeFile()
+            ->and(trim((string) (require $file)['name']))->not->toBe('');
+    }
+});
+
+it('REQ-CORE-903 · el name_key del descriptor se traduce en todos los idiomas del registro', function () {
+    $nameKey = app(ModuleRegistry::class)->all()['{{ code }}']->nameKey();
+
+    foreach (config('locales.languages') as $directory) {
+        expect(trans($nameKey, [], $directory))->not->toBe($nameKey);
+    }
+});

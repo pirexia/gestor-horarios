@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Http\Middleware\ResolveOrganization;
+use App\Support\Audit\AuditRegistry;
 use App\Support\Audit\AuditSupport;
 use App\Support\Console\PurgeOrganizationQueue;
 use App\Support\Console\SyncRoleTemplates;
 use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Http\RequestTransaction;
 use App\Support\I18n\MissingKeyHandler;
+use App\Support\Modules\Generator\ModuleInventory;
+use App\Support\Modules\Generator\RegisteredModuleInventory;
 use App\Support\Modules\Http\DenyingModuleEnabled;
 use App\Support\Modules\Http\DenyingPermission;
 use App\Support\Modules\ModuleRegistry;
@@ -25,6 +29,7 @@ use App\Support\Organization\RequestOrganizationResolver;
 use App\Support\Queue\OrganizationQueue;
 use App\Support\Queue\OrganizationQueueGuard;
 use Illuminate\Cache\CacheManager;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -61,7 +66,17 @@ class AppServiceProvider extends ServiceProvider
         RequestTransaction::register($this->app);
 
         // Registro en memoria de los módulos (spec 0.10, DEC-130): cada proveedor de módulo registra su descriptor.
-        $this->app->singleton(ModuleRegistry::class);
+        // `singletonIf`: los proveedores de módulo se registran antes y ya lo resolvieron (`#[Singleton]` en la clase); volver a
+        // enlazarlo descartaría esa instancia y con ella sus descriptores.
+        $this->app->singletonIf(ModuleRegistry::class);
+
+        // Inventario del generador `make:module` (spec 0.10 §5.1): lo que ya existe y no se puede repetir.
+        $this->app->bind(ModuleInventory::class, static fn (Application $app): ModuleInventory => new RegisteredModuleInventory(
+            $app->make(ModuleRegistry::class),
+            $app->make(AuditRegistry::class),
+            $app->make('config'),
+            $app->basePath(),
+        ));
 
         // Colas por organización (ADR-002 §7): manejador de la cola con contrato y runFor(), proveedor de fallos saneado.
         OrganizationQueue::register($this->app);
@@ -74,6 +89,10 @@ class AppServiceProvider extends ServiceProvider
         $router = $this->app->make('router');
         $router->aliasMiddleware('permission', DenyingPermission::class);
         $router->aliasMiddleware('module-enabled', DenyingModuleEnabled::class);
+
+        // Organización de la petición para las rutas de módulo (DEC-142): un módulo no importa `App\Http` (DEC-136), así que
+        // su `routes.php` usa este alias y no la clase del *middleware*.
+        $router->aliasMiddleware('organization', ResolveOrganization::class);
 
         // Con todos los proveedores ya registrados: dependencias, ciclos y esenciales (REQ-CORE-902); falla el arranque.
         $this->app->make(ModuleRegistry::class)->assertCoherent();

@@ -1,0 +1,36 @@
+<?php
+
+return [
+    // Gerador de módulos `make:module` (spec 0.10, REQ-CORE-900). Mensagens de consola traduzidas (INV-009).
+    'environment_forbidden' => 'make:module só é executado nos ambientes local e testing (ambiente atual: :env). Não foi escrito nada.',
+    'validation_failed' => 'Não foi escrito nenhum ficheiro: :count erro(s) de validação.',
+    'error' => 'Erro: :message',
+    'errors' => [
+        'code_format' => 'O código «:code» não é válido: devem ser de 2 a 8 letras maiúsculas (A-Z).',
+        'code_exists' => 'Já existe um módulo com o código «:code».',
+        'directory_exists' => 'Já existe o diretório do módulo: :path.',
+        'file_exists' => 'Nada é substituído: já existe :path.',
+        'name_required' => 'Falta --name com o nome do módulo em es-ES.',
+        'phase_invalid' => '--phase deve ser um número inteiro maior ou igual a 0.',
+        'dependency_format' => 'A dependência «:code» não é um código de módulo válido.',
+        'dependency_unknown' => 'A dependência «:code» não está no registo de módulos.',
+        'dependency_cycle' => 'O módulo não pode depender de si próprio: formaria um ciclo.',
+        'essential_dependency' => 'Um módulo essencial não pode depender de «:code», que não é essencial.',
+        'entity_options' => '--entity, --table e --alias são pedidos em conjunto.',
+        'entity_format' => 'A entidade «:entity» não é válida: deve estar em PascalCase (letras e dígitos, começando por maiúscula).',
+        'table_format' => 'A tabela «:table» não é válida: minúsculas, dígitos e sublinhados, começando por letra.',
+        'table_exists' => 'A tabela «:table» já existe no catálogo, numa migração ou nas tabelas partilhadas.',
+        'alias_format' => 'O alias «:alias» não é válido: minúsculas, dígitos e sublinhados, começando por letra.',
+        'alias_exists' => 'O alias de auditoria «:alias» já está registado.',
+        'timestamp_invalid' => '--timestamp «:timestamp» não é válido: formato AAAA_MM_DD_HHMMSS com uma data e hora reais.',
+        'destination_forbidden' => 'A opção --:option («:value») só admite o seu valor por omissão ou um caminho em tests/Fixtures/.',
+        'namespace_forbidden' => 'O espaço de nomes «:value» não é válido: apenas App\\Modules ou, com um destino em tests/Fixtures/, Tests\\Fixtures\\Modules.',
+        'catalog_unavailable' => 'Não foi possível verificar o catálogo de tabelas da base de dados: :reason',
+    ],
+    'dry_run' => 'Com --dry-run não se escreve nada. Ficheiros que seriam criados (:count):',
+    'created' => 'Módulo :code gerado: :count ficheiros.',
+    'file' => '  :path',
+    'cache_warning' => 'Existe bootstrap/cache/modules.php: o módulo não será descoberto até executar modules:clear.',
+    'next_steps' => 'Passos manuais que restam: documentação do módulo (docs/modulos/:code/), tradução dos textos de en e pt-PT, OpenAPI quando houver rotas e, até ao passo 1.7, a parte web do módulo.',
+    'write_failed' => 'Falha ao escrever :path (:reason). Ficheiros já escritos, para rever com git status:',
+];

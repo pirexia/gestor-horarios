@@ -102,6 +102,9 @@ function closedPrivilegeList(): array
         $list[$probe] = ['horarios_app' => PRIV_DML];
         $list["{$probe}_id_seq"] = ['horarios_app' => ['USAGE']];
     }
+    // Tabla del *fixture* dorado ZFIX generada por `make:module` (spec 0.10, REQ-CORE-904): exactamente SELECT e INSERT.
+    $list['zfix_things'] = ['horarios_app' => ['SELECT', 'INSERT']];
+    $list['zfix_things_id_seq'] = ['horarios_app' => ['USAGE']];
     // Sonda del 0.7 (DEC-74): la plataforma traduce y enumera con ella (DEC-23), así que ambos roles tienen el DML completo.
     foreach (['probe_organizations', 'probe_parents', 'probe_children', 'probe_parent_links'] as $probe) {
         $list[$probe] = ['horarios_app' => PRIV_DML, 'horarios_platform' => PRIV_DML];

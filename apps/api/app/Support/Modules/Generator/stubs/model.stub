@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }}\{{ module }}\Domain\Models;
+
+use App\Support\Audit\Auditable;
+use App\Support\Audit\AuditValue;
+use App\Support\Audit\RecordsAudit;
+use App\Support\Organization\OrganizationModel;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+
+/**
+ * Entidad `{{ entity }}` (tabla `{{ table }}`, alias de auditoría `{{ alias }}`) del módulo {{ code }}. Generada por
+ * `make:module` (stubs v{{ version }}, spec 0.10, DEC-134). La política de valores está vacía porque la tabla generada no
+ * tiene columnas sujetas a política: al añadir una columna, REQ-CORE-084 obliga a declarar la suya (`valor` u `oculto`).
+ */
+final class {{ entity }} extends OrganizationModel implements Auditable
+{
+    use HasUlids;
+    use RecordsAudit;
+
+    protected $table = '{{ table }}';
+
+    /**
+     * El identificador público es un ULID en minúsculas; la clave interna es el `id` numérico.
+     *
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['public_id'];
+    }
+
+    /** @return array<string, AuditValue> */
+    public function auditValuePolicy(): array
+    {
+        return [];
+    }
+
+    /** @return list<string> */
+    public function sensitiveAttributes(): array
+    {
+        return [];
+    }
+}

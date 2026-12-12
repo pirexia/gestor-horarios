@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }}\{{ module }}\Infrastructure;
+
+{{ imports }}
+
+/**
+ * Proveedor del módulo {{ code }}. Generado por `make:module` (stubs v{{ version }}, spec 0.10): lo descubre `ModuleLoader`,
+ * registra el descriptor en el registro de módulos y carga sus rutas, sus migraciones y el registro de auditoría
+ * de sus entidades, si las tiene.
+ */
+final class {{ module }}ServiceProvider extends ServiceProvider implements DescribesModule
+{
+    public function register(): void
+    {
+        $this->app->make(ModuleRegistry::class)->register($this->moduleDescriptor());
+    }
+
+    public function boot(): void
+    {
+{% if custom_lang %}
+        $loader = $this->app->make('translator')->getLoader();
+        if ($loader instanceof FileLoader) {
+            $loader->addPath({{ lang_loader_path }});
+        }
+
+{% endif %}
+        $this->loadRoutesFrom(dirname(__DIR__).'/Http/routes.php');
+{% if entity %}
+        $this->loadMigrationsFrom(dirname(__DIR__).'/Database/migrations');
+
+        $audit = $this->app->make(AuditRegistry::class);
+        $audit->registerType('{{ table }}', '{{ alias }}', {{ entity }}::class);
+        $audit->registerCoverage('{{ table }}', ['modelo' => {{ entity }}::class]);
+{% endif %}
+    }
+
+    public function moduleDescriptor(): ModuleDescriptor
+    {
+        return new {{ module }}Descriptor;
+    }
+}

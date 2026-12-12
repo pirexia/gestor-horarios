@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\Modules;
 
+use Illuminate\Container\Attributes\Singleton;
+
 /**
  * Registro EN MEMORIA de los módulos descubiertos (spec 0.10 §5.3, DEC-130; REQ-CORE-902). Cada proveedor registra su
  * descriptor al arrancar. Valida cada descriptor al registrarlo y la coherencia del conjunto (dependencias, ciclos,
@@ -11,7 +13,12 @@ namespace App\Support\Modules;
  *
  * NO escribe en `modules` ni en `permissions` (DEC-55): la sincronización de los catálogos es del 1.1 y no cambia este
  * contrato.
+ *
+ * `#[Singleton]`: los proveedores de módulo se registran ANTES que `AppServiceProvider` (`withProviders()` va delante de
+ * `bootstrap/providers.php`) y su `register()` ya necesita este registro; sin el atributo, el contenedor resolvería otra
+ * instancia y el descriptor se perdería (hallazgo de la entrega 2, REQ-CORE-901).
  */
+#[Singleton]
 final class ModuleRegistry
 {
     public const CODE_PATTERN = '/^[A-Z]{2,8}$/D';
