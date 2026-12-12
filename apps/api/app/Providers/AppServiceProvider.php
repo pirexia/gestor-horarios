@@ -10,6 +10,9 @@ use App\Support\Console\SyncRoleTemplates;
 use App\Support\Database\PlatformConnectionGuard;
 use App\Support\Http\RequestTransaction;
 use App\Support\I18n\MissingKeyHandler;
+use App\Support\Modules\Http\DenyingModuleEnabled;
+use App\Support\Modules\Http\DenyingPermission;
+use App\Support\Modules\ModuleRegistry;
 use App\Support\Organization\ActiveOrganizations;
 use App\Support\Organization\Cache\OrganizationCacheDrivers;
 use App\Support\Organization\Cache\OrganizationCacheGuard;
@@ -57,12 +60,24 @@ class AppServiceProvider extends ServiceProvider
         // La transacción por petición se revierte si la petición falla (issue #96).
         RequestTransaction::register($this->app);
 
+        // Registro en memoria de los módulos (spec 0.10, DEC-130): cada proveedor de módulo registra su descriptor.
+        $this->app->singleton(ModuleRegistry::class);
+
         // Colas por organización (ADR-002 §7): manejador de la cola con contrato y runFor(), proveedor de fallos saneado.
         OrganizationQueue::register($this->app);
     }
 
     public function boot(): void
     {
+        // Alias PROVISIONALES de middleware de módulo (spec 0.10, DEC-131): deniegan siempre (403, sin dato). Los sustituyen
+        // `module-enabled` en el paso 1.1 y `permission` en el 1.5.
+        $router = $this->app->make('router');
+        $router->aliasMiddleware('permission', DenyingPermission::class);
+        $router->aliasMiddleware('module-enabled', DenyingModuleEnabled::class);
+
+        // Con todos los proveedores ya registrados: dependencias, ciclos y esenciales (REQ-CORE-902); falla el arranque.
+        $this->app->make(ModuleRegistry::class)->assertCoherent();
+
         // `php artisan optimize` (despliegue) guarda en caché la lista de módulos.
         $this->optimizes(optimize: 'modules:cache', clear: 'modules:clear');
 

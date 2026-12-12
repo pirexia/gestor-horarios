@@ -12,6 +12,15 @@ pest()->extend(TestCase::class)->in('Feature');
 // Pruebas de aislamiento (ADR-002 §9): PostgreSQL real, migraciones como horarios_owner, test como horarios_app.
 pest()->use(RefreshesDatabaseAsOwner::class)->in('Feature/Core');
 
+// Tests de módulo (`tests/Feature/<Modulo>/`, spec 0.10 R-06, REQ-CORE-910): el mismo PostgreSQL real que `Feature/Core`, con
+// migraciones como horarios_owner y suite como horarios_app. Se aplica a CADA directorio de `Feature` que no sea de los dos
+// del núcleo, para que un módulo nuevo lo reciba sin tocar este fichero: sin esto, su test de aislamiento pasaría sin RLS.
+foreach (glob(__DIR__.'/Feature/*', GLOB_ONLYDIR) ?: [] as $moduleTests) {
+    if (! in_array(basename($moduleTests), ['Core', 'CoreCommitted'], true)) {
+        pest()->use(RefreshesDatabaseAsOwner::class)->in($moduleTests);
+    }
+}
+
 // Pruebas que necesitan transacciones REALES (sin la exterior de RefreshDatabase) o RLS desactivada (spec §6.1, §12.1).
 pest()->use(RefreshesDatabaseCommitted::class)->in('Feature/CoreCommitted');
 
