@@ -19,7 +19,7 @@ Please use **GitHub private vulnerability reporting** (the repository's *Securit
 
 ## 2. Versiones soportadas
 
-Hoy **no hay ninguna versión publicada**: el proyecto está en la fase 0 (cimientos) y no hay etiquetas. Cuando existan, se publicarán con etiquetas semver sobre `main` y esta sección dirá cuáles reciben correcciones de seguridad. Mientras tanto, la única rama con soporte es la integración vigente (`develop`).
+Hoy **no hay ninguna versión publicada**: el proyecto está en la fase 0 (cimientos) y no hay etiquetas. Cuando existan, se publicarán con etiquetas semver sobre `main` y esta sección dirá cuáles reciben correcciones de seguridad.
 
 ## 3. Alcance
 
