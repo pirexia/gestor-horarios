@@ -1,6 +1,6 @@
 # SYSADMIN — Entorno de desarrollo
 
-> Estado: paso 0.8 completado (roles y RLS, contexto de organización, colas, planificador, purga, E2E real y modelo de datos núcleo). Cubre solo el entorno local (WSL2 + Podman). Staging y producción (Quadlet) llegan en los pasos 0.12 y 0.13.
+> **Estado**: VIGENTE para el entorno local · Última revisión: 2026-12-14 (paso 0.11, entrega 3). Cubre solo el entorno local (WSL2 + Podman) y lo que los pasos 0.1 a 0.10 han dejado: servicios y perfiles, roles de PostgreSQL y privilegios explícitos (0.7 y 0.8), caché y colas por organización, planificador, E2E real, registro de auditoría y rastro de plataforma (0.9), particiones de `audit_logs` y plantillas de rol (0.8). El generador de módulos (`make:module`, 0.10) **no** se documenta aquí: está en [`CONTRIBUTING.md`](CONTRIBUTING.md). Staging y producción (Quadlet) llegan en los pasos 0.12 y 0.13; los procedimientos de incidencia, en [`RUNBOOK.md`](RUNBOOK.md).
 
 ## 1. Requisitos
 

@@ -76,9 +76,8 @@ export const DEFAULT_ACTIVE = new Set([
   'README.md',
   'SYSADMIN.md',
   'CHANGELOG.md',
-  'RUNBOOK.md',
   'docs/adr/README.md',
-  ...['ARCHITECTURE.md', 'CONTRIBUTING.md'].flatMap((d) => [d, `${d}#estructura`]),
+  ...['ARCHITECTURE.md', 'CONTRIBUTING.md', 'SECURITY.md', 'RUNBOOK.md'].flatMap((d) => [d, `${d}#estructura`]),
   ...['funcional', 'datos', 'api', 'permisos', 'operacion'].flatMap((f) => [`${TEMPLATE}/${f}.md`, `${TEMPLATE}/${f}.md#estructura`]),
 ])
 

@@ -1,6 +1,6 @@
 # CONTRIBUTING — Cómo se trabaja en este repositorio
 
-> **Estado**: VIGENTE · Última revisión: 2026-12-14 (paso 0.11, entrega 2; REQ-CORE-917 y 918).
+> **Estado**: VIGENTE · Última revisión: 2026-12-14 (paso 0.11, entrega 3; REQ-CORE-917, 918, 919 y 922).
 > Este documento **resume y enlaza**. Las reglas viven en [`CLAUDE.md`](CLAUDE.md) (normas de trabajo), [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md) (decisiones, invariantes y pasos) y [`SYSADMIN.md`](SYSADMIN.md) (entorno). Si algo aquí las contradice, mandan ellas y el fallo es de este documento.
 
 ## 1. Quién contribuye
@@ -8,7 +8,7 @@
 Este repositorio es **público** pero el software es **propietario** (todos los derechos reservados, D-27; ver [`LICENSE`](LICENSE)). Esta guía es para **el equipo interno y sus agentes** de Claude Code.
 
 - **No se aceptan pull requests ni issues de terceros.** La titularidad del software está pendiente de aclarar (D-38) y no hay acuerdo de cesión de derechos.
-- Quien encuentre una **vulnerabilidad** no abre un issue: la notifica por *Private vulnerability reporting* de GitHub (pestaña *Security* del repositorio). La política completa, `SECURITY.md`, llega en el paso 0.11.
+- Quien encuentre una **vulnerabilidad** no abre un issue: la notifica por *Private vulnerability reporting* de GitHub (pestaña *Security* del repositorio). La política completa está en [`SECURITY.md`](SECURITY.md).
 
 ## 2. Antes de empezar
 
@@ -131,12 +131,12 @@ El repositorio es público: **nunca** en Git (ficheros, commits, PR, issues ni c
 
 - Datos de prueba **solo sintéticos**: dominios `@example.com` (u otros reservados), organizaciones y branches con nombre explícitamente ficticio. **Staging tampoco admite datos reales.**
 - Revisa `.gitignore` antes de cada commit; `.env` y los ficheros con secretos están ignorados.
-- Si algo sensible llega al histórico: **para y avisa al mantenedor**. Borrarlo en un commit nuevo **no basta** (sigue en el historial): hay que revocar y rotar el secreto y decidir cómo limpiar el historial. El procedimiento de operación lo recoge [`RUNBOOK.md`](RUNBOOK.md) *(Pendiente del paso 0.11, entrega 3)*.
+- Si algo sensible llega al histórico: **para y avisa al mantenedor**. Borrarlo en un commit nuevo **no basta** (sigue en el historial): hay que revocar y rotar el secreto y decidir cómo limpiar el historial. El procedimiento de operación (secreto expuesto) lo recoge [`RUNBOOK.md`](RUNBOOK.md) §5.
 - No se escriben datos personales de nadie (documento de identidad, dirección) en ningún fichero, commit, PR ni issue.
 
 ## 11. Seguridad
 
-- Las vulnerabilidades **nunca** van en un issue, PR o comentario públicos: se notifican por *Private vulnerability reporting* (pestaña *Security* del repositorio). La política, `SECURITY.md`, llega en el paso 0.11.
+- Las vulnerabilidades **nunca** van en un issue, PR o comentario públicos: se notifican por *Private vulnerability reporting* (pestaña *Security* del repositorio). La política está en [`SECURITY.md`](SECURITY.md).
 - Reglas de seguridad de desarrollo en [`CLAUDE.md`](CLAUDE.md) §6: cookie de sesión `httpOnly`/`Secure`/`SameSite` con CSRF (**prohibido JWT en `localStorage`**), consultas parametrizadas, secretos fuera del código, MFA obligatoria para usuarios locales y validación completa del OIDC de Entra.
 - **Una dependencia nueva** necesita justificación (mantenimiento, licencia compatible con software propietario, releases) y se envuelve tras una interfaz propia. Nunca un Entra de producción en desarrollo ni en CI (D-32).
 - Cada PR pasa Trivy, Semgrep y CodeQL.
