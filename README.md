@@ -26,9 +26,11 @@ Laravel 13 (PHP 8.4) · Vue 3 + TypeScript + Vite · Tailwind + shadcn-vue · Po
 | [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md) | Decisiones, módulos, cumplimiento y pasos |
 | [`CLAUDE.md`](CLAUDE.md) | Normas de trabajo del proyecto |
 | [`SYSADMIN.md`](SYSADMIN.md) | Entorno, servicios, roles de base de datos y operación |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Visión, capas, aislamiento por organización, módulos y sus reglas de frontera, flujos y decisiones (ADR) |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Cómo se trabaja: ramas, commits, PR, tests, creación de módulos con `make:module` y comprobación de la documentación |
 | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por versión |
-| [`RUNBOOK.md`](RUNBOOK.md) | Procedimientos de operación: particiones anuales de auditoría y qué hacer si un comando de colas falla por no poder auditar (el resto, en el paso 0.11) |
-| `ARCHITECTURE.md`, `SECURITY.md`, `PRIVACY.md`, `CONTRIBUTING.md` | Paso 0.11 |
+| [`RUNBOOK.md`](RUNBOOK.md) | Procedimientos de operación: particiones anuales de auditoría y qué hacer si un comando de colas falla por no poder auditar (se amplía en el paso 0.11) |
+| `SECURITY.md`, `PRIVACY.md` y `docs/cumplimiento/` | Paso 0.11 (en curso): llegan en sus entregas |
 
 ## Seguridad
 

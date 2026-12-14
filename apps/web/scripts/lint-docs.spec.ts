@@ -106,10 +106,26 @@ describe('lint:docs · base', () => {
   })
 
   it('REQ-CORE-930: las reglas de documentos aún inexistentes no se activan con la lista por defecto', () => {
-    const readme = ['RUNBOOK.md', 'CHANGELOG.md', 'SYSADMIN.md'].map((t) => `[${t}](${t})`).join('\n')
-    const sin = { 'ARCHITECTURE.md': null, 'SECURITY.md': null, 'PRIVACY.md': null, 'CONTRIBUTING.md': null, 'docs/cumplimiento/README.md': null }
-    const r = lintDocs({ root: fixture({ ...sin, 'README.md': readme }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+    // Activos por defecto: README, SYSADMIN, CHANGELOG, RUNBOOK, ARCHITECTURE y CONTRIBUTING (entrega 2); siguen inactivos
+    // SECURITY, PRIVACY, el expediente y el ISMS hasta la entrega que los crea.
+    const readme = ['RUNBOOK.md', 'CHANGELOG.md', 'SYSADMIN.md', 'ARCHITECTURE.md', 'CONTRIBUTING.md'].map((t) => `[${t}](${t})`).join('\n')
+    const sin = { 'SECURITY.md': null, 'PRIVACY.md': null, 'docs/cumplimiento/README.md': null, 'README.md': readme }
+    const r = lintDocs({ root: fixture(sin), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
     expect(r.errors).toEqual([])
+  })
+
+  it('REQ-CORE-915 y 918: ARCHITECTURE.md y CONTRIBUTING.md están activos por defecto (D1, D3 y D7) y su falta o sus apartados rotos fallan', () => {
+    for (const doc of ['ARCHITECTURE.md', 'CONTRIBUTING.md']) {
+      expect(DEFAULT_ACTIVE.has(doc)).toBe(true)
+      expect(DEFAULT_ACTIVE.has(`${doc}#estructura`)).toBe(true)
+      const sinDoc = lintDocs({ root: fixture({ [doc]: null }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+      expect(has(sinDoc, 'D1', doc)).toBe(true)
+      const sinApartado = lintDocs({ root: fixture({ [doc]: '# Documento sin apartados\n\nCORE y AUTH. ADR-001.\n' }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+      expect(has(sinApartado, 'D7', doc)).toBe(true)
+    }
+    const sinEnlace = lintDocs({ root: fixture({ 'README.md': '[RUNBOOK.md](RUNBOOK.md)\n[CHANGELOG.md](CHANGELOG.md)\n[SYSADMIN.md](SYSADMIN.md)\n' }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+    expect(has(sinEnlace, 'D3', 'ARCHITECTURE.md')).toBe(true)
+    expect(has(sinEnlace, 'D3', 'CONTRIBUTING.md')).toBe(true)
   })
 
   it('el plan se interpreta: códigos de módulo y fuentes de §7.1 y §7.2', () => {
