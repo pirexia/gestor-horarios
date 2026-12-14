@@ -275,7 +275,7 @@ Terceros que cita el plan (§7.3, D-21, D-33, D-04). Sin datos contractuales: lo
 ## 5. Cookies y almacenamiento en el navegador
 
 - **Cookies previstas** (paso 1.2): una cookie de sesión y una de protección CSRF (Sanctum SPA), de finalidad técnica, `httpOnly`/`Secure`/`SameSite` (`CLAUDE.md` §6). Hoy **no existe inicio de sesión**, así que este documento no enumera nombres concretos; se añadirán cuando estén en el código.
-- **Sin almacenamiento persistente de datos personales en el navegador**: ESLint prohíbe en `apps/web/src` el uso de `localStorage` y `sessionStorage` (implementado, paso 0.5) y de `fetch` directo (todo pasa por el cliente de la API).
+- **Sin almacenamiento persistente de datos personales en el navegador**: ESLint prohíbe en `apps/web/src` el uso directo de `localStorage`, `sessionStorage` e `indexedDB` (también vía `window` o `globalThis`; implementado, paso 0.5), como defensa en profundidad y no como garantía: no detecta alias ni acceso dinámico y de `fetch` directo (todo pasa por el cliente de la API).
 - Sin cookies de analítica ni de terceros previstas en el plan.
 
 ## 6. Derechos de las personas

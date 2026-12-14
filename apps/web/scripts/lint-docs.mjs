@@ -116,7 +116,7 @@ const norm = (s) => s.replace(/\[PVJ\]/gi, '').replace(/[*`_]/g, '').replace(/\s
 function walk(dir, filter) {
   if (!existsSync(dir)) return []
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    if (SKIP_DIRS.has(e.name)) return []
+    if (SKIP_DIRS.has(e.name) || e.isSymbolicLink()) return []
     const p = join(dir, e.name)
     return e.isDirectory() ? walk(p, filter) : filter(e.name) ? [p] : []
   })
@@ -127,6 +127,9 @@ function maskCode(text) {
   const blank = (m) => m.replace(/[^\n]/g, ' ')
   return text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, blank).replace(/`[^`\n]*`/g, blank)
 }
+
+/** El destino está dentro de la raíz (L-3): fuera de ella no se consulta su existencia. */
+const insideRoot = (root, p) => p === root || p.startsWith(root + sep)
 
 const read = (root, rel) => readFileSync(join(root, rel), 'utf8')
 
@@ -154,7 +157,9 @@ function checkLinks(ctx, files) {
       } catch {
         /* se deja tal cual */
       }
-      if (!existsSync(resolve(dirname(file), target))) ctx.err(`${ctx.rel(file)}:${lineOf(masked, m.index)}: D2 enlace roto`)
+      const dest = resolve(dirname(file), target)
+      if (!insideRoot(ctx.root, dest)) ctx.err(`${ctx.rel(file)}:${lineOf(masked, m.index)}: D2 enlace que sale de la raíz del repositorio`)
+      else if (!existsSync(dest)) ctx.err(`${ctx.rel(file)}:${lineOf(masked, m.index)}: D2 enlace roto`)
     }
   }
 }
@@ -209,7 +214,9 @@ function checkCitedPaths(ctx) {
     const p = m[1].trim()
     if (/[\s<>*…:$={}()|,;]/.test(p) || p.startsWith('/')) continue
     if (!(p.includes('/') || KNOWN_EXT.test(p))) continue
-    if (!existsSync(resolve(ctx.root, p))) ctx.err(`ARCHITECTURE.md:${lineOf(text, m.index)}: D6 ruta citada inexistente`)
+    const dest = resolve(ctx.root, p)
+    if (!insideRoot(ctx.root, dest)) ctx.err(`ARCHITECTURE.md:${lineOf(text, m.index)}: D6 ruta citada fuera de la raíz del repositorio`)
+    else if (!existsSync(dest)) ctx.err(`ARCHITECTURE.md:${lineOf(text, m.index)}: D6 ruta citada inexistente`)
   }
 }
 
@@ -268,7 +275,7 @@ const D10_FAMILIES = [
     id: 'D10a',
     msg: 'correo fuera de los dominios reservados',
     find: (text) =>
-      [...text.matchAll(/[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})\b/g)]
+      [...text.matchAll(/(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})\b/g)]
         .filter((m) => !emailAllowed(m[1].toLowerCase()))
         .map((m) => ({ index: m.index, value: m[0] })),
   },
@@ -301,8 +308,13 @@ const D10_FAMILIES = [
   {
     id: 'D10e',
     msg: 'patrón de secreto',
+    // Patrones de secretos conocidos (lista no exhaustiva); el control principal es el secret scanning de GitHub.
     find: (text) =>
-      [...text.matchAll(/-----BEGIN [A-Z ]*PRIVATE KEY-----|\bghp_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}/g)].map((m) => ({
+      [
+        ...text.matchAll(
+          /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bghp_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|\bbase64:[A-Za-z0-9+/=]{32,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.|\b(?:PASSWORD|SECRET|TOKEN|KEY)\s*[=:]\s*\S{12,}/g,
+        ),
+      ].map((m) => ({
         index: m.index,
         value: m[0],
       })),
@@ -314,7 +326,15 @@ function loadPrivateTerms(file, ctx) {
     ctx.info.push('lista privada de términos omitida')
     return []
   }
-  const terms = readFileSync(file, 'utf8')
+  let content
+  try {
+    content = readFileSync(file, 'utf8')
+  } catch {
+    // Mensaje fijo: sin ruta ni causa (la ruta puede ser sensible).
+    ctx.info.push('lista privada de términos ilegible: omitida')
+    return []
+  }
+  const terms = content
     .split(/\r?\n/)
     .map((l) => l.trim().toLowerCase())
     .filter((l) => l.length >= 3 && !l.startsWith('#'))

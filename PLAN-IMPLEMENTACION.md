@@ -437,7 +437,7 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
   `docs/cumplimiento/` (matriz de normas de §7, preguntas abiertas e índice de evidencias, **sin evidencias en Git**), `docs/security/isms/` (estructura de la CMDB), `ARCHITECTURE.md` (el README lo enlaza; recoge los ADR y la visión de módulos, capas y flujos), `SECURITY.md`, `PRIVACY.md` (RAT), `RUNBOOK.md`, `CONTRIBUTING.md`, `CHANGELOG.md` y plantilla `docs/modulos/_PLANTILLA/`.
 
 - [ ] **0.12 · Imágenes, Quadlet y secretos** [SONNET]
-  Imágenes en GHCR, unidades Quadlet (`PE ADR-037`/`ADR-028`: red externa, `Wants=`+`After=` y ninguna IP escrita a mano), SBOM y firma.
+  Imágenes en GHCR, unidades Quadlet (`PE ADR-037`/`ADR-028`: red externa, `Wants=`+`After=` y ninguna IP escrita a mano), SBOM y firma. Tarea: revisar la tabla de controles de `SECURITY.md` §5 antes de exponer una instancia.
 
 - [ ] **0.13 · Infraestructura de la empresa** ⚠️ *bloqueante antes de cualquier dato real*
   Con el equipo de sistemas: VM de staging y de producción (D-20), DNS y certificados internos, cuenta de servicio SMTP o M365 (D-21), copias con PITR (D-23) y una copia fuera del host (inmutable), monitorización (D-34) y acceso de despliegue desde GHCR.
@@ -474,7 +474,7 @@ Entra ID en desarrollo: **solo el simulador OIDC** (D-32). La primera prueba con
 - [ ] **1.17 · `REP`: informes y exportación para nómina** [SONNET].
 - [ ] **1.18 · `PRIV`: derechos RGPD y retención** [SONNET] ⚠️.
 - [ ] **1.19 · `REQ-SEED`: datos sintéticos realistas** [SONNET]. Organización ficticia con branches en España y Portugal, personal en remoto en otro país, equipos entre branches, un equipo de guardias 24×7 con 3 turnos en festivos y un año de cuadrantes. **Variante de carga con 3.000 personas** (D-24). Base de los E2E y de las demostraciones. *(Se adelanta una versión mínima a la fase 0 para los tests de aislamiento.)*
-- [ ] **1.20 · Cierre de la fase 1** [OPUS]. Revisión completa de la documentación, pentest interno (ASVS L2), EIPD revisada por el DPO, **textos legales validados por el DPO (D-35)**, **E2E contra Entra real en staging, con overage de grupos (D-32)**, prueba de restauración con RTO y RPO medidos, prueba de carga con 3.000 personas y manual por rol (es-ES, en y pt-PT).
+- [ ] **1.20 · Cierre de la fase 1** [OPUS]. Revisión completa de la documentación, pentest interno (ASVS L2), EIPD revisada por el DPO, **textos legales validados por el DPO (D-35)**, **E2E contra Entra real en staging, con overage de grupos (D-32)**, prueba de restauración con RTO y RPO medidos, prueba de carga con 3.000 personas y manual por rol (es-ES, en y pt-PT). Tarea: revisar la tabla de controles de `SECURITY.md` §5 antes de exponer una instancia.
 
 ### FASE 2 · Integraciones
 - [ ] **2.1 · `SYNC`**: sincronización con Entra vía Graph (personas, grupos → equipos y bajas: D-13).

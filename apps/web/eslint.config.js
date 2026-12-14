@@ -29,15 +29,28 @@ export default tseslint.config(
     // `fetch` directo prohibido: todo pasa por apiFetch (cookie + CSRF).
     files: ['src/**/*.{ts,vue}'],
     ignores: ['src/api/client.ts'],
-    rules: { 'no-restricted-globals': ['error', { name: 'fetch', message: 'Usa apiFetch de @/api.' }] },
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'fetch', message: 'Usa apiFetch de @/api.' },
+        { name: 'indexedDB', message: 'No se persisten datos de personas en el navegador.' },
+      ],
+    },
   },
   {
+    // Defensa en profundidad, no garantía: prohíbe el uso directo de localStorage, sessionStorage e indexedDB
+    // (también vía window/globalThis); no detecta alias ni acceso dinámico.
     files: ['src/**/*.{ts,vue}'],
     rules: {
       'no-restricted-properties': [
         'error',
-        { object: 'localStorage', message: 'No se persisten datos de personas en el navegador.' },
-        { object: 'sessionStorage', message: 'No se persisten datos de personas en el navegador.' },
+        ...['localStorage', 'sessionStorage'].flatMap((name) => [
+          { object: name, message: 'No se persisten datos de personas en el navegador.' },
+          { object: 'window', property: name, message: 'No se persisten datos de personas en el navegador.' },
+          { object: 'globalThis', property: name, message: 'No se persisten datos de personas en el navegador.' },
+        ]),
+        { object: 'window', property: 'indexedDB', message: 'No se persisten datos de personas en el navegador.' },
+        { object: 'globalThis', property: 'indexedDB', message: 'No se persisten datos de personas en el navegador.' },
       ],
     },
   },
