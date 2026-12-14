@@ -7,7 +7,7 @@
 | Depende de | Códigos de módulo (`depends_on`) |
 | Esencial | `true` solo si el producto no funciona sin él (un esencial no depende de uno no esencial) |
 | Estado | PROPUESTO / APROBADO / EN CURSO / IMPLEMENTADO / VERIFICADO |
-| **Clasificación del paso** | **crítico / ordinario** (criterios en `.claude/agents/spec-writer.md`; la duda es crítico) |
+| **Clasificación del paso** | **crítico / ordinario**. Es **crítico** si toca: RLS, `GRANT` o una tabla nueva; un endpoint, política, permiso o resolutor de ámbito; autenticación, sesión o Entra ID; datos de salud o el motivo de una ausencia; cálculo de horas, descansos o compensación de guardias; exportación para la nómina; datos que cruzan organizaciones. **En caso de duda, crítico** (fuente: `.claude/agents/spec-writer.md`) |
 | Revisores obligatorios | `security-reviewer` (si crítico) · `db-reviewer` (si hay migraciones) · `labor-reviewer` (si SCHED, ONCALL, TELE, ABS o CAL) · `doc-reviewer` |
 
 > **Alta del módulo**: la parte de API se genera con `php artisan make:module <CÓDIGO> --name=… --phase=… [--depends-on=…] [--essential] [--entity=… --table=… --alias=…]` (contenedor `tools`; skill `modulo-nuevo`). El generador no crea esta documentación, ni permisos, ni rutas, ni la parte web: se completan a mano.
@@ -42,7 +42,13 @@ Rutas con `meta.permissions`, entradas de navegación y bloques del panel.
 - `REQ-<MOD>-NNN` — *Dado* … *cuando* … *entonces* …
 - **Ámbito**: con el permiso solo sobre su equipo o branch, el listado solo muestra lo suyo y el detalle de un recurso ajeno responde como si no existiera.
 - **Aislamiento** (`INV-001`): con dos organizaciones equivalentes, ningún endpoint devuelve, modifica ni cuenta datos de la otra.
-- **E2E real** que cubre el flujo principal y falla con la función rota.
+- **E2E real**: ver el apartado siguiente.
+
+## Cumplimiento
+Filas `CMP-NNN` de `docs/cumplimiento/matriz-normas.md` que el módulo implementa (al cerrar el paso pasan a `implementado` o `verificado`) y las cuestiones [PVJ] que le afectan (`docs/cumplimiento/preguntas-abiertas.md`). Si no aplica, dilo.
+
+## E2E real
+Flujo principal cubierto contra la API real (Playwright, organización sintética, simulador OIDC), cómo se demuestra en rojo con la función rota y en qué fichero vive (`CLAUDE.md` §2, INV-015). Un requisito puramente documental, sin flujo de usuario y con comprobación automática con control positivo, queda exento (D-52).
 
 ## Preguntas abiertas
 Sin resolver por cuenta propia.

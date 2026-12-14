@@ -1,5 +1,7 @@
 # <MOD> · Permisos
 
+> **Estado**: PROPUESTO / APROBADO / EN CURSO / IMPLEMENTADO / VERIFICADO (el mismo que `funcional.md`; `doc-precheck` lo busca en los cinco ficheros).
+
 ## Permisos que declara el módulo
 Por cada uno: `code`, recurso, acción, `applicable_scopes` (`organizacion`, `branch`, `equipo`, `propio`; siempre explícito) y clave de traducción del recurso en es-ES, en y pt-PT.
 
@@ -8,9 +10,9 @@ Por recurso con ámbito restringido: qué clase lo resuelve y con qué consulta.
 
 ## Matriz recurso × acción × ámbito
 
-| Recurso | ver | crear | editar | eliminar | publicar | aprobar | exportar | importar |
-|---------|-----|-------|--------|----------|----------|---------|----------|----------|
-| | | | | | | | | |
+| Recurso | ver | crear | editar | eliminar | publicar | aprobar | exportar | importar | intercambiar |
+|---------|-----|-------|--------|----------|----------|---------|----------|----------|--------------|
+| | | | | | | | | | |
 
 ## Asignación en los roles predefinidos
 

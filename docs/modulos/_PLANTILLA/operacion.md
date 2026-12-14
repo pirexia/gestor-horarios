@@ -1,5 +1,7 @@
 # <MOD> · Operación
 
+> **Estado**: PROPUESTO / APROBADO / EN CURSO / IMPLEMENTADO / VERIFICADO (el mismo que `funcional.md`; `doc-precheck` lo busca en los cinco ficheros).
+
 ## Variables de entorno
 
 ## Servicios externos
@@ -17,3 +19,6 @@ Cola, `timeout`, idempotencia, zona horaria con la que se programa cada tarea.
 
 ## Copias de seguridad y restauración
 Datos que no deben reaparecer tras restaurar (suprimidos), y qué se reconstruye.
+
+## Reversión
+Cómo se revierte la entrega del módulo (migraciones `down`, configuración, caché de módulos) y cómo se ha probado. Toda entrega lleva su reversión probada (`CLAUDE.md` §10).

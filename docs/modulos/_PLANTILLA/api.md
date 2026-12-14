@@ -1,5 +1,7 @@
 # <MOD> · API
 
+> **Estado**: PROPUESTO / APROBADO / EN CURSO / IMPLEMENTADO / VERIFICADO (el mismo que `funcional.md`; `doc-precheck` lo busca en los cinco ficheros).
+
 Prefijo: `/api/v1/...`. Respuestas con envoltura común, errores RFC 9457 con `type` como URN y mensaje traducido, fechas civiles `YYYY-MM-DD` e instantes ISO 8601 con desplazamiento.
 
 ## Endpoints
