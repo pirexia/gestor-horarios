@@ -106,12 +106,30 @@ describe('lint:docs · base', () => {
   })
 
   it('REQ-CORE-930: las reglas de documentos aún inexistentes no se activan con la lista por defecto', () => {
-    // Activos por defecto: README, SYSADMIN, CHANGELOG, RUNBOOK, ARCHITECTURE, CONTRIBUTING y SECURITY (entregas 2 y 3); siguen
-    // inactivos PRIVACY, el expediente y el ISMS hasta la entrega que los crea.
-    const readme = ['RUNBOOK.md', 'CHANGELOG.md', 'SYSADMIN.md', 'ARCHITECTURE.md', 'CONTRIBUTING.md', 'SECURITY.md'].map((t) => `[${t}](${t})`).join('\n')
-    const sin = { 'PRIVACY.md': null, 'docs/cumplimiento/README.md': null, 'README.md': readme }
-    const r = lintDocs({ root: fixture(sin), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+    // Activos por defecto tras la entrega 4: la raíz completa y el expediente de cumplimiento; sigue inactivo el ISMS
+    // hasta la entrega 5.
+    for (const d of DOCS as Doc[]) {
+      if (d.path.startsWith('docs/security/isms/')) {
+        expect(DEFAULT_ACTIVE.has(d.path)).toBe(false)
+        expect(DEFAULT_ACTIVE.has(`${d.path}#estructura`)).toBe(false)
+      }
+    }
+    const r = lintDocs({ root: fixture({ 'docs/security/isms/README.md': null }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
     expect(r.errors).toEqual([])
+  })
+
+  it('REQ-CORE-920, 921, 924, 925 y 926: PRIVACY.md y el expediente están activos por defecto y su falta o su aviso de borrador rotos fallan', () => {
+    const docs = ['PRIVACY.md', 'docs/cumplimiento/README.md', 'docs/cumplimiento/matriz-normas.md', 'docs/cumplimiento/preguntas-abiertas.md', 'docs/cumplimiento/indice-evidencias.md']
+    for (const doc of docs) {
+      expect(DEFAULT_ACTIVE.has(doc)).toBe(true)
+      expect(DEFAULT_ACTIVE.has(`${doc}#estructura`)).toBe(true)
+      const sinDoc = lintDocs({ root: fixture({ [doc]: null }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+      expect(has(sinDoc, 'D1', doc)).toBe(true)
+      const d = (DOCS as Doc[]).find((x) => x.path === doc) as Doc
+      expect(d.draft).toBe(true)
+      const sinAviso = lintDocs({ root: fixture({ [doc]: body({ ...d, draft: false }) }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+      expect(has(sinAviso, 'D8', doc)).toBe(true)
+    }
   })
 
   it('REQ-CORE-919 y 922: SECURITY.md y RUNBOOK.md están activos por defecto (D1, D3, D7 y D8) y su falta, sus apartados o el aviso de borrador rotos fallan', () => {
