@@ -262,7 +262,7 @@ Campos de cada ficha: **Estado**, finalidad, base jurídica, responsable / encar
 
 ## 4. Encargados y terceros
 
-Terceros que cita el plan (§7.3, D-21, D-33, D-04). Sin datos contractuales: los contratos o acuerdos de encargo son evidencia **fuera de Git** (EV-015 del [índice de evidencias](docs/cumplimiento/indice-evidencias.md)). El detalle de proveedores del ISMS vive en `docs/security/isms/proveedores.md` (entrega 5 del paso 0.11).
+Terceros que cita el plan (§7.3, D-21, D-33, D-04). Sin datos contractuales: los contratos o acuerdos de encargo son evidencia **fuera de Git** (EV-015 del [índice de evidencias](docs/cumplimiento/indice-evidencias.md)). El detalle de proveedores del ISMS vive en [`docs/security/isms/proveedores.md`](docs/security/isms/proveedores.md).
 
 | Tercero | Qué hace | Qué datos recibe | Papel | Estado |
 |---------|----------|------------------|-------|--------|
@@ -288,4 +288,4 @@ Acceso, portabilidad, rectificación y supresión desde la API: módulo `PRIV`, 
 
 ## 8. EIPD
 
-La evaluación de impacto la revisa el DPO antes de producción (D-28; paso 1.20) y debe cubrir las intervenciones de guardia, las ausencias y la integración con Entra ID y Teams (plan §7.3). Su armazón vive en `docs/security/isms/eipd.md` (entrega 5 del paso 0.11).
+La evaluación de impacto la revisa el DPO antes de producción (D-28; paso 1.20) y debe cubrir las intervenciones de guardia, las ausencias y la integración con Entra ID y Teams (plan §7.3). Su armazón vive en [`docs/security/isms/eipd.md`](docs/security/isms/eipd.md).

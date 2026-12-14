@@ -1,6 +1,6 @@
 # Índice de evidencias
 
-> **Estado**: BORRADOR · Última revisión: 2026-12-14 (paso 0.11, entrega 4; REQ-CORE-926).
+> **Estado**: BORRADOR · Última revisión: 2026-12-14 (paso 0.11, entregas 4 y 5; REQ-CORE-926 y 927).
 >
 > **BORRADOR SIN VALOR JURÍDICO** · Pendiente de validación del DPO (D-35).
 
@@ -36,3 +36,9 @@
 | EV-016 | Información previa a la plantilla entregada y acreditada (CMP-028) | Documento y acuse | Repositorio documental de la empresa, fuera de Git | DPO | Antes de producción y antes de ampliar el tratamiento | pendiente (paso 1.20) |
 | EV-017 | Validación del perfil laboral de España y de Portugal por la asesoría laboral (CMP-020 a CMP-023, CMP-025, CMP-026, CMP-029 a CMP-033) | Informe | Repositorio documental de la empresa, fuera de Git | Asesoría laboral | Al cargar el perfil y a cada cambio de convenio o de ley | pendiente (paso 1.11) |
 | EV-018 | Cumplimiento de WCAG 2.2 AA en las pantallas entregadas (CMP-019) | Informe de revisión | Repositorio documental de la empresa, fuera de Git | Mantenedor del repositorio | Por entrega con interfaz | pendiente (desde el paso 1.7) |
+| EV-019 | Política de seguridad del servicio aprobada por la dirección y difundida (CMP-011; SoA A.5.1 y A.5.4) | Política aprobada y acta de aprobación | Repositorio documental de la empresa, fuera de Git | Dirección | Anual y al cambiar la política | pendiente (borrador de nivel producto en `docs/security/isms/politica-seguridad.md`, paso 0.11) |
+| EV-020 | Análisis de riesgos de la empresa: escalas, criterios de aceptación, valoración, riesgos de la infraestructura y riesgos residuales aceptados por la dirección (CMP-011; SoA A.5.4) | Registro de riesgos y acta de aceptación | Repositorio documental de la empresa, fuera de Git | Mantenedor del repositorio y dirección | Anual, al cierre de cada fase y tras un incidente grave | pendiente (metodología y riesgos de producto en `docs/security/isms/analisis-riesgos.md`, paso 0.11) |
+| EV-021 | Declaración de aplicabilidad definitiva: aplicabilidad final, exclusiones justificadas y estado de cada control en la infraestructura (CMP-011) | Declaración firmada | Repositorio documental de la empresa, fuera de Git | Mantenedor del repositorio y dirección | Anual y al cambiar un control | pendiente (propuesta de nivel producto en `docs/security/isms/declaracion-aplicabilidad.md`, paso 0.11) |
+| EV-022 | Plan de respuesta a incidentes completado: personas en cada rol, suplentes, medios de localización y cadena de escalado (CMP-011; SoA A.5.24 y A.5.5) | Documento | Repositorio documental de la empresa, fuera de Git | Mantenedor del repositorio y DPO | Anual y al cambiar una persona o un rol | pendiente (paso 1.20) |
+| EV-023 | Plan de continuidad completado: infraestructura, ubicación y cifrado de las copias, infraestructura de reserva, custodia de secretos y contactos (CMP-013, CMP-044; SoA A.5.29 y A.5.30) | Documento | Repositorio documental de la empresa, fuera de Git | Responsable de sistemas | Anual y al cambiar la infraestructura | pendiente (pasos 0.13 y 1.20) |
+| EV-024 | Registro de incidentes de seguridad con su cronología, decisiones, notificaciones y lecciones aprendidas (CMP-011; SoA A.5.27 y A.5.28) | Registro | Repositorio documental de la empresa, fuera de Git | Mantenedor del repositorio y DPO | Por incidente; revisión al cierre de cada fase | pendiente (sin incidentes registrados; registro no creado) |
