@@ -79,6 +79,7 @@ export const DEFAULT_ACTIVE = new Set([
   'docs/adr/README.md',
   ...['ARCHITECTURE.md', 'CONTRIBUTING.md', 'SECURITY.md', 'RUNBOOK.md', 'PRIVACY.md'].flatMap((d) => [d, `${d}#estructura`]),
   ...['README', 'matriz-normas', 'preguntas-abiertas', 'indice-evidencias'].flatMap((f) => [`docs/cumplimiento/${f}.md`, `docs/cumplimiento/${f}.md#estructura`]),
+  ...DOCS.filter((d) => d.path.startsWith('docs/security/isms/')).flatMap((d) => [d.path, `${d.path}#estructura`]),
   ...['funcional', 'datos', 'api', 'permisos', 'operacion'].flatMap((f) => [`${TEMPLATE}/${f}.md`, `${TEMPLATE}/${f}.md#estructura`]),
 ])
 

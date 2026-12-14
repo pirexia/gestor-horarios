@@ -93,7 +93,7 @@ El `down()` de las migraciones `2026_12_08_000012` a `000015` se niega a borrar 
 1. Abre un issue `sev:crítica` **sin datos ni detalles explotables**. El detalle técnico va por *Private vulnerability reporting* ([`SECURITY.md`](SECURITY.md)), no en un issue público.
 2. **Preserva** la evidencia: no ejecutes `organizations:purge-queue`, la poda de colas ni `migrate:fresh`, y no borres registros ni volúmenes hasta que se decida. El rastro está en `audit_logs` y `platform_audit_logs`.
 3. Limita la exposición con la medida más pequeña que sirva (p. ej. parar el servicio afectado: `podman compose stop api`); nunca `compose down`.
-4. Los plazos legales de notificación son **[PVJ]**: los fija el DPO. El documento de respuesta a incidentes del ISMS (`docs/security/isms/respuesta-incidentes.md`) llega en el paso 0.11, entrega 4.
+4. Los plazos legales de notificación son **[PVJ]**: los fija el DPO. La gestión del incidente (clasificación, fases, roles y notificación) está en el [plan de respuesta a incidentes del ISMS](docs/security/isms/respuesta-incidentes.md).
 
 **Verificación**: un test de aislamiento (dos organizaciones, RLS real) o un E2E que falla con el fallo presente y pasa con la corrección.
 

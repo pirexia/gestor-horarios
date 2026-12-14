@@ -27,7 +27,7 @@ Cada hecho vive en un solo sitio y los demás enlazan (DEC-152):
 | Este expediente (`docs/cumplimiento/`) | **Qué** normas aplican y **cómo** las cumple el producto | El detalle del tratamiento de datos ni los procedimientos |
 | [`PRIVACY.md`](../../PRIVACY.md) | Registro de actividades de tratamiento (RAT) | Qué norma exige cada medida (eso está en la matriz) |
 | [`SECURITY.md`](../../SECURITY.md) | Política pública de notificación de vulnerabilidades y resumen de controles | Riesgos, SoA ni infraestructura |
-| `docs/security/isms/` (entrega 5 del paso 0.11) | Documentos de gestión del ISMS: política, riesgos, SoA, incidentes, proveedores, EIPD y continuidad (ISO/IEC 27001, 27701 y 22301; D-26) | La matriz de normas |
+| [`docs/security/isms/`](../security/isms/README.md) | Documentos de gestión del ISMS: política, riesgos, SoA, incidentes, proveedores, EIPD y continuidad (ISO/IEC 27001, 27701 y 22301; D-26) | La matriz de normas |
 | [`RUNBOOK.md`](../../RUNBOOK.md) | Procedimientos técnicos de operación e incidentes | Obligaciones legales |
 | [`ARCHITECTURE.md`](../../ARCHITECTURE.md) | Cómo está construido el producto (capas, aislamiento, auditoría, módulos) | Su encaje normativo |
 
