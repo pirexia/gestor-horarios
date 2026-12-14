@@ -10,6 +10,8 @@
 | **Clasificación del paso** | **crítico / ordinario** (criterios en `.claude/agents/spec-writer.md`; la duda es crítico) |
 | Revisores obligatorios | `security-reviewer` (si crítico) · `db-reviewer` (si hay migraciones) · `labor-reviewer` (si SCHED, ONCALL, TELE, ABS o CAL) · `doc-reviewer` |
 
+> **Alta del módulo**: la parte de API se genera con `php artisan make:module <CÓDIGO> --name=… --phase=… [--depends-on=…] [--essential] [--entity=… --table=… --alias=…]` (contenedor `tools`; skill `modulo-nuevo`). El generador no crea esta documentación, ni permisos, ni rutas, ni la parte web: se completan a mano.
+
 ## Alcance
 Qué entra y, sobre todo, **qué no entra**.
 

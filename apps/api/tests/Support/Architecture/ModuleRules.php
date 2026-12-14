@@ -8,6 +8,8 @@ use App\Support\Modules\DescribesModule;
 use App\Support\Modules\ModuleLoader;
 use App\Support\Modules\ModuleRegistry;
 use Illuminate\Routing\Route;
+use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Route as RouteFacade;
 use Throwable;
 
 /**
@@ -34,10 +36,10 @@ final class ModuleRules
 
     /**
      * @param  list<ModuleSet>  $sets  todas las raíces de módulo (el universo de módulos)
-     * @param  list<string>  $supportFiles  ficheros del núcleo (`app/Support`), que no pueden usar ningún módulo
+     * @param  list<string>  $coreFiles  ficheros del núcleo (todo `app/` salvo `app/Modules`), que no pueden usar ningún módulo
      * @return list<string>
      */
-    public static function boundary(array $sets, array $supportFiles = []): array
+    public static function boundary(array $sets, array $coreFiles = []): array
     {
         $violations = [];
 
@@ -54,7 +56,7 @@ final class ModuleRules
             }
         }
 
-        foreach ($supportFiles as $file) {
+        foreach ($coreFiles as $file) {
             foreach (SourceScan::usesOf($file) as $use) {
                 if (self::moduleOf($sets, $use) !== null) {
                     $violations[] = self::relative($file).': '.$use.' (el núcleo no usa módulos)';
@@ -250,19 +252,29 @@ final class ModuleRules
     public static function routes(iterable $routes, array $sets, array $modules, array $codes, array $testingDeclared, array $publicRoutes = self::PUBLIC_ROUTES): array
     {
         $violations = [];
+        $fileOwners = self::routeFileOwners($sets, $violations);
 
         foreach ($routes as $route) {
             $signature = self::signature($route);
-            $middleware = array_values(array_map('strval', $route->middleware()));
+
+            // Middleware EFECTIVO (M-1): el de la ruta más el del controlador, y una ruta que excluye middleware
+            // (`withoutMiddleware`) no se admite: podría quitar `permission` o `module-enabled` sin que el texto lo muestre.
+            $middleware = array_values(array_filter($route->gatherMiddleware(), 'is_string'));
             $permission = self::indexOf($middleware, 'permission');
             $enabled = self::indexOf($middleware, 'module-enabled');
 
+            // Módulo dueño (M-3): el del fichero que registra la ruta, y solo si no consta, el de su controlador. Así una ruta
+            // con *closure* en el `routes.php` de un módulo no esencial no escapa de `module-enabled`.
             $controller = $route->getControllerClass();
-            $owner = $controller === null ? null : self::moduleOf($sets, ltrim($controller, '\\'));
+            $owner = $fileOwners[$signature] ?? ($controller === null ? null : self::moduleOf($sets, ltrim($controller, '\\')));
             $enabledCode = $enabled === null ? null : substr($middleware[$enabled], strlen('module-enabled:'));
 
             if (in_array($signature, $publicRoutes, true)) {
                 continue;
+            }
+
+            if ($route->excludedMiddleware() !== []) {
+                $violations[] = $signature.': la ruta excluye middleware (withoutMiddleware), que no se admite';
             }
 
             if ($permission === null) {
@@ -274,11 +286,16 @@ final class ModuleRules
                 continue;
             }
 
+            $problem = self::permissionProblem($middleware[$permission], $owner === null ? null : strtolower($codes[$owner] ?? basename(str_replace('\\', '/', $owner))));
+            if ($problem !== null) {
+                $violations[] = $signature.': '.$problem;
+            }
+
             if ($enabledCode !== null) {
                 if (! in_array($enabledCode, $codes, true)) {
                     $violations[] = $signature.': module-enabled:'.$enabledCode.' no es el código de ningún módulo';
                 } elseif ($owner !== null && ($codes[$owner] ?? null) !== $enabledCode) {
-                    $violations[] = $signature.': module-enabled:'.$enabledCode.' no es el módulo de su controlador ('.($codes[$owner] ?? $owner).')';
+                    $violations[] = $signature.': module-enabled:'.$enabledCode.' no es el módulo de su ruta ('.($codes[$owner] ?? $owner).')';
                 }
             }
 
@@ -324,6 +341,67 @@ final class ModuleRules
         $methods = array_values(array_diff($route->methods(), ['HEAD']));
 
         return implode('|', $methods).' '.$route->uri();
+    }
+
+    /**
+     * Problema de la entrada `permission:<clave>[:ámbito]` (M-2), o `null` si cumple: la clave sigue el patrón del registro y
+     * empieza por el código del módulo dueño de la ruta. LÍMITE: el segmento opcional de ámbito (`:organizacion`…) no se
+     * valida aquí; lo valida el paso 1.5, que sustituye el alias provisional por el middleware real.
+     */
+    private static function permissionProblem(string $entry, ?string $ownerCode): ?string
+    {
+        $key = explode(':', $entry)[1] ?? '';
+
+        if ($key === '') {
+            return 'permission sin clave de permiso';
+        }
+        if (preg_match(ModuleRegistry::PERMISSION_KEY_PATTERN, $key) !== 1) {
+            return 'la clave de permiso «'.$key.'» no tiene el formato módulo.recurso.acción';
+        }
+        if ($ownerCode !== null && ! str_starts_with($key, $ownerCode.'.')) {
+            return 'el permiso «'.$key.'» no es del módulo de su ruta ('.$ownerCode.')';
+        }
+
+        return null;
+    }
+
+    /**
+     * Módulo dueño de cada ruta que registran los `Http/routes.php` de los módulos (M-3): se cargan en un enrutador aparte,
+     * como en {@see TestingRoutes}, y se atribuye por la firma. Un fichero que no se puede cargar es una violación.
+     *
+     * @param  list<ModuleSet>  $sets
+     * @param  list<string>  $violations
+     * @return array<string, string> firma => espacio de nombres del módulo
+     */
+    private static function routeFileOwners(array $sets, array &$violations): array
+    {
+        $owners = [];
+
+        foreach ($sets as $set) {
+            foreach ($set->modules() as $module) {
+                $file = $set->root.'/'.$module.'/Http/routes.php';
+                if (! is_file($file)) {
+                    continue;
+                }
+
+                $original = RouteFacade::getFacadeRoot();
+                $fresh = new Router(app('events'), app());
+                RouteFacade::swap($fresh);
+                try {
+                    require $file;
+                } catch (Throwable $e) {
+                    $violations[] = self::relative($file).': no se puede cargar para atribuir sus rutas ('.$e->getMessage().')';
+                } finally {
+                    RouteFacade::swap($original);
+                }
+
+                foreach ($fresh->getRoutes()->getRoutes() as $route) {
+                    $owners[self::signature($route)] = $set->namespaceOf($module);
+                }
+            }
+        }
+
+        return $owners;
     }
 
     /** @param  list<string>  $middleware */

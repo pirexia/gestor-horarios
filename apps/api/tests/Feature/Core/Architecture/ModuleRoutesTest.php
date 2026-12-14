@@ -75,6 +75,10 @@ it('REQ-CORE-907 · control positivo: cada incumplimiento pone la regla en rojo'
         'no esencial sin module-enabled' => fn (Router $r) => $r->middleware(['permission:beta.thing.ver'])->get('api/beta/things', [$ctl('Beta'), 'index']),
         'module-enabled de otro módulo' => fn (Router $r) => $r->middleware(['module-enabled:ALPHA', 'permission:beta.thing.ver'])->get('api/beta/things', [$ctl('Beta'), 'index']),
         'module-enabled de un código inexistente' => fn (Router $r) => $r->middleware(['module-enabled:NOEXISTE', 'permission:beta.thing.ver'])->get('api/beta/things', [$ctl('Beta'), 'index']),
+        'withoutMiddleware quita permission' => fn (Router $r) => $r->middleware('permission:alpha.thing.ver')->withoutMiddleware('permission')->get('api/alpha/things', [$ctl('Alpha'), 'index']),
+        'permiso de otro módulo' => fn (Router $r) => $r->middleware(['module-enabled:BETA', 'permission:alpha.thing.ver'])->get('api/beta/things', [$ctl('Beta'), 'index']),
+        'permission a secas' => fn (Router $r) => $r->middleware(['permission'])->get('api/alpha/things', [$ctl('Alpha'), 'index']),
+        'clave de permiso mal formada' => fn (Router $r) => $r->middleware(['permission:AlphaThing'])->get('api/alpha/things', [$ctl('Alpha'), 'index']),
         'ruta pública nueva en routes/api.php' => fn (Router $r) => $r->get('api/ping', fn () => 'pong'),
         'ruta _testing fuera de TestingServiceProvider' => fn (Router $r) => $r->get('api/_testing/otra', fn () => 'x'),
         'ruta de módulo _testing sin permission' => fn (Router $r) => $r->get('api/_testing/zfix-things', [$ctl('Alpha'), 'index']),
@@ -88,12 +92,30 @@ it('REQ-CORE-907 · control positivo: cada incumplimiento pone la regla en rojo'
     ['ruta de módulo sin permission', 'sin permission:'],
     ['orden invertido', 'module-enabled va después de permission'],
     ['no esencial sin module-enabled', 'módulo no esencial sin module-enabled:BETA'],
-    ['module-enabled de otro módulo', 'no es el módulo de su controlador'],
+    ['module-enabled de otro módulo', 'no es el módulo de su ruta'],
     ['module-enabled de un código inexistente', 'no es el código de ningún módulo'],
+    ['withoutMiddleware quita permission', 'la ruta excluye middleware'],
+    ['permiso de otro módulo', 'no es del módulo de su ruta (beta)'],
+    ['permission a secas', 'permission sin clave de permiso'],
+    ['clave de permiso mal formada', 'no tiene el formato módulo.recurso.acción'],
     ['ruta pública nueva en routes/api.php', 'GET api/ping: sin permission:'],
     ['ruta _testing fuera de TestingServiceProvider', 'api/_testing/otra: sin permission:'],
     ['ruta de módulo _testing sin permission', 'sin permission:'],
 ]);
+
+it('REQ-CORE-907 · control positivo: una ruta con closure en el routes.php de un módulo no esencial sin module-enabled pone la regla en rojo; con él, no', function (bool $withEnabled) {
+    $probe = ModuleProbe::create()->module('Beta');
+    $middleware = $withEnabled ? "['module-enabled:BETA', 'permission:beta.thing.ver']" : "['permission:beta.thing.ver']";
+    $probe->file('Beta', 'Http/routes.php', "<?php\n\nuse Illuminate\\Support\\Facades\\Route;\n\nRoute::middleware({$middleware})->get('api/beta/closure', fn () => 'x');\n");
+    $modules = [$probe->namespaceOf('Beta') => false];
+    $codes = [$probe->namespaceOf('Beta') => 'BETA'];
+
+    $violations = probeRouteViolations(fn (Router $r) => $r->middleware($withEnabled ? ['module-enabled:BETA', 'permission:beta.thing.ver'] : ['permission:beta.thing.ver'])->get('api/beta/closure', fn () => 'x'), $probe, $modules, $codes);
+
+    $withEnabled
+        ? expect($violations)->toBe([])
+        : expect(implode("\n", $violations))->toContain('GET api/beta/closure: módulo no esencial sin module-enabled:BETA');
+})->with([false, true]);
 
 it('REQ-CORE-907 · una ruta _testing de TestingServiceProvider queda exenta; la misma firma fuera de él, no', function () {
     $probe = ModuleProbe::create()->module('Alpha');
@@ -116,7 +138,7 @@ it('REQ-CORE-907 · una petición a una ruta de sonda con el alias provisional p
 })->with([
     ['es', 'No tienes permiso para realizar esta acción.'],
     ['en', 'You do not have permission to perform this action.'],
-    ['pt_PT', 'Não tem permissão para realizar esta ação.'],
+    ['pt_PT', 'Não é permitido realizar esta ação.'],
 ]);
 
 it('REQ-CORE-907 · una petición a una ruta de sonda con el alias provisional module-enabled responde 403 traducido y sin dato (DEC-131)', function (string $locale, string $expected) {

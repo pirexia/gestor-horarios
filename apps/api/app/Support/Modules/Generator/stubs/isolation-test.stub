@@ -24,6 +24,9 @@ it('REQ-CORE-906 · INV-001 · en el contexto de A el modelo no devuelve ni cuen
         ->and($foreignVisible)->toBeFalse();
 });
 
+// Límite: este caso solo es efectivo cuando el módulo concede `UPDATE` sobre la tabla; con los privilegios por defecto
+// (`SELECT` e `INSERT`) la base de datos rechaza el `UPDATE` por falta de privilegio y el caso pasa sin probar la RLS. La RLS la
+// demuestran los demás casos (lectura, recuento, resolución del `public_id` y auditoría por organización).
 it('REQ-CORE-906 · INV-001 · desde A no se modifica una fila de B ({{ table }})', function () {
     $updatedAt = fn () => inOrganization(OrganizationData::ORG_B, fn () => DB::table('{{ table }}')->where('public_id', $this->foreign->public_id)->value('updated_at'));
     $before = $updatedAt();

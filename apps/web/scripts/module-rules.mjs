@@ -10,6 +10,8 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 const ALLOWED = new Set(['api', 'types', 'shell'])
 const CODE_FILE = /\.(ts|tsx|mts|js|mjs|vue)$/
 // import … from 'x' · export … from 'x' · import 'x' · import('x')
+// LÍMITE CONOCIDO: solo se detectan estos especificadores literales, resueltos con `@/` o rutas relativas. No se ven
+// `import.meta.glob`, `require`, ni alias de importación distintos de `@/` (p. ej. uno nuevo en tsconfig o en Vite).
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])([^'"\n]+)\1/g
 
 const lineOf = (text, index) => text.slice(0, index).split('\n').length

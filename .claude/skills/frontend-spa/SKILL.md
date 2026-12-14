@@ -17,7 +17,7 @@ La SPA es un cliente más de la API. Vue 3 + TypeScript + Vite, Tailwind 4, **sh
 | `types/` | Tipos públicos |
 | `views/`, `components/`, `composables/` | Interior privado, cada vista con su `*.spec.ts` |
 
-Un test de arquitectura comprueba que existen las piezas, que el módulo está registrado en `src/navigation/modules.ts` y en `src/i18n/`, y que **de otro módulo solo se importa `api/`, `types/` o `shell`** (`INV-007`). Módulo nuevo: skill `modulo-nuevo`.
+La regla de frontera y de registro **ya existe** en `apps/web/scripts/module-rules.mjs` (probada en `module-rules.spec.ts`, REQ-CORE-912 y 913): **de otro módulo solo se importa `api/`, `types/` o `shell`** (`INV-007`), y todo `src/modules/<m>` tiene `shell.ts` registrado en `src/navigation/modules.ts` y `locales/<idioma>.json` en cada idioma del registro web. Límite conocido: no ve `import.meta.glob`, `require` ni alias distintos de `@/`. `make:module` **no genera nada en la web**: el esqueleto y la carga de los `locales` de módulo en `src/i18n` son del paso 1.7. Módulo nuevo: skill `modulo-nuevo`.
 
 ## Reglas no negociables
 

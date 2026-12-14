@@ -13,7 +13,7 @@ use Illuminate\Translation\FileLoader;
 use Tests\Fixtures\Modules\Zfix\Domain\Models\FixtureThing;
 
 /**
- * Proveedor del módulo ZFIX. Generado por `make:module` (stubs v1, spec 0.10): lo descubre `ModuleLoader`,
+ * Proveedor del módulo ZFIX. Generado por `make:module` (stubs v2, spec 0.10): lo descubre `ModuleLoader`,
  * registra el descriptor en el registro de módulos y carga sus rutas, sus migraciones y el registro de auditoría
  * de sus entidades, si las tiene.
  */

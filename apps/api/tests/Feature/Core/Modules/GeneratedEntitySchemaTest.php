@@ -55,6 +55,11 @@ function generatedTableViolations(string $table, string $connection = 'pgsql_own
         if ($type === null || $type->data_type !== 'timestamp with time zone') {
             $violations[] = "{$column} debe ser TIMESTAMPTZ";
         }
+
+        $default = $db->selectOne("select is_nullable, column_default from information_schema.columns where table_schema = 'public' and table_name = ? and column_name = ?", [$table, $column]);
+        if ($default === null || $default->is_nullable !== 'NO' || preg_match('/now\(\)|current_timestamp/', strtolower((string) $default->column_default)) !== 1) {
+            $violations[] = "{$column} debe ser NOT NULL DEFAULT now()";   // `useCurrent()` lo guarda PostgreSQL como CURRENT_TIMESTAMP (equivalente a now())
+        }
     }
 
     $privileges = [];
@@ -89,7 +94,11 @@ it('REQ-CORE-904 · control positivo: cada defecto del stub pone el comprobador 
     ProbeData::ownerSandbox(function () use ($case, $expected) {
         $root = $case === 'sin raíz organizations' ? 'probe_organizations' : 'organizations';
         OrganizationSchema::create('gen_defect', $root, function (Blueprint $table) use ($case): void {
-            $case === 'timestamps() sin zona' ? $table->timestamps() : $table->timestampsTz();
+            match ($case) {
+                'timestamps() sin zona' => $table->timestamps(),
+                'timestampsTz() sin useCurrent' => $table->timestampsTz(),
+                default => [$table->timestampTz('created_at')->useCurrent(), $table->timestampTz('updated_at')->useCurrent()],
+            };
         }, $case === 'con UPDATE' ? ['SELECT', 'INSERT', 'UPDATE'] : ['SELECT', 'INSERT']);
 
         match ($case) {
@@ -105,6 +114,7 @@ it('REQ-CORE-904 · control positivo: cada defecto del stub pone el comprobador 
     ['sin política', 'la política única'],
     ['con UPDATE', 'exactamente SELECT e INSERT'],
     ['timestamps() sin zona', 'debe ser TIMESTAMPTZ'],
+    ['timestampsTz() sin useCurrent', 'created_at debe ser NOT NULL DEFAULT now()'],
     ['sin raíz organizations', 'falta la FK RESTRICT a organizations'],
 ]);
 

@@ -5,7 +5,7 @@ use App\Support\Modules\ModuleRegistry;
 use Tests\Fixtures\Modules\Zfix\Infrastructure\ZfixServiceProvider;
 
 // Módulo ZFIX · REQ-CORE-901 (proveedor descubrible y registro), REQ-CORE-902 (descriptor) y REQ-CORE-903 (idioma).
-// Generado por `make:module` (stubs v1, spec 0.10).
+// Generado por `make:module` (stubs v2, spec 0.10).
 
 /** Fichero del proveedor del módulo: de él salen la raíz de módulos y el directorio de idioma. */
 function zfixProviderFile(): string

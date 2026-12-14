@@ -10,10 +10,13 @@ use Tests\Support\Architecture\SourceScan;
 
 afterEach(fn () => ModuleProbe::removeAll());
 
-/** @return list<string> ficheros del núcleo (`app/Support`): no pueden usar ningún módulo */
-function supportFiles(): array
+/** @return list<string> ficheros del núcleo (todo `app/` salvo `app/Modules`): no pueden usar ningún módulo */
+function coreFiles(): array
 {
-    return phpFilesUnder(base_path('app/Support'));
+    return array_values(array_filter(
+        phpFilesUnder(base_path('app')),
+        fn (string $file) => ! str_starts_with($file, base_path('app/Modules').'/'),
+    ));
 }
 
 // `arch()` de Pest sobre el código real: los módulos (de fixture, hoy) no usan la capa HTTP ni los proveedores de la aplicación.
@@ -25,10 +28,10 @@ arch('REQ-CORE-908 · los módulos de fixture no usan App\Providers')
     ->expect('Tests\Fixtures\Modules')
     ->not->toUse('App\Providers');
 
-it('REQ-CORE-908 · el código real cumple la frontera: módulos entre sí, módulos hacia App\Http, App\Providers y Tests\, y el núcleo hacia los módulos', function () {
+it('REQ-CORE-908 · el código real cumple la frontera: módulos entre sí, módulos hacia App\Http, App\Providers y Tests\, y el núcleo (todo app/ salvo app/Modules) hacia los módulos', function () {
     $sets = ModuleSet::project();
 
-    expect(ModuleRules::boundary($sets, supportFiles()))->toBe([]);
+    expect(ModuleRules::boundary($sets, coreFiles()))->toBe([]);
 });
 
 it('REQ-CORE-908 · la lista de excepciones de la frontera está vacía (DEC-136)', function () {
@@ -41,7 +44,8 @@ it('REQ-CORE-908 · no es un verde vacío: la regla ve los ficheros de los módu
 
     expect(count($files))->toBeGreaterThanOrEqual(5)
         ->and($uses)->toContain('App\Support\Audit\Auditable', 'App\Support\Organization\OrganizationModel')
-        ->and(count(supportFiles()))->toBeGreaterThan(30);
+        ->and(count(coreFiles()))->toBeGreaterThan(30)
+        ->and(array_filter(coreFiles(), fn (string $file) => str_contains($file, '/app/Http/') || str_contains($file, '/app/Providers/')))->not->toBe([]);
 });
 
 it('REQ-CORE-908 · una sonda válida cumple: un módulo usa de otro solo su superficie pública (Domain salvo Domain\Models) y lo suyo', function () {
@@ -92,6 +96,20 @@ it('REQ-CORE-908 · control positivo: el núcleo (App\Support) que importa un m�
     $violations = ModuleRules::boundary([$probe->set()], [$support]);
 
     expect($violations)->toHaveCount(1)->and($violations[0])->toContain('el núcleo no usa módulos');
+});
+
+it('REQ-CORE-908 · control positivo: un nombre totalmente cualificado en línea (sin use) en un routes.php de sonda o en un fichero del núcleo pone la regla en rojo', function () {
+    $probe = ModuleProbe::create()->module('Alpha')->module('Beta');
+    $alpha = $probe->namespaceOf('Alpha');
+    $probe->file('Beta', 'Http/routes.php', "<?php\n\nreturn [\\{$alpha}\\Domain\\Models\\Thing::class];\n");
+    $core = $probe->directory.'/Http/Leaks.php';
+    mkdir(dirname($core), 0777, true);
+    file_put_contents($core, "<?php\n\nnamespace App\\Http;\n\nfinal class Leaks\n{\n    public function go(): string\n    {\n        return \\{$alpha}\\Domain\\Events\\ThingCreated::class;\n    }\n}\n");
+
+    $violations = ModuleRules::boundary([$probe->set()], [$core]);
+
+    expect($violations)->toHaveCount(2)
+        ->and(implode("\n", $violations))->toContain('Beta/Http/routes.php')->toContain('Domain\\Models\\Thing')->toContain('el núcleo no usa módulos');
 });
 
 it('REQ-CORE-908 · control positivo: también se ve en un fichero sin clase (routes.php) y en un `use` agrupado', function () {
