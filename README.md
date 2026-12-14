@@ -29,12 +29,13 @@ Laravel 13 (PHP 8.4) · Vue 3 + TypeScript + Vite · Tailwind + shadcn-vue · Po
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Visión, capas, aislamiento por organización, módulos y sus reglas de frontera, flujos y decisiones (ADR) |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Cómo se trabaja: ramas, commits, PR, tests, creación de módulos con `make:module` y comprobación de la documentación |
 | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por versión |
-| [`RUNBOOK.md`](RUNBOOK.md) | Procedimientos de operación: particiones anuales de auditoría y qué hacer si un comando de colas falla por no poder auditar (se amplía en el paso 0.11) |
-| `SECURITY.md`, `PRIVACY.md` y `docs/cumplimiento/` | Paso 0.11 (en curso): llegan en sus entregas |
+| [`RUNBOOK.md`](RUNBOOK.md) | Procedimientos de operación: particiones anuales de auditoría y qué hacer si un comando de colas falla por no poder auditar y los procedimientos ante una fuga sospechada, un secreto expuesto y las colas |
+| [`SECURITY.md`](SECURITY.md) | Cómo notificar una vulnerabilidad (canal privado) y resumen de controles |
+| `PRIVACY.md` y `docs/cumplimiento/` | Paso 0.11 (en curso): llegan en sus entregas |
 
 ## Seguridad
 
-Este repositorio es público. **No contiene ni contendrá datos reales, secretos ni información interna de ninguna empresa.** Para notificar una vulnerabilidad, usa *Private vulnerability reporting* (pestaña *Security* del repositorio), nunca un issue público.
+Este repositorio es público. **No contiene ni contendrá datos reales, secretos ni información interna de ninguna empresa.** Para notificar una vulnerabilidad, sigue [`SECURITY.md`](SECURITY.md): *Private vulnerability reporting* (pestaña *Security* del repositorio), nunca un issue público.
 
 ## Licencia
 

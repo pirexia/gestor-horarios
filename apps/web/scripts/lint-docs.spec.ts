@@ -106,12 +106,29 @@ describe('lint:docs · base', () => {
   })
 
   it('REQ-CORE-930: las reglas de documentos aún inexistentes no se activan con la lista por defecto', () => {
-    // Activos por defecto: README, SYSADMIN, CHANGELOG, RUNBOOK, ARCHITECTURE y CONTRIBUTING (entrega 2); siguen inactivos
-    // SECURITY, PRIVACY, el expediente y el ISMS hasta la entrega que los crea.
-    const readme = ['RUNBOOK.md', 'CHANGELOG.md', 'SYSADMIN.md', 'ARCHITECTURE.md', 'CONTRIBUTING.md'].map((t) => `[${t}](${t})`).join('\n')
-    const sin = { 'SECURITY.md': null, 'PRIVACY.md': null, 'docs/cumplimiento/README.md': null, 'README.md': readme }
+    // Activos por defecto: README, SYSADMIN, CHANGELOG, RUNBOOK, ARCHITECTURE, CONTRIBUTING y SECURITY (entregas 2 y 3); siguen
+    // inactivos PRIVACY, el expediente y el ISMS hasta la entrega que los crea.
+    const readme = ['RUNBOOK.md', 'CHANGELOG.md', 'SYSADMIN.md', 'ARCHITECTURE.md', 'CONTRIBUTING.md', 'SECURITY.md'].map((t) => `[${t}](${t})`).join('\n')
+    const sin = { 'PRIVACY.md': null, 'docs/cumplimiento/README.md': null, 'README.md': readme }
     const r = lintDocs({ root: fixture(sin), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
     expect(r.errors).toEqual([])
+  })
+
+  it('REQ-CORE-919 y 922: SECURITY.md y RUNBOOK.md están activos por defecto (D1, D3, D7 y D8) y su falta, sus apartados o el aviso de borrador rotos fallan', () => {
+    for (const doc of ['SECURITY.md', 'RUNBOOK.md']) {
+      expect(DEFAULT_ACTIVE.has(doc)).toBe(true)
+      expect(DEFAULT_ACTIVE.has(`${doc}#estructura`)).toBe(true)
+      const sinDoc = lintDocs({ root: fixture({ [doc]: null }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+      expect(has(sinDoc, 'D1', doc)).toBe(true)
+      const sinApartado = lintDocs({ root: fixture({ [doc]: `# Documento sin apartados\n\n${DRAFT_NOTICE}\n` }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+      expect(has(sinApartado, 'D7', doc)).toBe(true)
+    }
+    const security = (DOCS as Doc[]).find((d) => d.path === 'SECURITY.md') as Doc
+    expect(security.draft).toBe(true)
+    const sinAviso = lintDocs({ root: fixture({ 'SECURITY.md': body({ ...security, draft: false }) }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+    expect(has(sinAviso, 'D8', 'SECURITY.md')).toBe(true)
+    const sinEnlace = lintDocs({ root: fixture({ 'README.md': '[RUNBOOK.md](RUNBOOK.md)\n[CHANGELOG.md](CHANGELOG.md)\n[SYSADMIN.md](SYSADMIN.md)\n[ARCHITECTURE.md](ARCHITECTURE.md)\n[CONTRIBUTING.md](CONTRIBUTING.md)\n' }), active: DEFAULT_ACTIVE, privateTermsFile: undefined })
+    expect(has(sinEnlace, 'D3', 'SECURITY.md')).toBe(true)
   })
 
   it('REQ-CORE-915 y 918: ARCHITECTURE.md y CONTRIBUTING.md están activos por defecto (D1, D3 y D7) y su falta o sus apartados rotos fallan', () => {
