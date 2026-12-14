@@ -29,9 +29,10 @@ Laravel 13 (PHP 8.4) · Vue 3 + TypeScript + Vite · Tailwind + shadcn-vue · Po
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Visión, capas, aislamiento por organización, módulos y sus reglas de frontera, flujos y decisiones (ADR) |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Cómo se trabaja: ramas, commits, PR, tests, creación de módulos con `make:module` y comprobación de la documentación |
 | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por versión |
-| [`RUNBOOK.md`](RUNBOOK.md) | Procedimientos de operación: particiones anuales de auditoría y qué hacer si un comando de colas falla por no poder auditar y los procedimientos ante una fuga sospechada, un secreto expuesto y las colas |
+| [`RUNBOOK.md`](RUNBOOK.md) | Procedimientos de operación: particiones anuales de auditoría, comandos de colas que no pueden auditar y actuación ante una fuga sospechada, un secreto expuesto y las colas |
 | [`SECURITY.md`](SECURITY.md) | Cómo notificar una vulnerabilidad (canal privado) y resumen de controles |
-| `PRIVACY.md` y `docs/cumplimiento/` | Paso 0.11 (en curso): llegan en sus entregas |
+| [`PRIVACY.md`](PRIVACY.md) | Registro de actividades de tratamiento (RAT); borrador sin valor jurídico hasta la validación del DPO |
+| [`docs/cumplimiento/`](docs/cumplimiento/README.md) | Expediente de cumplimiento: matriz de normas, preguntas jurídicas abiertas e índice de evidencias (sin evidencias en Git) |
 
 ## Seguridad
 
