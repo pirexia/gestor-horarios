@@ -2,7 +2,7 @@
 
 > **Estado**: BORRADOR · Última revisión: 2026-12-14 (paso 0.11, entrega 4; REQ-CORE-920 y 921).
 >
-> BORRADOR · pendiente del DPO.
+> **BORRADOR SIN VALOR JURÍDICO** · Pendiente de validación del DPO (D-35).
 >
 > Ninguna lectura jurídica de este documento es asesoramiento legal. Todo lo marcado **[PVJ]** está *pendiente de validación jurídica* (plan §7). El aviso de borrador se retira solo cuando la validación del DPO quede registrada como evidencia en el [índice de evidencias](docs/cumplimiento/indice-evidencias.md).
 
