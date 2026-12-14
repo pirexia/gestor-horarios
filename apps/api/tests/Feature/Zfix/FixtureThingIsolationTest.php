@@ -10,7 +10,7 @@ use Tests\Support\OrganizationData;
 
 // Módulo ZFIX · REQ-CORE-906 · INV-001 · INV-003 · tabla zfix_things. Aislamiento entre organizaciones y auditoría de
 // la entidad `FixtureThing`, con PostgreSQL real como horarios_app (RLS) y datos sintéticos de «Organización Ficticia A» y
-// «Organización Ficticia B». Generado por `make:module` (stubs v1, spec 0.10). Cuando el módulo tenga endpoints,
+// «Organización Ficticia B». Generado por `make:module` (stubs v2, spec 0.10). Cuando el módulo tenga endpoints,
 // su especificación amplía el test a listado, detalle, edición, exportación y acciones masivas.
 
 beforeEach(function () {
@@ -30,6 +30,9 @@ it('REQ-CORE-906 · INV-001 · en el contexto de A el modelo no devuelve ni cuen
         ->and($foreignVisible)->toBeFalse();
 });
 
+// Límite: este caso solo es efectivo cuando el módulo concede `UPDATE` sobre la tabla; con los privilegios por defecto
+// (`SELECT` e `INSERT`) la base de datos rechaza el `UPDATE` por falta de privilegio y el caso pasa sin probar la RLS. La RLS la
+// demuestran los demás casos (lectura, recuento, resolución del `public_id` y auditoría por organización).
 it('REQ-CORE-906 · INV-001 · desde A no se modifica una fila de B (zfix_things)', function () {
     $updatedAt = fn () => inOrganization(OrganizationData::ORG_B, fn () => DB::table('zfix_things')->where('public_id', $this->foreign->public_id)->value('updated_at'));
     $before = $updatedAt();

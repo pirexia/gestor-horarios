@@ -14,7 +14,7 @@ use RuntimeException;
 final class StubRenderer
 {
     /** Versión de los *stubs*: sube cuando cambia lo que generan (y obliga a regenerar el *fixture* dorado). */
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     /**
      * @param  array<string, string>  $variables

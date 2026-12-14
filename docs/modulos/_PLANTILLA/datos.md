@@ -1,6 +1,8 @@
 # <MOD> · Modelo de datos
 
 ## Entidades
+Si la entidad inicial se generó con `make:module --entity`, la tabla trae `organization_id`, `public_id`, RLS y `created_at`/`updated_at` con `timestampTz` (privilegios `SELECT` e `INSERT`); el resto (columnas, `UPDATE` por columna, `deleted_at`, política de auditoría de cada columna) lo declara la especificación del módulo.
+
 Una tabla por entidad: campo, tipo, nulo, valor por defecto, descripción.
 
 ## Relaciones

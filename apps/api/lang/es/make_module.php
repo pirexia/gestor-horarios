@@ -24,6 +24,7 @@ return [
         'alias_exists' => 'El alias de auditoría «:alias» ya está registrado.',
         'timestamp_invalid' => '--timestamp «:timestamp» no es válido: formato AAAA_MM_DD_HHMMSS con una fecha y hora reales.',
         'destination_forbidden' => 'La opción --:option («:value») solo admite su valor por defecto o una ruta bajo tests/Fixtures/.',
+        'destination_mixed' => '--path, --lang-path y --tests-path se usan juntos: todos con su valor por defecto o todos bajo tests/Fixtures/.',
         'namespace_forbidden' => 'El espacio de nombres «:value» no es válido: solo App\\Modules o, con un destino de tests/Fixtures/, Tests\\Fixtures\\Modules.',
         'catalog_unavailable' => 'No se pudo comprobar el catálogo de tablas de la base de datos: :reason',
     ],

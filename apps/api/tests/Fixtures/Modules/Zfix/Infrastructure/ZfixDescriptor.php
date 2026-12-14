@@ -8,7 +8,7 @@ use App\Support\Modules\ModuleDescriptor;
 use App\Support\Modules\PermissionDeclaration;
 
 /**
- * Descriptor del módulo ZFIX (DEC-130). Generado por `make:module` (stubs v1, spec 0.10). No declara
+ * Descriptor del módulo ZFIX (DEC-130). Generado por `make:module` (stubs v2, spec 0.10). No declara
  * permisos: los añade la especificación del módulo, cada uno con sus ámbitos aplicables.
  */
 final readonly class ZfixDescriptor implements ModuleDescriptor

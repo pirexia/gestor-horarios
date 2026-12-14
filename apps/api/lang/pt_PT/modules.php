@@ -15,7 +15,7 @@ return [
     ],
     // Respostas dos alias provisórios de middleware de módulo (spec 0.10, DEC-131): negam sempre e não revelam dados.
     'denied' => [
-        'permission' => 'Não tem permissão para realizar esta ação.',
+        'permission' => 'Não é permitido realizar esta ação.',
         'module_disabled' => 'Este módulo não está disponível.',
     ],
 ];

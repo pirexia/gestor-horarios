@@ -35,6 +35,13 @@ Admin de organización, RRHH, Admin de branch, Gestor de equipo, Coordinador de 
 8. **Aprobaciones** (D-14): quien solicita no puede aprobar su propia solicitud, aunque tenga el permiso.
 9. **Super Admin de plataforma** no es un rol de organización: solo actúa desde el backoffice, con *break-glass* auditado.
 
+## Alias provisionales y regla de rutas (paso 0.10)
+
+- Los alias de *middleware* `permission:` y `module-enabled:` **existen pero deniegan siempre** (403 con cuerpo traducido y sin dato, fallo en cerrado; `App\Support\Modules\Http`): los sustituyen el 1.5 (`permission`, con los resolutores de ámbito) y el 1.1 (`module-enabled`). Una ruta de módulo no puede autorizarse antes; si el 1.1 necesita una, trae su autorización mínima o espera al 1.5.
+- **Regla de rutas** (REQ-CORE-907, `ModuleRoutesTest`): toda ruta de módulo lleva `permission:<modulo>.<recurso>.<accion>` con el prefijo del módulo dueño (el del fichero que la registra); si el módulo no es esencial, `module-enabled:<su código>` va **antes**; no se admite `withoutMiddleware`. Solo se exceptúan las rutas `api/_testing/*` de `TestingServiceProvider` (solo en `testing`) y la lista cerrada de públicas de `routes/api.php` (`health`).
+- Un módulo no puede importar `App\Http`, así que las rutas generadas usan el alias `organization` (no `ResolveOrganization`).
+- El generador no declara permisos. El **segmento de ámbito** de la clave lo valida el 1.5; hoy solo se comprueban el formato y el prefijo.
+
 ## Orden de comprobación al leer datos sensibles
 
 **Permiso → ámbito → cupo → fila `read` → datos.** `AuditRecorder::recordRead()` va después de permiso y ámbito (si no, un usuario sin derecho consumiría cupo y dejaría filas) y antes de tocar los atributos. Se deniega sin usuario y con el cupo superado (`429`). Detalle en la skill `auditoria`.

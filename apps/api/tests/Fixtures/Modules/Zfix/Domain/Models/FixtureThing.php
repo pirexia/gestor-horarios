@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 
 /**
  * Entidad `FixtureThing` (tabla `zfix_things`, alias de auditoría `zfix_thing`) del módulo ZFIX. Generada por
- * `make:module` (stubs v1, spec 0.10, DEC-134). La política de valores está vacía porque la tabla generada no
+ * `make:module` (stubs v2, spec 0.10, DEC-134). La política de valores está vacía porque la tabla generada no
  * tiene columnas sujetas a política: al añadir una columna, REQ-CORE-084 obliga a declarar la suya (`valor` u `oculto`).
  */
 final class FixtureThing extends OrganizationModel implements Auditable

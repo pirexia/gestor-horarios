@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| Rutas del módulo ZFIX (generado por `make:module`, stubs v1; spec 0.10)
+| Rutas del módulo ZFIX (generado por `make:module`, stubs v2; spec 0.10)
 |--------------------------------------------------------------------------
 |
 | Sin rutas todavía (DEC-131). Toda ruta lleva `->middleware('permission:zfix.<recurso>.<accion>')` (INV-002,

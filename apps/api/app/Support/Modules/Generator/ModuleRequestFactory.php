@@ -97,18 +97,26 @@ final class ModuleRequestFactory
     private function destinations(array $input, array &$errors): array
     {
         $paths = [];
+        $defaults = 0;
         foreach (['path' => self::DEFAULT_PATH, 'lang_path' => self::DEFAULT_LANG_PATH, 'tests_path' => self::DEFAULT_TESTS_PATH] as $option => $default) {
             $value = (string) $input[$option];
             $absolute = $this->normalize($value);
             $paths[$option] = $absolute ?? $this->basePath.'/'.$default;
 
             if ($value === $default) {
+                $defaults++;
+
                 continue;
             }
             $fixtures = $this->basePath.'/'.self::FIXTURES_PATH.'/';
             if ($absolute === null || ! str_starts_with($absolute.'/', $fixtures)) {
                 $errors[] = self::message('make_module.errors.destination_forbidden', ['option' => str_replace('_', '-', $option), 'value' => $value]);
             }
+        }
+
+        // Las tres rutas van juntas: todas las de por defecto o todas bajo tests/Fixtures, nunca una mezcla.
+        if ($defaults > 0 && $defaults < count($paths)) {
+            $errors[] = self::message('make_module.errors.destination_mixed');
         }
 
         // Ruta y espacio de nombres van emparejados: lo de la aplicación o lo de los *fixtures*, nunca mezclado.
