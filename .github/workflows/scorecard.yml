@@ -1,0 +1,35 @@
+# OpenSSF Scorecard (spec 0.12 §6.9, REQ-CORE-955). NO es un check requerido: informa, no bloquea.
+# Corre solo en la rama por defecto (develop) y cada semana. Sin PAT (plan §10: en CI solo GITHUB_TOKEN): la comprobación de
+# protección de ramas puede quedar sin evaluar; se acepta y se documenta.
+# ossf/scorecard-action es una acción de terceros nueva, admitida por DEC-166 (§6.12): no hay alternativa razonable, va fijada por
+# SHA y se usa solo en este workflow. publish_results: true es compatible porque el repositorio es público y el job tiene
+# id-token: write; la acción solo publica desde la rama por defecto y por eso este workflow nunca corre en pull_request.
+name: scorecard
+on:
+  push:
+    branches: [develop]
+  schedule:
+    - cron: "0 5 * * 1"
+permissions:
+  contents: read
+jobs:
+  scorecard:
+    name: OpenSSF Scorecard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: results.sarif
+          category: scorecard
