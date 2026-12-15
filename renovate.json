@@ -10,6 +10,11 @@
   },
   "vulnerabilityAlerts": { "schedule": ["at any time"], "labels": ["tipo:dependencias", "sev:alta"] },
   "packageRules": [
+    {
+      "description": "REQ-CORE-939 (DEC-167): FROM y COPY --from de los Containerfile con etiqueta y digest; Renovate mantiene el par. Las unidades Quadlet y compose se añaden con la entrega 4 del paso 0.12.",
+      "matchManagers": ["dockerfile"],
+      "pinDigests": true
+    },
     { "matchUpdateTypes": ["minor", "patch", "digest"], "groupName": "menores y parches", "groupSlug": "minor-patch" },
     { "matchUpdateTypes": ["major"], "groupName": null },
     {
