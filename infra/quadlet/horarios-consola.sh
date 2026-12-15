@@ -66,7 +66,7 @@ if [ -t 0 ] && [ -t 1 ]; then terminal=-it; fi
 exec podman run --rm $terminal \
     --network horarios-net \
     --security-opt no-new-privileges --cap-drop ALL \
-    --tmpfs /var/www/html/bootstrap/cache:rw,nosuid,nodev,uid=33,gid=33,mode=0700 \
+    --tmpfs /var/www/html/bootstrap/cache:rw,nosuid,nodev,mode=1777 \
     --env-file "$env_file" \
     -e APP_DEBUG=false -e LOG_CHANNEL=stderr \
     -e DB_CONNECTION=pgsql -e DB_HOST=horarios-postgres -e DB_PORT=5432 -e DB_DATABASE=horarios \

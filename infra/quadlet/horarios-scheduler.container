@@ -29,7 +29,7 @@ Secret=horarios-app-key,type=env,target=APP_KEY
 Secret=horarios-db-app,type=env,target=DB_PASSWORD
 Secret=horarios-db-platform,type=env,target=DB_PLATFORM_PASSWORD
 Secret=horarios-redis,type=env,target=REDIS_PASSWORD
-Tmpfs=/var/www/html/bootstrap/cache:rw,nosuid,nodev,uid=33,gid=33,mode=0700
+Tmpfs=/var/www/html/bootstrap/cache:rw,nosuid,nodev,mode=1777
 Exec=php artisan schedule:work
 HealthCmd=grep -qa schedule:work /proc/1/cmdline
 HealthInterval=30s
