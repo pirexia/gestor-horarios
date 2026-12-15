@@ -31,6 +31,10 @@ final class PostgresVersionGuard
         $app->make('events')->listen(
             [MigrationsStarted::class, NoPendingMigrations::class],
             static function (object $event) use ($app): void {
+                if (! DeploymentGuard::applies($app->environment())) {
+                    return;   // local y testing: ni siquiera se consulta la versión
+                }
+
                 $connection = $event instanceof MigrationsStarted && is_string($event->options['database'] ?? null)
                     ? $event->options['database']
                     : null;

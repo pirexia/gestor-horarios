@@ -83,6 +83,7 @@ const T17_SUPPORT_EXPECTED = [
     'app/Support/Database/OrganizationSchema.php',
     'app/Support/Database/PlatformConnectionForbidden.php',
     'app/Support/Database/PlatformConnectionGuard.php',
+    'app/Support/Database/PostgresServerVersion.php',
     'app/Support/Health/RedisPing.php',
     'app/Support/Organization/BelongsToOrganization.php',
     'app/Support/Organization/Cache/OrganizationCacheGuard.php',
