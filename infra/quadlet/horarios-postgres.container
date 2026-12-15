@@ -4,7 +4,9 @@
 # Los cuatro secretos de rol y el del superusuario llegan SOLO para que init-roles.sh se ejecute al inicializar el volumen
 # (matriz §6.4, «inicialización»); el servidor no los vuelve a usar. HORARIOS_DATABASES fijado: sin la base horarios_test (#28).
 # TLS: ssl=on con certificado en el volumen horarios-postgres-tls (lo crea y rellena el 0.13; sin él PostgreSQL NO arranca, en
-# cerrado: la API exige sslmode=require, OPEN-12-18 A). log_statement=none: nunca se registran sentencias (INV-008, REQ-CORE-950).
+# cerrado: la API exige sslmode=require, OPEN-12-18 A). log_statement=none: nunca se registran sentencias (INV-008, REQ-CORE-950). log_error_verbosity=terse (sin DETAIL, HINT, QUERY ni
+# CONTEXT, donde van valores de filas) y log_min_error_statement=panic (por omisión «error» registra la sentencia entera de cada error)
+# evitan que datos de salud o el motivo de una ausencia lleguen al log del servidor (INV-008); lo exige la regla P1.
 # 19.0 es la última publicada; la unidad de migraciones exige 19.1 en producción (D-43, REQ-CORE-933).
 # Antes de la primera arrancada: ./postgres/init-roles.sh (copia de infra/postgres/init-roles.sh) junto a las unidades.
 [Unit]
@@ -25,7 +27,7 @@ Secret=horarios-db-owner,type=env,target=HORARIOS_OWNER_PASSWORD
 Secret=horarios-db-app,type=env,target=HORARIOS_APP_PASSWORD
 Secret=horarios-db-platform,type=env,target=HORARIOS_PLATFORM_PASSWORD
 Secret=horarios-db-resolver,type=env,target=HORARIOS_RESOLVER_PASSWORD
-Exec=postgres -c ssl=on -c ssl_cert_file=/etc/horarios-tls/server.crt -c ssl_key_file=/etc/horarios-tls/server.key -c log_statement=none
+Exec=postgres -c ssl=on -c ssl_cert_file=/etc/horarios-tls/server.crt -c ssl_key_file=/etc/horarios-tls/server.key -c log_statement=none -c log_error_verbosity=terse -c log_min_error_statement=panic
 HealthCmd=pg_isready -U horarios -d horarios
 HealthInterval=5s
 HealthTimeout=3s

@@ -38,6 +38,14 @@ done
 
 [ -r "$unit" ] || { echo "horarios-consola.sh: no se encuentra $unit (instala las unidades primero)." >&2; exit 1; }
 [ -r "$env_file" ] || { echo "horarios-consola.sh: no se encuentra $env_file." >&2; exit 1; }
+# Barrera de entorno (M4): el fichero de entorno instalado no puede traer credenciales de roles privilegiados ni variables de cliente de
+# PostgreSQL (pisarían los roles de la conexión, REQ-CORE-932). Se comprueba ANTES de lanzar nada. Una línea comentada no cuenta.
+# Para las unidades migrate y roles-sync no hay barrera equivalente: Quadlet no ejecuta comprobaciones previas sin ExecStartPre (vetado
+# por quadlet-lint) y comparten el mismo fichero; las cubre quadlet-lint sobre la plantilla (Q7) y este guion, y las revisa el humo.
+if grep -Eq '^[[:space:]]*(export[[:space:]]+)?(DB_(OWNER|PLATFORM|RESOLVER)_|DB_UR[L]|PG|POSTGRES_)' "$env_file"; then
+    echo "horarios-consola.sh: $env_file contiene credenciales de rol de la base de datos o variables de cliente de PostgreSQL: llegan solo como secretos de Podman." >&2
+    exit 1
+fi
 image="$(sed -n 's/^Image=//p' "$unit" | head -n 1)"
 case "$image" in
     *@sha256:0000000000000000000000000000000000000000000000000000000000000000)

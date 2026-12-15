@@ -97,6 +97,25 @@ is_app_unit() {
     esac
 }
 
+# Usuario del proceso (User=) por unidad; vacío = el de la imagen.
+user_of() {
+    case "$1" in
+        horarios-redis) echo redis ;;
+        horarios-entrada) echo "65532:65532" ;;
+        *) echo "" ;;
+    esac
+}
+
+# Exec= fijo de las unidades cuya orden no cambia; vacío = no se comprueba aquí (PostgreSQL lo comprueba P1; migrate y roles-sync, REQ-CORE-948).
+exec_of() {
+    case "$1" in
+        horarios-worker) echo "php artisan queue:work --tries=3 --max-time=3600" ;;
+        horarios-scheduler) echo "php artisan schedule:work" ;;
+        horarios-redis) echo "sh /usr/local/bin/horarios-redis.sh serve" ;;
+        *) echo "" ;;
+    esac
+}
+
 has_health_notify() {
     case "$1" in
         horarios-api | horarios-web | horarios-postgres | horarios-redis | horarios-entrada) return 0 ;;
@@ -114,14 +133,69 @@ allowed_caps() {
 
 # --- Ayudas de lectura --------------------------------------------------------------------------------------------------------
 
-# Valor de una variable fijada en una unidad (Environment=NOMBRE=valor) o en la consola (-e NOMBRE=valor). Vacío si no existe.
-env_val() {
-    body "$1" | grep -oE "(^Environment=|[[:space:]]-e[[:space:]]+)$2=[^[:space:]\\\\]*" | sed "s/.*$2=//" | head -n 1 || true
+# Opciones de «podman run» de la consola, normalizadas a «opción<TAB>valor» (una por línea). Parseo tolerante: admite «--opt valor» y
+# «--opt=valor», varias opciones por línea y continuaciones con «\». Lo que no está en la LISTA BLANCA de las opciones que usa el guion
+# sale como «BAD<TAB>token»; el tramo posterior a la imagen sale como «TAIL<TAB>…» (debe ser «php artisan "$command" "$@"»).
+console_opts() {
+    body "$1" | sed -e ':a' -e '/\\$/N; s/\\\n[[:space:]]*/ /; ta' | grep -E '(^|[[:space:]])podman[[:space:]]+run([[:space:]]|$)' \
+        | sed 's/.*podman[[:space:]]\{1,\}run[[:space:]]*//' | awk '
+        function strip(s) { gsub(/^"|"$/, "", s); return s }
+        {
+            i = 1
+            while (i <= NF) {
+                t = $i
+                if (t == "--rm" || t == "$terminal") { i++; continue }
+                if (t ~ /^(--network|--security-opt|--cap-drop|--tmpfs|--env-file|--secret|--env)(=|$)/ || t == "-e") {
+                    opt = t
+                    if (index(t, "=") > 0) { opt = substr(t, 1, index(t, "=") - 1); val = substr(t, index(t, "=") + 1); i++ }
+                    else { val = $(i + 1); i += 2 }
+                    print opt "\t" strip(val)
+                    continue
+                }
+                if (strip(t) == "$image") {
+                    rest = ""
+                    for (j = i + 1; j <= NF; j++) rest = rest (j > i + 1 ? " " : "") $j
+                    print "TAIL\t" rest
+                    break
+                }
+                print "BAD\t" t
+                i++
+            }
+        }'
 }
 
-# Valores de una clave de unidad, uno por línea.
+# Pares NOMBRE=valor del entorno de una unidad (Environment=, varios por línea) o de la consola (-e/--env), uno por línea.
+env_tokens() {
+    case "$1" in
+        *.sh) console_opts "$1" | awk -F'\t' '$1 == "-e" || $1 == "--env" {print $2}' ;;
+        *) key_vals "$1" Environment | tr -s ' \t' '\n\n' ;;
+    esac
+}
+
+# Primera aparición del valor (M3: Podman usa la ÚLTIMA; por eso S1 exige además una sola aparición, ver env_count).
+env_val() {
+    env_tokens "$1" | sed -n "s/^$2=//p" | head -n 1
+}
+
+env_count() {
+    env_tokens "$1" | grep -c "^$2=" || true
+}
+
+# Valores de una clave de unidad, uno por línea (tolera espacios alrededor del «=», como systemd).
 key_vals() {
-    body "$1" | sed -n "s/^$2=//p"
+    body "$1" | sed -n "s/^[[:space:]]*$2[[:space:]]*=[[:space:]]*//p"
+}
+
+# Último valor de un ajuste de PostgreSQL en la línea Exec= («-c nombre=valor» o «--nombre=valor»); vacío si no se fija.
+pg_last() {
+    key_vals "$1" Exec | tr -s ' \t' '\n\n' | awk -v name="$2" '
+        { s = ""
+          if (prev == "-c") s = $0
+          else if ($0 ~ /^--/) s = substr($0, 3)
+          prev = $0
+          n = index(s, "=")
+          if (n > 0 && tolower(substr(s, 1, n - 1)) == name) v = substr(s, n + 1) }
+        END { print v }'
 }
 
 # ¿Hay una IP literal (IPv4 o IPv6) en las líneas útiles? (Q2)
@@ -197,8 +271,20 @@ check_unit() {
             *,Z, | *,z,) ;;
             *) err Q5 "$label: Volume=$volume sin :Z (o :z justificado) para SELinux." ;;
         esac
+        # Lista blanca de orígenes (M1): solo un volumen con nombre «horarios-*» o una ruta relativa «./…» (junto a las unidades).
+        # Cualquier origen que empiece por «/» o «%» (/run, /var/run, %t/podman, /, especificadores de systemd) o suba con «..» se rechaza.
+        source="${volume%%:*}"
+        case "$source" in
+            horarios-*)
+                if ! printf '%s' "$source" | grep -Eq '^horarios-[A-Za-z0-9_.-]+$'; then err Q5 "$label: Volume=$volume: nombre de volumen no admitido."; fi
+                ;;
+            ./*)
+                if printf '%s' "$source" | grep -Eq '(^|/)\.\.(/|$)'; then err Q5 "$label: Volume=$volume sube de directorio con «..»."; fi
+                ;;
+            *) err Q5 "$label: Volume=$volume: origen fuera de la lista blanca (solo volúmenes «horarios-*» y rutas «./…»; nada que empiece por «/» o «%»)." ;;
+        esac
         case "$volume" in
-            *.sock* | /run/* | /var/run/*) err Q5 "$label: Volume=$volume apunta a un socket o a /run (prohibido el socket de Podman)." ;;
+            *.sock*) err Q5 "$label: Volume=$volume apunta a un socket (prohibido el socket de Podman)." ;;
         esac
         case "$volume" in
             *.volume:*) err Q3 "$label: Volume=$volume referencia una unidad .volume (se usa el volumen por nombre)." ;;
@@ -210,8 +296,16 @@ check_unit() {
         fi
     done
     IFS="$old_ifs"
-    if body "$file" | grep -Eq '^(Privileged|PodmanArgs|SecurityLabelDisable|SecurityLabelType|AddDevice|Mount|Pod|UserNS|PidsLimit)=|^Network=host|^Network=.*\.network'; then
-        err Q5 "$label: usa una clave que desactiva el aislamiento o la red por nombre (Privileged, PodmanArgs, SecurityLabel*, Mount, UserNS, Network=host…)."
+    if body "$file" | grep -Eq '^[[:space:]]*(Privileged|PodmanArgs|GlobalArgs|SeccompProfile|Sysctl|Unmask|ExecStartPre|SecurityLabelDisable|SecurityLabelType|AddDevice|Mount|Pod|UserNS|PidsLimit)[[:space:]]*=|^[[:space:]]*Network[[:space:]]*=([[:space:]]*host|.*\.network)'; then
+        err Q5 "$label: usa una clave que desactiva el aislamiento o la red por nombre (Privileged, PodmanArgs, GlobalArgs, SeccompProfile, Sysctl, Unmask, ExecStartPre, SecurityLabel*, Mount, UserNS, Network=host…)."
+    fi
+    # User= y Exec=: cada unidad lleva solo los suyos (un usuario o una orden distintos cambian lo que se ejecuta y con qué identidad).
+    user_got="$(key_vals "$file" User | tr '\n' ' ' | sed 's/ $//')"
+    if [ "$user_got" != "$(user_of "$unit")" ]; then err Q5 "$label: User=«$user_got» distinto del esperado «$(user_of "$unit")» (nunca root ni uno de más)."; fi
+    exec_want="$(exec_of "$unit")"
+    if [ -n "$exec_want" ]; then
+        exec_got="$(key_vals "$file" Exec)"
+        if [ "$exec_got" != "$exec_want" ]; then err Q5 "$label: Exec=«$exec_got» distinto del esperado «$exec_want» (una sola línea)."; fi
     fi
     if key_vals "$file" PublishPort | grep -q . && [ "$unit" != horarios-entrada ]; then
         err P1 "$label: PublishPort= solo en el punto de entrada (PostgreSQL, Redis y la API no se publican al host)."
@@ -238,13 +332,14 @@ check_unit() {
         target="$(printf '%s' "$line" | sed -n 's/.*target=\([^,]*\).*/\1/p')"
         want="$(target_of "$unit" "$name")"
         if [ "$target" != "$want" ]; then err Q7 "$label: el secreto $name debe llegar como «$want» (llega como «$target»)."; fi
+        secret_type="$(printf '%s' "$line" | sed -n 's/.*type=\([^,]*\).*/\1/p')"
+        if [ -n "$want" ] && [ "$secret_type" != env ]; then err Q7 "$label: el secreto $name debe ser type=env (es «$secret_type»)."; fi
     done
     IFS="$old_ifs"
     check_forbidden_credentials "$file" "$label" "$unit"
 
     # Q8 · ningún valor de secreto en Environment=.
-    for pair in $(key_vals "$file" Environment | tr ' ' '\037'); do
-        pair="$(printf '%s' "$pair" | tr '\037' ' ')"
+    for pair in $(env_tokens "$file"); do
         check_env_pair "$label" "$pair"
     done
 
@@ -264,7 +359,8 @@ check_unit() {
         if ! key_vals "$file" Tmpfs | grep -q '^/var/www/html/bootstrap/cache:'; then
             err C1 "$label: falta Tmpfs=/var/www/html/bootstrap/cache (las cachés de optimize, con valores de entorno, no van a disco ni a la imagen)."
         fi
-        if ! key_vals "$file" EnvironmentFile | grep -Fxq entorno/aplicacion.env; then err Q8 "$label: falta EnvironmentFile=entorno/aplicacion.env."; fi
+        # Exactamente un EnvironmentFile (M3): un segundo fichero de entorno podría pisar valores fijos o traer credenciales.
+        if [ "$(key_vals "$file" EnvironmentFile)" != entorno/aplicacion.env ]; then err Q8 "$label: debe haber exactamente un EnvironmentFile=entorno/aplicacion.env."; fi
     fi
 }
 
@@ -339,8 +435,10 @@ check_app_fixed() {
         want="${pair##*:}"
         got="$(env_val "$file" "$name")"
         if [ "$got" != "$want" ]; then err S1 "$label: $name debe fijarse a «$want» (vale «$got»)."; fi
+        if [ "$(env_count "$file" "$name")" -gt 1 ]; then err S1 "$label: $name aparece más de una vez (Podman usa la última; una sola aparición)."; fi
     done
     sslmode="$(env_val "$file" DB_SSLMODE)"
+    if [ "$(env_count "$file" DB_SSLMODE)" -gt 1 ]; then err S1 "$label: DB_SSLMODE aparece más de una vez (una sola aparición)."; fi
     case "$sslmode" in
         require | verify-ca | verify-full) ;;
         *) err S1 "$label: DB_SSLMODE debe ser require, verify-ca o verify-full (vale «$sslmode»; OPEN-12-18 A)." ;;
@@ -358,18 +456,25 @@ check_postgres() {
     if body "$file" | grep -q 'horarios_test'; then err P1 "$label: menciona horarios_test (la base de despliegue es solo la de la aplicación)."; fi
     if [ "$databases" != "$main_db" ]; then err P1 "$label: HORARIOS_DATABASES («$databases») debe ser exactamente POSTGRES_DB («$main_db»)."; fi
     exec_line="$(key_vals "$file" Exec)"
-    case " $exec_line " in
-        *" log_statement=none "*) ;;
-        *) err P1 "$label: Exec= debe llevar -c log_statement=none (nunca ddl, mod ni all)." ;;
-    esac
+    if [ "$(key_vals "$file" Exec | wc -l)" -ne 1 ]; then err P1 "$label: debe tener exactamente una línea Exec=."; fi
+    # Ajustes de PostgreSQL: se comprueba el ÚLTIMO valor de cada uno (el servidor aplica el último «-c»), no la primera aparición.
+    # INV-008: que el texto de las sentencias (con datos de salud o el motivo de una ausencia) no llegue al log del servidor.
+    #   log_statement=none                  ninguna sentencia se registra de forma rutinaria.
+    #   log_error_verbosity=terse           sin DETAIL, HINT, QUERY ni CONTEXT (ahí van valores de filas y parámetros).
+    #   log_min_error_statement=panic|fatal por omisión es «error» y registra la sentencia COMPLETA de cada error; solo panic o fatal la
+    #                                       dejan fuera (fatal/panic casi nunca ocurren en una sentencia). Exigirlo fijado es necesario.
+    #   log_min_duration_statement, log_duration, ssl=off: prohibidos (los dos primeros registran sentencias o su traza; ssl=off rompe OPEN-12-18 A).
+    if [ "$(pg_last "$file" log_statement)" != none ]; then err P1 "$label: Exec= debe llevar -c log_statement=none como último valor (nunca ddl, mod ni all)."; fi
     if printf '%s' "$exec_line" | grep -Eq 'log_statement=(all|ddl|mod)'; then err P1 "$label: log_statement admite sentencias (all, ddl o mod)."; fi
-    case " $exec_line " in
-        *" ssl=on "*) ;;
-        *) err P1 "$label: Exec= debe llevar -c ssl=on (la API exige sslmode=require, OPEN-12-18 A)." ;;
+    if [ "$(pg_last "$file" ssl)" != on ]; then err P1 "$label: Exec= debe terminar con -c ssl=on (la API exige sslmode=require, OPEN-12-18 A; sin ssl=off posterior)."; fi
+    if [ "$(pg_last "$file" log_error_verbosity)" != terse ]; then err P1 "$label: Exec= debe llevar -c log_error_verbosity=terse (INV-008: sin DETAIL, HINT, QUERY ni CONTEXT en el log)."; fi
+    case "$(pg_last "$file" log_min_error_statement)" in
+        panic | fatal) ;;
+        *) err P1 "$label: Exec= debe fijar -c log_min_error_statement=panic (o fatal): por omisión el log lleva el texto de la sentencia de cada error (INV-008)." ;;
     esac
-    case "$exec_line" in
-        *log_statement=none*) ;;
-    esac
+    for forbidden in log_min_duration_statement log_duration; do
+        if [ -n "$(pg_last "$file" "$forbidden")" ]; then err P1 "$label: Exec= fija $forbidden (registra sentencias o su traza; INV-008)."; fi
+    done
 }
 
 check_redis() {
@@ -388,35 +493,71 @@ check_redis() {
 }
 
 # Consola de plataforma (OPEN-12-11 A, REQ-CORE-949): un guion, no una unidad.
+# El «podman run» se analiza con una LISTA BLANCA de opciones (console_opts): lo que no usa el guion (--cap-add, --pid, --ipc, --device,
+# --user, -v, --volume…) se rechaza, y cada opción admitida tiene un valor exacto. --secret se interpreta con «=» o con espacio.
 check_consola() {
     file="$1/horarios-consola.sh"
     [ -f "$file" ] || return 0
     label=horarios-consola.sh
     unit=horarios-consola
     check_common_file "$file" "$label"
-    actual="$(body "$file" | sed -n 's/.*--secret[[:space:]]\{1,\}\([^[:space:]\\]*\).*/\1/p' | sed 's/,.*//' | sort -u | tr '\n' ' ' | sed 's/ $//')"
-    expected="$(secrets_of "$unit" | tr ' ' '\n' | sort -u | tr '\n' ' ' | sed 's/ $//')"
-    if [ "$actual" != "$expected" ]; then err Q7 "$label: secretos [$actual] distintos de la matriz [$expected]."; fi
+    opts="$(console_opts "$file")"
+    if [ "$(printf '%s\n' "$opts" | grep -c .)" -eq 0 ]; then err Q5 "$label: no se encuentra «podman run» analizable."; fi
+    if [ "$(body "$file" | grep -Ec '(^|[[:space:]])podman[[:space:]]+run([[:space:]]|$)')" -ne 1 ]; then err Q5 "$label: debe haber exactamente un «podman run»."; fi
     old_ifs="$IFS"
     IFS='
 '
-    for line in $(body "$file" | sed -n 's/.*--secret[[:space:]]\{1,\}\([^[:space:]\\]*\).*/\1/p'); do
+    for line in $(printf '%s\n' "$opts" | grep '^BAD'); do
+        err Q5 "$label: opción de «podman run» fuera de la lista blanca: «${line#BAD	}» (privilegios, dispositivos, espacios de nombres, volúmenes o usuario; prohibido)."
+    done
+    tail_got="$(printf '%s\n' "$opts" | sed -n 's/^TAIL	//p')"
+    if [ "$tail_got" != 'php artisan "$command" "$@"' ]; then err Q5 "$label: tras la imagen solo puede ir «php artisan \"\$command\" \"\$@\"» (va «$tail_got»)."; fi
+    # Secretos: nombre, type y target exactos (una por opción; «--secret x» o «--secret=x»).
+    secrets_list="$(printf '%s\n' "$opts" | sed -n 's/^--secret	//p')"
+    actual="$(printf '%s\n' "$secrets_list" | sed 's/,.*//' | grep . | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    expected="$(secrets_of "$unit" | tr ' ' '\n' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    if [ "$actual" != "$expected" ]; then err Q7 "$label: secretos [$actual] distintos de la matriz [$expected]."; fi
+    for line in $secrets_list; do
         name="${line%%,*}"
         target="$(printf '%s' "$line" | sed -n 's/.*target=\([^,]*\).*/\1/p')"
+        secret_type="$(printf '%s' "$line" | sed -n 's/.*type=\([^,]*\).*/\1/p')"
         want="$(target_of "$unit" "$name")"
         if [ "$target" != "$want" ]; then err Q7 "$label: el secreto $name debe llegar como «$want» (llega como «$target»)."; fi
+        if [ "$secret_type" != env ]; then err Q7 "$label: el secreto $name debe ser type=env (es «$secret_type»)."; fi
     done
     IFS="$old_ifs"
     check_forbidden_credentials "$file" "$label" "$unit"
-    if ! body "$file" | grep -Eq -- '--network[[:space:]]+horarios-net([[:space:]]|$)'; then err Q3 "$label: debe usar --network horarios-net (por nombre)."; fi
-    if body "$file" | grep -Eq -- '--privileged|--net(work)?[= ]host|label[=:]disable|--userns[= ]host|[[:space:]]-v[[:space:]]|--volume|--mount|\.sock'; then
-        err Q5 "$label: usa privilegios, red del host, volúmenes o un socket (prohibido)."
+    # Valores exactos de las demás opciones.
+    if [ "$(printf '%s\n' "$opts" | grep -c '^--network	horarios-net$')" -ne 1 ] || [ "$(printf '%s\n' "$opts" | grep -c '^--network	')" -ne 1 ]; then
+        err Q3 "$label: debe usar exactamente un --network horarios-net (por nombre)."
     fi
-    if ! body "$file" | grep -Eq -- '--security-opt[[:space:]]+no-new-privileges'; then err H1 "$label: falta --security-opt no-new-privileges."; fi
-    if ! body "$file" | grep -Eq -- '--cap-drop[[:space:]]+ALL'; then err H1 "$label: falta --cap-drop ALL."; fi
-    if ! body "$file" | grep -Eq -- '--tmpfs[[:space:]]+/var/www/html/bootstrap/cache:'; then err C1 "$label: falta --tmpfs /var/www/html/bootstrap/cache."; fi
+    if [ "$(printf '%s\n' "$opts" | grep -c '^--security-opt	no-new-privileges$')" -ne 1 ] || [ "$(printf '%s\n' "$opts" | grep -c '^--security-opt	')" -ne 1 ]; then
+        err H1 "$label: --security-opt solo puede ser no-new-privileges (nada de seccomp=unconfined, label=disable…) y debe estar."
+    fi
+    if [ "$(printf '%s\n' "$opts" | grep -c '^--cap-drop	ALL$')" -ne 1 ] || [ "$(printf '%s\n' "$opts" | grep -c '^--cap-drop	')" -ne 1 ]; then
+        err H1 "$label: debe llevar exactamente un --cap-drop ALL."
+    fi
+    if [ "$(printf '%s\n' "$opts" | grep -c '^--tmpfs	/var/www/html/bootstrap/cache:')" -ne 1 ] || [ "$(printf '%s\n' "$opts" | grep -c '^--tmpfs	')" -ne 1 ]; then
+        err C1 "$label: debe llevar exactamente un --tmpfs /var/www/html/bootstrap/cache."
+    fi
+    if [ "$(printf '%s\n' "$opts" | grep -c '^--env-file	"\{0,1\}\$env_file"\{0,1\}$')" -ne 1 ] || [ "$(printf '%s\n' "$opts" | grep -c '^--env-file	')" -ne 1 ]; then
+        err S1 "$label: debe haber exactamente un --env-file \"\$env_file\" (un segundo fichero podría pisar valores fijos)."
+    fi
+    for pair in $(env_tokens "$file"); do
+        check_env_pair "$label" "$pair"
+    done
     check_app_fixed "$file" "$label"
-    if ! body "$file" | grep -Eq -- '--rm([[:space:]]|$)'; then err Q5 "$label: el contenedor de la consola debe ser efímero (--rm)."; fi
+    if ! body "$file" | grep -Eq -- '(^|[[:space:]])--rm([[:space:]]|$)'; then err Q5 "$label: el contenedor de la consola debe ser efímero (--rm)."; fi
+    if body "$file" | grep -Eq -- '\.sock'; then err Q5 "$label: menciona un socket (prohibido el socket de Podman)."; fi
+    # M4 · barrera del entorno instalado: el guion rechaza, antes de lanzar nada, un fichero con credenciales de rol o variables de cliente.
+    guard='DB_(OWNER|PLATFORM|RESOLVER)_|DB_UR[L]|PG|POSTGRES_'
+    guard_line="$(body "$file" | grep -nF -- "$guard" | head -n 1 | cut -d: -f1)"
+    run_line="$(body "$file" | grep -nE '(^|[[:space:]])podman[[:space:]]+run([[:space:]]|$)' | head -n 1 | cut -d: -f1)"
+    if [ -z "$guard_line" ] || [ -z "$run_line" ] || [ "$guard_line" -ge "$run_line" ]; then
+        err Q7 "$label: falta, antes del «podman run», la barrera que rechaza un fichero de entorno con credenciales de rol, DB_URL, PG* o POSTGRES_* (M4)."
+    elif ! body "$file" | sed -n "$((guard_line + 1)),$((guard_line + 3))p" | grep -Eq '^[[:space:]]*exit[[:space:]]+[1-9]'; then
+        err Q7 "$label: la barrera del fichero de entorno no termina con exit (M4)."
+    fi
 }
 
 check_env_templates() {
@@ -431,6 +572,11 @@ check_env_templates() {
                 *)
                     err Q8 "$label: línea que no es NOMBRE=<marcador>: «$line»."
                     continue
+                    ;;
+            esac
+            case "${line%%=*}" in
+                DB_OWNER_* | DB_PLATFORM_* | DB_RESOLVER_* | DB_URL | PG* | POSTGRES_*)
+                    err Q7 "$label: ${line%%=*} no puede estar en el fichero de entorno (las credenciales de rol llegan como secretos; REQ-CORE-932)."
                     ;;
             esac
             value="${line#*=}"
@@ -690,6 +836,62 @@ control() {
     expect_red INV "falta la unidad del worker" rm "$q/horarios-worker.container"
     expect_red INV "falta la configuración de Traefik" rm "$q/traefik/dinamico.yml"
     expect_red INV "falta la consola de plataforma" rm "$q/horarios-consola.sh"
+
+    # M1 · lista blanca de orígenes de volumen.
+    expect_red Q5 "volumen /run:/r:Z" add_after horarios-web.container '^Image=' 'Volume=/run:/r:Z'
+    expect_red Q5 "volumen /var/run:/r:Z" add_after horarios-web.container '^Image=' 'Volume=/var/run:/r:Z'
+    expect_red Q5 "volumen %t/podman:/p:Z" add_after horarios-web.container '^Image=' 'Volume=%t/podman:/p:Z'
+    expect_red Q5 "volumen raíz /:/h:Z" add_after horarios-web.container '^Image=' 'Volume=/:/h:Z'
+    expect_red Q5 "volumen relativo que sube con .." add_after horarios-web.container '^Image=' 'Volume=./../x:/x:Z'
+    expect_red Q5 "volumen que no es horarios-*" add_after horarios-web.container '^Image=' 'Volume=otro-volumen:/x:Z'
+    # M2 · consola: lista blanca de opciones de «podman run», --secret tolerante y comprobado.
+    expect_red Q5 "consola con --cap-add ALL" sub horarios-consola.sh 's#--cap-drop ALL#--cap-drop ALL --cap-add ALL#'
+    expect_red Q5 "consola con --pid=host" add_after horarios-consola.sh '--network horarios-net' '    --pid=host \'
+    expect_red Q5 "consola con --ipc=host" add_after horarios-consola.sh '--network horarios-net' '    --ipc=host \'
+    expect_red Q5 "consola con --device" add_after horarios-consola.sh '--network horarios-net' '    --device /dev/kmsg \'
+    expect_red Q5 "consola con --user 0" add_after horarios-consola.sh '--network horarios-net' '    --user 0 \'
+    expect_red Q5 "consola con -v/run:/r sin espacio" add_after horarios-consola.sh '--network horarios-net' '    -v/run:/r \'
+    expect_red H1 "consola con seccomp=unconfined" sub horarios-consola.sh 's#--security-opt no-new-privileges#--security-opt no-new-privileges --security-opt seccomp=unconfined#'
+    expect_red Q7 "consola con --secret= (owner con destino FOO)" add_after horarios-consola.sh '--secret horarios-app-key' '    --secret=horarios-db-owner,type=env,target=FOO \'
+    expect_red Q7 "consola con dos --secret en una línea" sub horarios-consola.sh 's#--secret horarios-app-key,type=env,target=APP_KEY#--secret horarios-app-key,type=env,target=APP_KEY --secret=horarios-db-owner,type=env,target=DB_OWNER_PASSWORD#'
+    expect_red Q7 "consola con un secreto que no es type=env" sub horarios-consola.sh 's#horarios-db-resolver,type=env,#horarios-db-resolver,type=mount,#'
+    expect_red Q7 "consola con un secreto cuyo destino cambia" sub horarios-consola.sh 's#target=DB_PLATFORM_PASSWORD#target=DB_PASSWORD#'
+    expect_red Q5 "consola con una orden distinta tras la imagen" sub horarios-consola.sh 's#php artisan "$command" "$@"#sh -c "$command"#'
+    expect_red Q3 "consola con --network host" sub horarios-consola.sh 's#--network horarios-net#--network=host#'
+    expect_red S1 "consola con APP_DEBUG duplicado" sub horarios-consola.sh 's#-e APP_DEBUG=false#-e APP_DEBUG=false -e APP_DEBUG=true#'
+    expect_red S1 "consola con un segundo --env-file" sub horarios-consola.sh 's#--env-file "$env_file"#--env-file "$env_file" --env-file /tmp/otro.env#'
+    # M4 · barrera del fichero de entorno instalado.
+    expect_red Q7 "consola sin la barrera del fichero de entorno" sub horarios-consola.sh 's#DB_UR\[L\]#DB_X#'
+    expect_red Q7 "consola cuya barrera no termina" sub horarios-consola.sh 's#^    exit 1$#    true#'
+    expect_red Q7 "DB_OWNER_PASSWORD en la plantilla del entorno" sh -c "printf 'DB_OWNER_PASSWORD=<valor>\n' >> \"$q/entorno/aplicacion.env.example\""
+    expect_red Q7 "POSTGRES_PASSWORD en la plantilla del entorno" sh -c "printf 'POSTGRES_PASSWORD=<valor>\n' >> \"$q/entorno/aplicacion.env.example\""
+    # M3 · valores fijos: una sola aparición, un solo EnvironmentFile, varios pares por línea.
+    expect_red S1 "APP_DEBUG duplicado en la API" add_after horarios-api.container '^Environment=APP_DEBUG=false' 'Environment=APP_DEBUG=true'
+    expect_red S1 "APP_DEBUG verdadero tras un par en la misma línea" sub horarios-worker.container 's#^Environment=APP_DEBUG=false#Environment=APP_DEBUG=false OTRA=1 APP_DEBUG=true#'
+    expect_red S1 "DB_SSLMODE duplicado" add_after horarios-scheduler.container '^Environment=DB_SSLMODE=require' 'Environment=DB_SSLMODE=prefer'
+    expect_red Q8 "segundo EnvironmentFile" add_after horarios-api.container '^EnvironmentFile=' 'EnvironmentFile=entorno/otro.env'
+    expect_red Q8 "contraseña con valor en un segundo par de la línea" sub horarios-worker.container 's#^Environment=APP_DEBUG=false#Environment=APP_DEBUG=false DB_PASSWORD=sintetico-no-real#'
+    # M5 · PostgreSQL: el texto de las sentencias no llega al log (INV-008).
+    expect_red P1 "sin log_error_verbosity=terse" sub horarios-postgres.container 's# -c log_error_verbosity=terse##'
+    expect_red P1 "log_error_verbosity=verbose al final" sub horarios-postgres.container 's#-c log_min_error_statement=panic#-c log_min_error_statement=panic -c log_error_verbosity=verbose#'
+    expect_red P1 "sin log_min_error_statement" sub horarios-postgres.container 's# -c log_min_error_statement=panic##'
+    expect_red P1 "log_min_error_statement=error" sub horarios-postgres.container 's#log_min_error_statement=panic#log_min_error_statement=error#'
+    expect_red P1 "log_min_duration_statement" sub horarios-postgres.container 's#-c log_statement=none#-c log_statement=none -c log_min_duration_statement=0#'
+    expect_red P1 "log_duration=on" sub horarios-postgres.container 's#-c log_statement=none#-c log_statement=none -c log_duration=on#'
+    expect_red P1 "ssl=off posterior a ssl=on" sub horarios-postgres.container 's#-c log_statement=none#-c log_statement=none -c ssl=off#'
+    expect_red P1 "log_statement=all posterior a none" sub horarios-postgres.container 's#-c log_statement=none#-c log_statement=none -c log_statement=all#'
+    # Claves vetadas, User= y Exec= de las unidades.
+    expect_red Q5 "GlobalArgs=" add_after horarios-web.container '^Image=' 'GlobalArgs=--log-level=debug'
+    expect_red Q5 "SeccompProfile=" add_after horarios-web.container '^Image=' 'SeccompProfile=unconfined'
+    expect_red Q5 "Sysctl=" add_after horarios-web.container '^Image=' 'Sysctl=net.ipv4.ip_forward=1'
+    expect_red Q5 "Unmask=" add_after horarios-web.container '^Image=' 'Unmask=ALL'
+    expect_red Q5 "ExecStartPre=" add_after horarios-web.container '^Image=' 'ExecStartPre=/bin/true'
+    expect_red Q5 "User=root en la API" add_after horarios-api.container '^Image=' 'User=0'
+    expect_red Q5 "User= de Redis cambiado" sub horarios-redis.container 's#^User=redis#User=root#'
+    expect_red Q5 "Exec= del worker cambiado" sub horarios-worker.container 's#queue:work#tinker#'
+    expect_red Q5 "Exec= del planificador cambiado" sub horarios-scheduler.container 's#schedule:work#queue:work#'
+    expect_red Q5 "Exec= de Redis cambiado" sub horarios-redis.container 's#horarios-redis.sh serve#horarios-redis.sh health#'
+    expect_red Q7 "secreto del worker que no es type=env" sub horarios-worker.container 's#^Secret=horarios-db-app,type=env#Secret=horarios-db-app,type=mount#'
 
     # --release: el marcador de digest y <propietario> solo valen en el repositorio.
     fresh

@@ -1,4 +1,4 @@
-// El control positivo completo (`quadlet-lint.sh control`, ~60 sabotajes, ~1 min) corre en el job «Quadlet (validación)» de
+// El control positivo completo (`quadlet-lint.sh control`, ~150 sabotajes, ~2,5 min) corre en el job «Quadlet (validación)» de
 // quadlet-lint.yml; aquí van los sabotajes por regla, de forma independiente, para que el job requerido de la web los vea.
 // REQ-CORE-945 (inventario de unidades), REQ-CORE-946 (red y dependencias), REQ-CORE-947 (secretos por unidad), REQ-CORE-948
 // (unidades de un solo uso), REQ-CORE-949 (consola de plataforma), REQ-CORE-950 (PostgreSQL y Redis) y REQ-CORE-951 (`quadlet-lint`
@@ -278,6 +278,139 @@ describe('endurecimiento, PostgreSQL, Redis y cachés (OPEN-12-15 A; REQ-CORE-93
   })
 })
 
+describe('revisión de seguridad: volúmenes, consola, entorno y PostgreSQL (REQ-CORE-947, 949 y 950; INV-008)', () => {
+  const sub = (from: string | RegExp, to: string) => (t: string) => t.replace(from, to)
+  /** Sustituye solo dentro de la línea Exec= (los comentarios de las unidades repiten esas cadenas). */
+  const inExec = (from: string, to: string) => (t: string) => t.replace(/^Exec=.*$/m, (line) => line.replace(from, to))
+  const each = (cases: [string, (t: string) => string][], rule: string) => {
+    for (const [file, fn] of cases) {
+      const dir = copy()
+      edit(dir, file, fn)
+      redOn(dir, rule)
+    }
+  }
+
+  it('REQ-CORE-946 · M1 Q5: solo volúmenes «horarios-*» y rutas «./…»; nada que empiece por «/» o «%»', () => {
+    const volumes = ['/run:/r:Z', '/var/run:/r:Z', '%t/podman:/p:Z', '/:/h:Z', './../x:/x:Z', 'otro-volumen:/x:Z']
+    each(volumes.map((v): [string, (t: string) => string] => ['horarios-web.container', addAfter(/^Image=.*$/m, `Volume=${v}`)]), 'Q5')
+  })
+
+  it('REQ-CORE-949 · M2 Q5/H1: la consola solo admite las opciones de podman run que usa (lista blanca)', () => {
+    const consoleFile = 'horarios-consola.sh'
+    each(
+      [
+        [consoleFile, sub('--cap-drop ALL', '--cap-drop ALL --cap-add ALL')],
+        [consoleFile, addAfter(/--network horarios-net/, '    --pid=host \\')],
+        [consoleFile, addAfter(/--network horarios-net/, '    --ipc=host \\')],
+        [consoleFile, addAfter(/--network horarios-net/, '    --device /dev/kmsg \\')],
+        [consoleFile, addAfter(/--network horarios-net/, '    --user 0 \\')],
+        [consoleFile, addAfter(/--network horarios-net/, '    -v/run:/r \\')],
+        [consoleFile, sub('php artisan "$command" "$@"', 'sh -c "$command"')],
+      ],
+      'Q5',
+    )
+    each([[consoleFile, sub('--security-opt no-new-privileges', '--security-opt no-new-privileges --security-opt seccomp=unconfined')]], 'H1')
+    each([[consoleFile, sub('--network horarios-net', '--network=host')]], 'Q3')
+  })
+
+  it('REQ-CORE-949 · M2 Q7: --secret con «=», dos en una línea, tipo o destino cambiados', () => {
+    const consoleFile = 'horarios-consola.sh'
+    each(
+      [
+        [consoleFile, addAfter(/--secret horarios-app-key.*$/m, '    --secret=horarios-db-owner,type=env,target=FOO \\')],
+        [consoleFile, sub('--secret horarios-app-key,type=env,target=APP_KEY', '--secret horarios-app-key,type=env,target=APP_KEY --secret=horarios-db-owner,type=env,target=DB_OWNER_PASSWORD')],
+        [consoleFile, sub('horarios-db-resolver,type=env,', 'horarios-db-resolver,type=mount,')],
+        [consoleFile, sub('target=DB_PLATFORM_PASSWORD', 'target=DB_PASSWORD')],
+      ],
+      'Q7',
+    )
+  })
+
+  it('REQ-CORE-949 · M3 S1: la consola exige una sola aparición de cada valor fijo y un solo --env-file', () => {
+    each(
+      [
+        ['horarios-consola.sh', sub('-e APP_DEBUG=false', '-e APP_DEBUG=false -e APP_DEBUG=true')],
+        ['horarios-consola.sh', sub('--env-file "$env_file"', '--env-file "$env_file" --env-file /tmp/otro.env')],
+      ],
+      'S1',
+    )
+  })
+
+  it('REQ-CORE-947 · M3: una sola aparición de cada valor fijo, un solo EnvironmentFile y varios pares por línea', () => {
+    each(
+      [
+        ['horarios-api.container', addAfter(/^Environment=APP_DEBUG=false$/m, 'Environment=APP_DEBUG=true')],
+        ['horarios-worker.container', sub(/^Environment=APP_DEBUG=false$/m, 'Environment=APP_DEBUG=false OTRA=1 APP_DEBUG=true')],
+        ['horarios-scheduler.container', addAfter(/^Environment=DB_SSLMODE=require$/m, 'Environment=DB_SSLMODE=prefer')],
+      ],
+      'S1',
+    )
+    each(
+      [
+        ['horarios-api.container', addAfter(/^EnvironmentFile=.*$/m, 'EnvironmentFile=entorno/otro.env')],
+        ['horarios-worker.container', sub(/^Environment=APP_DEBUG=false$/m, 'Environment=APP_DEBUG=false DB_PASSWORD=sintetico-no-real')],
+      ],
+      'Q8',
+    )
+  })
+
+  it('REQ-CORE-947 · M4: la plantilla del entorno no puede traer credenciales de rol, DB_URL, PG* ni POSTGRES_*', () => {
+    for (const key of ['DB_OWNER_PASSWORD', 'DB_PLATFORM_USERNAME', 'DB_RESOLVER_PASSWORD', 'DB_URL', 'PGPASSWORD', 'POSTGRES_PASSWORD']) {
+      const dir = copy()
+      edit(dir, 'entorno/aplicacion.env.example', (t) => `${t}${key}=<valor>\n`)
+      redOn(dir, 'Q7')
+    }
+  })
+
+  it('REQ-CORE-949 · M4: quitar la barrera del fichero de entorno de la consola, o dejarla sin salida, pone Q7 en rojo', () => {
+    each([['horarios-consola.sh', sub('DB_UR[L]', 'DB_X')]], 'Q7')
+    each([['horarios-consola.sh', sub(/^ {4}exit 1\n(?=fi\nimage=)/m, '    true\n')]], 'Q7')
+  })
+
+  it('REQ-CORE-950 · M5 P1 (INV-008): log_error_verbosity=terse, log_min_error_statement=panic y sin duración, ssl=off ni log_statement posterior', () => {
+    const f = 'horarios-postgres.container'
+    each(
+      [
+        [f, inExec(' -c log_error_verbosity=terse', '')],
+        [f, inExec('-c log_min_error_statement=panic', '-c log_min_error_statement=panic -c log_error_verbosity=verbose')],
+        [f, inExec(' -c log_min_error_statement=panic', '')],
+        [f, inExec('log_min_error_statement=panic', 'log_min_error_statement=error')],
+        [f, inExec('-c log_statement=none', '-c log_statement=none -c log_min_duration_statement=0')],
+        [f, inExec('-c log_statement=none', '-c log_statement=none -c log_duration=on')],
+        [f, inExec('-c log_statement=none', '-c log_statement=none -c ssl=off')],
+        [f, inExec('-c log_statement=none', '-c log_statement=none -c log_statement=all')],
+      ],
+      'P1',
+    )
+  })
+
+  it('REQ-CORE-946 · claves vetadas ampliadas, User= y Exec= fijos por unidad, secretos type=env', () => {
+    each(
+      [
+        ['horarios-web.container', addAfter(/^Image=.*$/m, 'GlobalArgs=--log-level=debug')],
+        ['horarios-web.container', addAfter(/^Image=.*$/m, 'SeccompProfile=unconfined')],
+        ['horarios-web.container', addAfter(/^Image=.*$/m, 'Sysctl=net.ipv4.ip_forward=1')],
+        ['horarios-web.container', addAfter(/^Image=.*$/m, 'Unmask=ALL')],
+        ['horarios-web.container', addAfter(/^Image=.*$/m, 'ExecStartPre=/bin/true')],
+        ['horarios-api.container', addAfter(/^Image=.*$/m, 'User=0')],
+        ['horarios-redis.container', sub(/^User=redis$/m, 'User=root')],
+        ['horarios-worker.container', inExec('queue:work', 'tinker')],
+        ['horarios-scheduler.container', inExec('schedule:work', 'queue:work')],
+        ['horarios-redis.container', inExec('horarios-redis.sh serve', 'horarios-redis.sh health')],
+      ],
+      'Q5',
+    )
+    each([['horarios-worker.container', sub('Secret=horarios-db-app,type=env', 'Secret=horarios-db-app,type=mount')]], 'Q7')
+  })
+
+  it('B · .gitignore ignora los ficheros de entorno instalados y no las plantillas', () => {
+    const ignored = (path: string) => spawnSync('git', ['check-ignore', '-q', path], { cwd: REPO }).status
+    expect(ignored('infra/quadlet/entorno/aplicacion.env')).toBe(0)
+    expect(ignored('infra/quadlet/otro/dir/x.env')).toBe(0)
+    expect(ignored('infra/quadlet/entorno/aplicacion.env.example')).toBe(1)
+  })
+})
+
 describe('Q10 · el generador de Quadlet (REQ-CORE-951)', () => {
   const stub = (body: string) => {
     const dir = mkdtempSync(join(tmpdir(), 'gen-'))
@@ -368,6 +501,23 @@ describe('consola de plataforma (REQ-CORE-949; OPEN-12-11 A)', () => {
     expect(existsSync(join(dir, 'podman.args'))).toBe(false)
     writeFileSync(join(dir, 'units', 'horarios-api.container'), '[Container]\nImage=ghcr.io/propietario-ejemplo/gestor-horarios-api:latest\n')
     expect(consola(dir, ['queue:failed']).status).toBe(1)
+  })
+
+  it('REQ-CORE-949 · M4: un fichero de entorno con credenciales de rol, DB_URL, PG* o POSTGRES_* se rechaza antes de lanzar nada', () => {
+    for (const line of ['DB_OWNER_PASSWORD=x', 'DB_OWNER_USERNAME=horarios_owner', 'DB_PLATFORM_PASSWORD=x', 'DB_RESOLVER_PASSWORD=x', 'DB_URL=pgsql://x', 'PGPASSWORD=x', 'POSTGRES_PASSWORD=x', '  export DB_OWNER_PASSWORD=x']) {
+      const dir = setup()
+      writeFileSync(join(dir, 'units', 'entorno', 'aplicacion.env'), `APP_ENV=staging\n${line}\n`)
+      const r = consola(dir, ['queue:failed'])
+      expect(r.status, line).toBe(1)
+      expect(existsSync(join(dir, 'podman.args')), line).toBe(false)
+    }
+  })
+
+  it('REQ-CORE-949 · M4 (control positivo): un fichero limpio, con comentarios que nombran esas variables, sí lanza', () => {
+    const dir = setup()
+    writeFileSync(join(dir, 'units', 'entorno', 'aplicacion.env'), 'APP_ENV=staging\n# DB_OWNER_PASSWORD llega como secreto\nAPP_NAME=Ejemplo\n')
+    expect(consola(dir, ['queue:failed']).status).toBe(0)
+    expect(existsSync(join(dir, 'podman.args'))).toBe(true)
   })
 
   it('REQ-CORE-949 · sabotaje: dar owner a la consola pone Q7 en rojo', () => {
