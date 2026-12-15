@@ -1,0 +1,38 @@
+# Paso 0.12, entrega 4 (REQ-CORE-945 a 951; DEC-172; OPEN-12-10 A): validación de las unidades Quadlet de infra/quadlet.
+#   1. Reglas de contenido Q1 a Q9 y las de la spec, con su control positivo (cada regla se demuestra en rojo con un sabotaje).
+#   2. Q10: el generador de Quadlet del Podman del runner acepta todas las unidades (modo de prueba) y RECHAZA una clave desconocida.
+# Sin acciones de terceros salvo actions/checkout (fijada por SHA), sin secretos y con permisos de solo lectura. NO es un check
+# requerido (OPEN-12-09: se hace requerido con confirmación del usuario). El Podman es el del runner, no una imagen fijada por
+# digest (R-03): el job imprime su versión y falla por debajo de la mínima de las unidades (Notify=healthy, Secret=type=env).
+name: quadlet-lint
+on:
+  pull_request:
+  push:
+    branches: [develop, staging, main]
+permissions:
+  contents: read
+concurrency:
+  group: quadlet-lint-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quadlet-lint:
+    name: Quadlet (validación)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Reglas de contenido (control positivo y comprobación)
+        run: |
+          sh infra/quadlet/lint/quadlet-lint.sh control
+          sh infra/quadlet/lint/quadlet-lint.sh check
+      - name: Versión de Podman del runner
+        run: podman --version
+      - name: Generador de Quadlet (modo de prueba, Q10)
+        env:
+          QUADLET_PRINT: "1"
+        run: sh infra/quadlet/lint/quadlet-lint.sh generate
+      - name: Control del generador (rechaza una clave desconocida)
+        run: sh infra/quadlet/lint/quadlet-lint.sh generator-control

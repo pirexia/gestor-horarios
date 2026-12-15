@@ -23,7 +23,7 @@ final class DeploymentGuardCommand extends Command
 
     public function handle(): int
     {
-        if (! DeploymentGuard::applies($this->laravel->environment())) {
+        if (! DeploymentGuard::applies(DeploymentGuard::resolveEnvironment($this->laravel->environment()))) {
             return self::SUCCESS;
         }
 

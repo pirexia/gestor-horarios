@@ -1,0 +1,30 @@
+# Redis de despliegue (spec 0.12 §6.3 y §6.8; REQ-CORE-945, 947 y 950; OPEN-12-03 A). Sin puerto publicado y con contraseña
+# (secreto horarios-redis, que la lee ./redis/horarios-redis.sh dentro del contenedor: la contraseña no pasa por la línea de
+# órdenes ni por el entorno de esta unidad). Sin persistencia: no es fuente de verdad (plan §7.1), así que ningún dato de caché
+# o de cupo queda en disco. Arranca como el usuario redis (la imagen solo lo baja de root si la orden es redis-server).
+[Unit]
+Description=Redis de Gestor de Horarios
+
+[Container]
+ContainerName=horarios-redis
+Image=docker.io/library/redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+Network=horarios-net
+User=redis
+Volume=./redis/horarios-redis.sh:/usr/local/bin/horarios-redis.sh:ro,Z
+Secret=horarios-redis
+Exec=sh /usr/local/bin/horarios-redis.sh serve
+HealthCmd=sh /usr/local/bin/horarios-redis.sh health
+HealthInterval=5s
+HealthTimeout=3s
+HealthRetries=10
+HealthStartPeriod=10s
+Notify=healthy
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

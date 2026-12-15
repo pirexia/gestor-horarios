@@ -1,0 +1,25 @@
+# SPA de producción (spec 0.12 §6.3; REQ-CORE-945, 936 y 937; DEC-175). nginx sin privilegios sirviendo solo estáticos. NO conoce
+# la API: ni proxy_pass ni dependencia con ella; reiniciar una no afecta a la otra. Sin puerto publicado (lo alcanza el punto de
+# entrada por nombre). Sin secretos ni variables de entorno de la aplicación.
+[Unit]
+Description=Web de Gestor de Horarios (SPA)
+
+[Container]
+ContainerName=horarios-web
+Image=ghcr.io/<propietario>/gestor-horarios-web@sha256:0000000000000000000000000000000000000000000000000000000000000000
+Network=horarios-net
+HealthCmd=wget -q -O /dev/null http://localhost:8080/
+HealthInterval=10s
+HealthTimeout=5s
+HealthRetries=6
+HealthStartPeriod=10s
+Notify=healthy
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

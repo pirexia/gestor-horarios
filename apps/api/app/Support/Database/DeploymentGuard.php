@@ -66,6 +66,46 @@ final class DeploymentGuard
     }
 
     /**
+     * Entorno que decide si la guarda actúa (issue #135): el de la aplicación Y el `APP_ENV` REAL del proceso. `$app->environment()`
+     * puede cambiarlo el que lanza la orden (`artisan --env=local`, que además lee `.env.local`) y apagaría la guarda en un
+     * contenedor de producción; el entorno real (`getenv`, `$_ENV`, `$_SERVER`) no lo cambia ninguna opción de línea de órdenes.
+     * Basta UN valor no exento, de cualquier fuente, para que la guarda actúe: nunca gana el más permisivo.
+     *
+     * Devuelve el valor no exento más estricto (`staging` solo si todos los no exentos lo son, porque solo él admite PostgreSQL
+     * 19.0; `PostgresVersionGuard`), o el de la aplicación si todos son exentos. No cubre la exención de `APP_ENV=local` real:
+     * una imagen de despliegue con `APP_ENV=local` sigue exenta hasta que se decida la marca de imagen (M-3).
+     *
+     * @param  array<string, string>|null  $processEnvironment  por omisión, el entorno real del proceso
+     */
+    public static function resolveEnvironment(string $applicationEnvironment, ?array $processEnvironment = null): string
+    {
+        $candidates = [$applicationEnvironment];
+        if ($processEnvironment === null) {
+            foreach ([getenv(), $_ENV, $_SERVER] as $source) {
+                $value = $source['APP_ENV'] ?? null;
+                if (is_string($value) && $value !== '') {
+                    $candidates[] = $value;
+                }
+            }
+        } elseif (($processEnvironment['APP_ENV'] ?? '') !== '') {
+            $candidates[] = $processEnvironment['APP_ENV'];
+        }
+
+        $deployable = array_values(array_filter($candidates, self::applies(...)));
+        if ($deployable === []) {
+            return $applicationEnvironment;
+        }
+
+        foreach ($deployable as $candidate) {
+            if ($candidate !== 'staging') {
+                return $candidate;
+            }
+        }
+
+        return 'staging';
+    }
+
+    /**
      * Arranque de la aplicación (`AppServiceProvider`): vigila los procesos largos, HTTP y `queue:work`/`schedule:work`. El
      * resto de la consola (también `package:discover` durante la construcción de la imagen, sin entorno) lo vigila el
      * *entrypoint* con `deployment:guard`.
@@ -79,7 +119,8 @@ final class DeploymentGuard
      */
     public static function assertFor(Application $app, ?array $argv = null, ?array $environment = null, ?Closure $report = null, ?string $sapi = null): void
     {
-        if (! self::applies($app->environment())) {
+        $environment ??= self::processEnvironment();
+        if (! self::applies(self::resolveEnvironment($app->environment(), $environment))) {
             return;
         }
 
@@ -95,7 +136,7 @@ final class DeploymentGuard
             $process = DeploymentProcess::Http;
         }
 
-        self::assert($app->make('config'), $process, $environment ?? self::processEnvironment(), $report);
+        self::assert($app->make('config'), $process, $environment, $report);
     }
 
     /**

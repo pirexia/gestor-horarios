@@ -1,0 +1,39 @@
+# Migraciones, de UN SOLO USO (spec 0.12 §6.3; REQ-CORE-945, 947 y 948). Único con horarios_owner (ADR-002 §2). Se ejecuta con la
+# imagen NUEVA ANTES de reiniciar la API y, si termina con código distinto de cero, el despliegue se detiene. Sin Restart. La
+# orden va como «php artisan …» sin shell: la guarda de entorno (deployment:guard) clasifica por la orden y un «sh -c» contaría
+# como worker y vetaría la credencial (DEC-170: APP_KEY sí, porque la guarda la valida en todo proceso; DB_PASSWORD no).
+# roles:sync-templates, que necesita owner y platform, va en su propia unidad (horarios-roles-sync).
+[Unit]
+Description=Migraciones de Gestor de Horarios (un solo uso)
+Wants=horarios-postgres.service
+After=horarios-postgres.service
+
+[Container]
+ContainerName=horarios-migrate
+Image=ghcr.io/<propietario>/gestor-horarios-api@sha256:0000000000000000000000000000000000000000000000000000000000000000
+Network=horarios-net
+EnvironmentFile=entorno/aplicacion.env
+Environment=APP_DEBUG=false
+Environment=LOG_CHANNEL=stderr
+Environment=DB_CONNECTION=pgsql
+Environment=DB_HOST=horarios-postgres
+Environment=DB_PORT=5432
+Environment=DB_DATABASE=horarios
+Environment=DB_USERNAME=horarios_app
+Environment=DB_SSLMODE=require
+Environment=CACHE_STORE=redis
+Environment=CACHE_PREFIX=horarios
+Environment=QUEUE_CONNECTION=database
+Environment=REDIS_HOST=horarios-redis
+Environment=REDIS_PORT=6379
+Environment=DB_OWNER_USERNAME=horarios_owner
+Secret=horarios-app-key,type=env,target=APP_KEY
+Secret=horarios-db-owner,type=env,target=DB_OWNER_PASSWORD
+Tmpfs=/var/www/html/bootstrap/cache:rw,nosuid,nodev,uid=33,gid=33,mode=0700
+Exec=php artisan migrate --database=pgsql_owner --force
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Type=oneshot
+RemainAfterExit=no

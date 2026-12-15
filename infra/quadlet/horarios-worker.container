@@ -1,0 +1,46 @@
+# Worker de colas (spec 0.12 §6.3; REQ-CORE-945 y 947; INV-012). Mismas opciones que compose.yaml. Solo horarios_app: NUNCA
+# credenciales de plataforma (DEC-41 A). Termina con código distinto de cero ante contexto residual y Restart=always lo levanta
+# limpio. Tras reiniciar PostgreSQL hay que reiniciarlo a mano (no reconecta solo; skill colas-y-workers).
+# Una cola nueva con ->onQueue() exige tocar compose.yaml Y este fichero.
+[Unit]
+Description=Worker de colas de Gestor de Horarios
+Wants=horarios-postgres.service horarios-redis.service
+After=horarios-postgres.service horarios-redis.service
+
+[Container]
+ContainerName=horarios-worker
+Image=ghcr.io/<propietario>/gestor-horarios-api@sha256:0000000000000000000000000000000000000000000000000000000000000000
+Network=horarios-net
+EnvironmentFile=entorno/aplicacion.env
+Environment=APP_DEBUG=false
+Environment=LOG_CHANNEL=stderr
+Environment=DB_CONNECTION=pgsql
+Environment=DB_HOST=horarios-postgres
+Environment=DB_PORT=5432
+Environment=DB_DATABASE=horarios
+Environment=DB_USERNAME=horarios_app
+Environment=DB_SSLMODE=require
+Environment=CACHE_STORE=redis
+Environment=CACHE_PREFIX=horarios
+Environment=QUEUE_CONNECTION=database
+Environment=REDIS_HOST=horarios-redis
+Environment=REDIS_PORT=6379
+Secret=horarios-app-key,type=env,target=APP_KEY
+Secret=horarios-db-app,type=env,target=DB_PASSWORD
+Secret=horarios-redis,type=env,target=REDIS_PASSWORD
+Tmpfs=/var/www/html/bootstrap/cache:rw,nosuid,nodev,uid=33,gid=33,mode=0700
+Exec=php artisan queue:work --tries=3 --max-time=3600
+HealthCmd=grep -qa queue:work /proc/1/cmdline
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=30s
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
