@@ -68,6 +68,12 @@ RUN composer dump-autoload --optimize --no-dev --no-interaction
 # ---------------------------------------------------------------------------
 FROM base AS prod
 
+# Parches de Debian publicados después del digest de la base (el escaneo Trivy de la imagen, REQ-CORE-940, falla con
+# HIGH/CRITICAL corregibles). Renovate sube el digest; esto cubre el intervalo hasta entonces. Solo en `prod`.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /var/www/html /var/www/html
 
 # storage/ y bootstrap/cache/ son los únicos directorios en los que Laravel
