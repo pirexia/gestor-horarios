@@ -36,6 +36,8 @@ enum DeploymentProcess: string
         'config:cache', 'config:clear', 'modules:cache', 'modules:clear',
         'organizations:purge-queue', 'roles:sync-templates',
         'queue:prune-failed', 'queue:prune-batches',   // las lanza `schedule:run` como subproceso (routes/console.php)
+        // Consola de plataforma (horarios-consola.sh; decisión del usuario, 2026-12-15, OPEN-12-11): gestionan `failed_jobs`, no procesan trabajos.
+        'queue:failed', 'queue:retry', 'queue:forget', 'queue:flush',
     ];
 
     /**

@@ -477,11 +477,11 @@ describe('consola de plataforma (REQ-CORE-949; OPEN-12-11 A)', () => {
   })
 
   it('REQ-CORE-949 · cada orden de la lista cerrada se acepta y cualquier otra se rechaza sin lanzar nada', () => {
-    for (const command of ['queue:failed', 'queue:retry', 'queue:forget', 'queue:flush', 'organizations:purge-queue', 'roles:sync-templates']) {
+    for (const command of ['queue:failed', 'queue:retry', 'queue:forget', 'queue:flush', 'organizations:purge-queue']) {
       const dir = setup()
       expect(consola(dir, [command]).status, command).toBe(0)
     }
-    for (const command of ['migrate', 'tinker', 'queue:work', 'db:wipe', 'deployment:guard', '']) {
+    for (const command of ['migrate', 'tinker', 'queue:work', 'db:wipe', 'deployment:guard', 'roles:sync-templates', '']) {
       const dir = setup()
       const r = consola(dir, command === '' ? [] : [command])
       expect(r.status, command).toBe(64)
