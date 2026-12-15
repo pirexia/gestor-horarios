@@ -1,0 +1,62 @@
+# Paso 0.12, entrega 5 (REQ-CORE-936 (parte E2E), 952, 953 y 954; spec 0.12 §6.5, §6.6, §9 y §11; OPEN-12-01 B): HUMO DE DESPLIEGUE.
+# Es el E2E real del paso: construye las imágenes `prod` del PR, las arranca con el Podman del runner con los mismos parámetros que las
+# unidades Quadlet (infra/smoke/humo-despliegue.sh las lee), con red por nombre, secretos de Podman sintéticos, migraciones, el punto
+# de entrada (Traefik) y Playwright contra el mismo origen; después reinicia la API y PostgreSQL, comprueba las guardas, rota la
+# contraseña de horarios_app y arranca la imagen API anterior de GHCR sobre el esquema nuevo.
+# NO es un check requerido (cierre del paso, OPEN-12-09: se hace requerido con confirmación del usuario). Sin acciones de terceros
+# salvo checkout y setup-node (fijadas por SHA, ya usadas en el repositorio). Sin secretos propios: solo el GITHUB_TOKEN del job con
+# lectura de paquetes (imagen anterior en GHCR). Reversión sin imagen previa: falla en cerrado salvo la variable de repositorio
+# HUMO_PRIMERA_VERSION=1, explícita (primer arranque).
+name: humo-despliegue
+on:
+  pull_request:
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+concurrency:
+  group: humo-despliegue-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  humo:
+    name: Humo de despliegue (Podman, E2E real)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # Historial completo: la reversión busca la imagen publicada de un commit anterior a la base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Podman del runner (versión y red)
+        run: |
+          podman --version
+          podman info --format 'red: {{.Host.NetworkBackend}}'
+      - name: Construir las imágenes prod (API y web)
+        run: |
+          podman build --target prod -f infra/containers/api/Containerfile -t localhost/horarios-smoke-api:humo apps/api
+          podman build --target prod -f infra/containers/web/Containerfile -t localhost/horarios-smoke-web:humo apps/web
+      - name: Playwright
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Humo de despliegue
+        env:
+          HUMO_GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HUMO_GHCR_USUARIO: ${{ github.actor }}
+          HUMO_COMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HUMO_PRIMERA_VERSION: ${{ vars.HUMO_PRIMERA_VERSION }}
+        run: sh infra/smoke/humo-despliegue.sh run
+      # Solo recursos horarios-smoke-: ni red, ni volúmenes, ni contenedores ajenos.
+      - name: Limpieza de los recursos del humo
+        if: always()
+        run: sh infra/smoke/humo-despliegue.sh limpiar

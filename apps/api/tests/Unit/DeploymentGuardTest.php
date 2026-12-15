@@ -292,6 +292,11 @@ it('REQ-CORE-932 · el proceso se deduce de la orden con la que arranca el conte
     'queue:listen' => [['php', 'artisan', 'queue:listen'], DeploymentProcess::Worker],
     'schedule:work' => [['php', 'artisan', 'schedule:work'], DeploymentProcess::Scheduler],
     'migrate' => [['php', 'artisan', 'migrate', '--force', '--database=pgsql_owner'], DeploymentProcess::Console],
+    'queue:failed (consola de plataforma)' => [['php', 'artisan', 'queue:failed'], DeploymentProcess::Console],
+    'queue:retry (consola de plataforma)' => [['php', 'artisan', 'queue:retry', 'all'], DeploymentProcess::Console],
+    'queue:forget (consola de plataforma)' => [['php', 'artisan', 'queue:forget', '1'], DeploymentProcess::Console],
+    'queue:flush (consola de plataforma)' => [['php', 'artisan', 'queue:flush'], DeploymentProcess::Console],
+    'queue:work sigue siendo worker con las demás queue:*' => [['php', 'artisan', 'queue:work'], DeploymentProcess::Worker],
     'otra orden (no clasificable)' => [['sh', '-c', 'echo'], DeploymentProcess::Worker],
     'sin orden' => [[], DeploymentProcess::Worker],
     // M-1: la consola es una lista cerrada; lo ilegible o desconocido es el veto más estricto.

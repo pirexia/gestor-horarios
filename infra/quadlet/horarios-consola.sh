@@ -4,9 +4,9 @@
 # horarios_platform y horarios_resolver; nunca horarios_owner. Acepta únicamente una LISTA CERRADA de órdenes artisan.
 #   horarios-consola.sh <orden> [opciones…]     p. ej.  horarios-consola.sh organizations:purge-queue --organization=<public_id>
 # Los comandos auditados dejan su fila en platform_audit_logs como en local. No lee CONTAINER_RUNTIME: producción usa podman.
-# CONOCIDO (a resolver antes del humo de despliegue, entrega 5; ver el informe de la entrega 4): el entrypoint de la imagen
-# clasifica por orden y trata como worker (veta las credenciales de plataforma) toda orden que no esté en su lista cerrada de
-# consola, y roles:sync-templates necesita además horarios_owner, que esta consola no recibe (OPEN-12-11 A, REQ-CORE-949).
+# Lista cerrada (decisión del usuario, 2026-12-15): las órdenes queue:* de `failed_jobs` están también en la lista de consola del
+# entrypoint (DeploymentProcess), para que no cuenten como worker y no se les vete horarios_platform. roles:sync-templates NO
+# está aquí: necesita horarios_owner, que esta consola no recibe; vive en la unidad horarios-roles-sync (REQ-CORE-949).
 set -eu
 
 dir="${HORARIOS_QUADLET_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd}"
@@ -15,9 +15,9 @@ unit="$dir/horarios-api.container"
 
 command="${1:-}"
 case "$command" in
-    queue:failed | queue:retry | queue:forget | queue:flush | organizations:purge-queue | roles:sync-templates) ;;
+    queue:failed | queue:retry | queue:forget | queue:flush | organizations:purge-queue) ;;
     '')
-        echo "horarios-consola.sh: falta la orden. Admitidas: queue:failed, queue:retry, queue:forget, queue:flush, organizations:purge-queue, roles:sync-templates." >&2
+        echo "horarios-consola.sh: falta la orden. Admitidas: queue:failed, queue:retry, queue:forget, queue:flush, organizations:purge-queue." >&2
         exit 64
         ;;
     *)
@@ -66,7 +66,7 @@ if [ -t 0 ] && [ -t 1 ]; then terminal=-it; fi
 exec podman run --rm $terminal \
     --network horarios-net \
     --security-opt no-new-privileges --cap-drop ALL \
-    --tmpfs /var/www/html/bootstrap/cache:rw,nosuid,nodev,uid=33,gid=33,mode=0700 \
+    --tmpfs /var/www/html/bootstrap/cache:rw,nosuid,nodev,mode=1777 \
     --env-file "$env_file" \
     -e APP_DEBUG=false -e LOG_CHANNEL=stderr \
     -e DB_CONNECTION=pgsql -e DB_HOST=horarios-postgres -e DB_PORT=5432 -e DB_DATABASE=horarios \

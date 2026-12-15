@@ -99,6 +99,9 @@ describe('Q1 a Q9 · un sabotaje por regla (REQ-CORE-946 y 947)', () => {
     edit(dir, 'horarios-api.container', addAfter(/^Image=.*$/m, 'Environment=EXTRA=10.89.20.5'))
     redOn(dir, 'Q2')
     dir = copy()
+    edit(dir, 'horarios-api.container', addAfter(/^Image=.*$/m, 'Environment=EXTRA=127.0.0.1'))
+    redOn(dir, 'Q2')
+    dir = copy()
     edit(dir, 'entorno/aplicacion.env.example', (t) => `${t}APP_EXTRA=<fe80::1>\n`)
     redOn(dir, 'Q2')
     dir = copy()
@@ -474,11 +477,11 @@ describe('consola de plataforma (REQ-CORE-949; OPEN-12-11 A)', () => {
   })
 
   it('REQ-CORE-949 · cada orden de la lista cerrada se acepta y cualquier otra se rechaza sin lanzar nada', () => {
-    for (const command of ['queue:failed', 'queue:retry', 'queue:forget', 'queue:flush', 'organizations:purge-queue', 'roles:sync-templates']) {
+    for (const command of ['queue:failed', 'queue:retry', 'queue:forget', 'queue:flush', 'organizations:purge-queue']) {
       const dir = setup()
       expect(consola(dir, [command]).status, command).toBe(0)
     }
-    for (const command of ['migrate', 'tinker', 'queue:work', 'db:wipe', 'deployment:guard', '']) {
+    for (const command of ['migrate', 'tinker', 'queue:work', 'db:wipe', 'deployment:guard', 'roles:sync-templates', '']) {
       const dir = setup()
       const r = consola(dir, command === '' ? [] : [command])
       expect(r.status, command).toBe(64)

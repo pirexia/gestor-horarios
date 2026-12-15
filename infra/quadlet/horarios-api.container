@@ -30,7 +30,7 @@ Environment=REDIS_PORT=6379
 Secret=horarios-app-key,type=env,target=APP_KEY
 Secret=horarios-db-app,type=env,target=DB_PASSWORD
 Secret=horarios-redis,type=env,target=REDIS_PASSWORD
-Tmpfs=/var/www/html/bootstrap/cache:rw,nosuid,nodev,uid=33,gid=33,mode=0700
+Tmpfs=/var/www/html/bootstrap/cache:rw,nosuid,nodev,mode=1777
 HealthCmd=php -r "exit(@file_get_contents('http://localhost:8000/api/health') === false ? 1 : 0);"
 HealthInterval=10s
 HealthTimeout=5s

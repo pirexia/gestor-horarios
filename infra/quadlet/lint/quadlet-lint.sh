@@ -200,8 +200,10 @@ pg_last() {
 
 # ¿Hay una IP literal (IPv4 o IPv6) en las líneas útiles? (Q2)
 has_ip() {
-    body "$1" | grep -Eq '(^|[^0-9A-Za-z.])[0-9]{1,3}(\.[0-9]{1,3}){3}([^0-9A-Za-z]|$)' && return 0
-    body "$1" | grep -Eq '(^|[^0-9A-Za-z:])([0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}([^0-9A-Za-z:]|$)' && return 0
+    # Excepción acotada: el bucle local 127.0.0.1 en un HealthCmd (la sonda corre dentro del propio contenedor; nginx escucha solo
+    # en IPv4 y «localhost» puede resolver antes a ::1). En cualquier otra clave sigue siendo una IP literal.
+    body "$1" | sed '/^HealthCmd=/s/127\.0\.0\.1/loopback/g' | grep -Eq '(^|[^0-9A-Za-z.])[0-9]{1,3}(\.[0-9]{1,3}){3}([^0-9A-Za-z]|$)' && return 0
+    body "$1" | sed '/^HealthCmd=/s/127\.0\.0\.1/loopback/g' | grep -Eq '(^|[^0-9A-Za-z:])([0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}([^0-9A-Za-z:]|$)' && return 0
     return 1
 }
 
@@ -784,6 +786,7 @@ control() {
     expect_red Q1 "falta After= en la API" del horarios-api.container '^After='
     expect_red Q1 "falta Wants= en el punto de entrada" del horarios-entrada.container '^Wants='
     expect_red W1 "la web depende de la API" add_after horarios-web.container '^Description=' 'Wants=horarios-api.service'
+    expect_red Q2 "127.0.0.1 fuera de un HealthCmd" add_after horarios-api.container '^Image=' 'Environment=EXTRA=127.0.0.1'
     expect_red Q2 "IPv4 en una unidad" add_after horarios-api.container '^Image=' 'Environment=EXTRA=10.89.20.5'
     expect_red Q2 "IPv6 en Traefik" sub traefik/dinamico.yml 's#http://horarios-api:8000#http://[fe80::1]:8000#'
     expect_red Q3 "red como unidad .network" sub horarios-api.container 's#^Network=horarios-net$#Network=horarios-net.network#'
