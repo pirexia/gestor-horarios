@@ -3,7 +3,7 @@
 // REQ-CORE-924 (D11, D12), REQ-CORE-925 (D12), REQ-CORE-926 (D9, D12), REQ-CORE-928 (D10), REQ-CORE-929 (plantilla)
 // y REQ-CORE-930 (la comprobación corre y falla cuando debe). Los valores sensibles se construyen aquí por
 // concatenación y son inventados; ninguna prueba exige que la salida los repita (al contrario: lo prohíbe).
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -105,6 +105,14 @@ describe('lint:docs · base', () => {
     expect(lintDocs({ root, active: DEFAULT_ACTIVE, privateTermsFile: undefined }).errors).toEqual([])
   })
 
+  it('REQ-CORE-923: el CHANGELOG real tiene la entrada del 0.11 con sus REQ y el README no dice «Paso 0.11»', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+    const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8')
+    expect(changelog).toContain('### Paso 0.11')
+    expect(changelog).toMatch(/REQ-CORE-915 a 918, 923/)
+    expect(readFileSync(join(root, 'README.md'), 'utf8')).not.toContain('Paso 0.11')
+  })
+
   it('REQ-CORE-930: tras la entrega 5 todas las fichas del registro están activas por defecto', () => {
     // README, SYSADMIN, CHANGELOG y el índice de ADR no tienen reglas de estructura: solo su ficha de existencia.
     const sinEstructura = (DOCS as Doc[]).filter((d) => !d.headings && !d.draft && !d.estado && !d.forbid && !d.requires).map((d) => `${d.path}#estructura`)
@@ -140,7 +148,7 @@ describe('lint:docs · base', () => {
     }
   })
 
-  it('REQ-CORE-919 y 922: SECURITY.md y RUNBOOK.md están activos por defecto (D1, D3, D7 y D8) y su falta, sus apartados o el aviso de borrador rotos fallan', () => {
+  it('REQ-CORE-919 y REQ-CORE-922: SECURITY.md y RUNBOOK.md están activos por defecto (D1, D3, D7 y D8) y su falta, sus apartados o el aviso de borrador rotos fallan', () => {
     for (const doc of ['SECURITY.md', 'RUNBOOK.md']) {
       expect(DEFAULT_ACTIVE.has(doc)).toBe(true)
       expect(DEFAULT_ACTIVE.has(`${doc}#estructura`)).toBe(true)
@@ -157,7 +165,7 @@ describe('lint:docs · base', () => {
     expect(has(sinEnlace, 'D3', 'SECURITY.md')).toBe(true)
   })
 
-  it('REQ-CORE-915 y 918: ARCHITECTURE.md y CONTRIBUTING.md están activos por defecto (D1, D3 y D7) y su falta o sus apartados rotos fallan', () => {
+  it('REQ-CORE-915 y REQ-CORE-918: ARCHITECTURE.md y CONTRIBUTING.md están activos por defecto (D1, D3 y D7) y su falta o sus apartados rotos fallan', () => {
     for (const doc of ['ARCHITECTURE.md', 'CONTRIBUTING.md']) {
       expect(DEFAULT_ACTIVE.has(doc)).toBe(true)
       expect(DEFAULT_ACTIVE.has(`${doc}#estructura`)).toBe(true)
@@ -188,7 +196,18 @@ describe('lint:docs · D1 a D3 (REQ-CORE-915)', () => {
     const bien = run({ 'docs/x.md': '[a](#ancla) [b](https://example.com) `[c](no.md)`\n```\n[d](no.md)\n```\n[e](../README.md#x)\n' })
     expect(has(bien, 'D2')).toBe(false)
   })
-  it('D3: falla si README no enlaza un documento raíz', () => {
+  it('D2: un destino que sale de la raíz es error sin consultar su existencia (L-3)', () => {
+    const r = run({ 'docs/x.md': '[a](../../etc/passwd)\n' })
+    expect(has(r, 'D2', 'docs/x.md:1')).toBe(true)
+    expect(has(r, 'D2', 'sale de la raíz')).toBe(true)
+  })
+  it('walk descarta enlaces simbólicos (L-2)', () => {
+    const root = fixture({ 'docs/x.md': 'ok\n' })
+    symlinkSync('/etc/hostname', join(root, 'docs', 'enlace.md'))
+    const r = lintDocs({ root, active: new Set(ALL_TOKENS), privateTermsFile: undefined })
+    expect(r.errors.join('\n')).not.toContain('enlace.md')
+  })
+  it('REQ-CORE-923: D3 falla si README no enlaza un documento raíz', () => {
     const links = README_TARGETS.filter((t: string) => t !== 'PRIVACY.md').map((t: string) => `[${t}](${t})`).join('\n')
     expect(has(run({ 'README.md': links }), 'D3', 'PRIVACY.md')).toBe(true)
   })
@@ -265,6 +284,23 @@ describe('lint:docs · D10 (REQ-CORE-928)', () => {
     const v = '-----BEGIN ' + 'RSA PRIVATE KEY-----'
     expect(has(run({ 'docs/x.md': v }), 'D10e')).toBe(true)
   })
+  it.each([
+    ['APP_KEY', 'base64:' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v='],
+    ['JWT', 'eyJ' + 'hbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.firma'],
+    ['asignación', 'PASSWORD' + '=Abcdef123456xyz'],
+  ])('D10e (L-3 M-3): %s falla y no se repite', (_n, valor) => {
+    const r = run({ 'docs/x.md': `Línea 1\nDato: ${valor}\n` })
+    expect(has(r, 'D10e', 'docs/x.md:2')).toBe(true)
+    expect(r.errors.join('\n')).not.toContain(valor)
+  })
+  it('D10e: control negativo, prosa y marcadores no fallan', () => {
+    const ok = 'El valor de APP_KEY va en base64: se genera con artisan. TOKEN: pendiente. PASSWORD=<valor> KEY=corta eyJ solo'
+    expect(has(run({ 'docs/x.md': ok }), 'D10e')).toBe(false)
+  })
+  it('D10a: un correo pegado a un carácter de local no se salta el límite izquierdo (L-1)', () => {
+    expect(has(run({ 'docs/x.md': 'persona.ficticia' + '@' + 'empresa-no-reservada.es' }), 'D10a')).toBe(true)
+    expect(has(run({ 'docs/x.md': 'a@example.com' }), 'D10a')).toBe(false)
+  })
   it('lo reservado y lo ficticio no falla', () => {
     const ok = 'a@example.com b@example.org c@x.test d@x.invalid e@host.localhost f@x.example 00000000-0000-0000-0000-000000000000 npm@12.2.3 actions/checkout@v7.0.1 12345678A ghp_ 7 de 9 #119'
     expect(has(run({ 'docs/x.md': ok }), 'D10')).toBe(false)
@@ -286,6 +322,15 @@ describe('lint:docs · D10 (REQ-CORE-928)', () => {
     const r = run({ 'docs/x.md': `hola\nuno ${termino.toUpperCase()}\n` }, { privateTermsFile: lista })
     expect(has(r, 'D10f', 'docs/x.md:2')).toBe(true)
     expect(r.errors.join('\n').toLowerCase()).not.toContain(termino)
+  })
+  it('D10f: lista privada ilegible: mensaje fijo sin ruta (L-4)', () => {
+    const dir = join(fixture({}), 'ilegible')
+    mkdirSync(dir)
+    const r = run({ 'docs/x.md': 'hola\n' }, { privateTermsFile: dir })
+    expect(r.errors).toEqual([])
+    expect(r.info.join()).toContain('ilegible')
+    expect(r.info.join()).not.toContain('ilegible:' + dir)
+    expect(r.info.join()).not.toContain(dir)
   })
 })
 

@@ -41,7 +41,7 @@ Toda entidad declara su plazo de retención y su base legal, y aparece en el reg
 | Anonimización | Baja de la persona, conservando lo que la ley obliga (registros de jornada, compensaciones ya pagadas) | No |
 | Purga física | Vencido el plazo legal | No |
 
-La obligación de conservar (ET art. 34.9: registros de jornada, 4 años; datos de nómina) prevalece sobre la supresión. Al restaurar una copia, los datos ya suprimidos **no pueden reaparecer**.
+La obligación de conservar (ET art. 34.9: registros de jornada, 4 años **[PVJ]**; datos de nómina) prevalece sobre la supresión. Al restaurar una copia, los datos ya suprimidos **no pueden reaparecer**.
 
 ## Exportaciones e ICS
 

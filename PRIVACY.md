@@ -29,7 +29,7 @@ Notas:
 
 - El modelo de datos ya es multiorganización (D-01, D-02): cada organización es un tenant aislado por RLS (ADR-002). En el escenario interno solo hay una organización en producción.
 - Los datos de los **operadores de la plataforma** (rastro de plataforma, ficha 3.2) tienen otro responsable posible en el escenario SaaS (el operador respecto de su propio personal). Queda como pregunta para el DPO (CMP-OPEN-06).
-- GitHub (repositorio, CI y registro de imágenes) **no recibe datos reales** (`CLAUDE.md` §4; D-04) y por eso no figura como encargado.
+- GitHub (repositorio y CI; el registro de imágenes está previsto, paso 0.12) **no recibe datos reales** (`CLAUDE.md` §4; D-04) y por eso no figura como encargado.
 - La titularidad del software (D-38) es una cuestión distinta del rol en el tratamiento, pendiente antes de la fase 3 (CMP-OPEN-05).
 
 ## 3. Tratamientos
@@ -270,12 +270,12 @@ Terceros que cita el plan (§7.3, D-21, D-33, D-04). Sin datos contractuales: lo
 | Microsoft (Teams, Workflows) | Avisos a canales de equipo | Contenido de los avisos | Encargado **[PVJ]** | Previsto (1.16) |
 | Correo: SMTP de la empresa o Microsoft 365 (D-21) | Envío de avisos | Dirección y contenido del aviso | Encargado si lo presta un tercero **[PVJ]** (CMP-OPEN-06) | Previsto (1.16) |
 | Nager.Date | Festivos nacionales y regionales (D-07) | **Ninguno**: solo país y año | No trata datos personales | Previsto (1.10) |
-| GitHub | Repositorio, CI y registro de imágenes | **Ningún dato real** (D-04; `CLAUDE.md` §4) | No trata datos personales del producto | En uso |
+| GitHub | Repositorio y CI; registro de imágenes (previsto, paso 0.12) | **Ningún dato real** (D-04; `CLAUDE.md` §4) | No trata datos personales del producto | En uso (repositorio y CI); registro de imágenes previsto (paso 0.12) |
 
 ## 5. Cookies y almacenamiento en el navegador
 
 - **Cookies previstas** (paso 1.2): una cookie de sesión y una de protección CSRF (Sanctum SPA), de finalidad técnica, `httpOnly`/`Secure`/`SameSite` (`CLAUDE.md` §6). Hoy **no existe inicio de sesión**, así que este documento no enumera nombres concretos; se añadirán cuando estén en el código.
-- **Sin almacenamiento persistente de datos personales en el navegador**: ESLint prohíbe en `apps/web/src` el uso de `localStorage` y `sessionStorage` (implementado, paso 0.5) y de `fetch` directo (todo pasa por el cliente de la API).
+- **Sin almacenamiento persistente de datos personales en el navegador**: ESLint prohíbe en `apps/web/src` el uso directo de `localStorage`, `sessionStorage` e `indexedDB` (también vía `window` o `globalThis`; implementado, paso 0.5), como defensa en profundidad y no como garantía: no detecta alias ni acceso dinámico. Tampoco se usa `fetch` directo: todo pasa por el cliente de la API.
 - Sin cookies de analítica ni de terceros previstas en el plan.
 
 ## 6. Derechos de las personas

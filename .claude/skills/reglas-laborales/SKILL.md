@@ -22,8 +22,8 @@ Fuente en el plan: §7.2 y D-31 (perfil de reglas por país). **Nada de esto es 
 | Jornada ordinaria | 40 h semanales de promedio en cómputo anual | ET art. 34.1 |
 | Jornada diaria ordinaria máxima | 9 h, salvo convenio o acuerdo | ET art. 34.3 |
 | **Descanso entre jornadas** | **12 h** | ET art. 34.3 |
-| Pausa en jornada continuada | 15 min si supera 6 h | ET art. 34.4 |
-| Descanso semanal | 1,5 días ininterrumpidos (acumulable en 14 días) | ET art. 37.1 |
+| Pausa en jornada continuada | 15 min si supera 6 h **[PVJ]** | ET art. 34.4 |
+| Descanso semanal | 1,5 días ininterrumpidos (acumulable en 14 días) **[PVJ]** | ET art. 37.1 |
 | Vacaciones | 30 días naturales | ET art. 38 |
 | Jornada anual, vacaciones y guardias según **XIX Convenio TIC** | **[PVJ]**: cargar del texto vigente del convenio; no suponer cifras | D-31 |
 | Teletrabajo | Voluntario y con acuerdo escrito; el cupo referencia el acuerdo | Ley 10/2021 |
@@ -41,7 +41,7 @@ Fuente en el plan: §7.2 y D-31 (perfil de reglas por país). **Nada de esto es 
 | Vacaciones | 22 días hábiles | CT art. 238 |
 | Teletrabajo | Acuerdo escrito y gastos | CT art. 165-171 |
 | Desconexión | Deber del empleador de abstenerse de contactar en el descanso | CT art. 199-A |
-| Festivos | Nacionales obligatorios más el municipal | CT art. 234-235 |
+| Festivos | Nacionales obligatorios más el municipal **[PVJ]** | CT art. 234-235 |
 
 > Lo único que este perfil demuestra ya es por qué hace falta: **12 h en España, 11 h en Portugal**. Un valor fijo en el código habría sido ilegal en un país o excesivo en el otro.
 

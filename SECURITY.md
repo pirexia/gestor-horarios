@@ -55,12 +55,12 @@ Resumen a nivel de producto de lo que el código público ya muestra o de lo que
 | Auditoría de solo anexar de escrituras y de lecturas sensibles, en la misma transacción que el cambio y con fallo en cerrado (INV-003, ADR-004) | Implementado |
 | Manejo de errores sin revelar si un recurso existe en otra organización (404 uniforme) | Implementado |
 | Cola de trabajos con la organización estampada en cada trabajo y excepciones saneadas, sin valores de consulta | Implementado |
-| Frontend sin almacenamiento persistente de datos de personas en el navegador (ESLint lo prohíbe) y cabeceras básicas en el servidor web de producción | Implementado; CSP estricta y resto de cabeceras, **previstas** (paso 0.12) |
+| Frontend sin almacenamiento persistente de datos de personas en el navegador (ESLint prohíbe el uso directo de `localStorage`, `sessionStorage` e `indexedDB`; defensa en profundidad, no garantía) y cabeceras básicas en el servidor web de producción | Implementado; CSP estricta y resto de cabeceras, **previstas** (paso 0.12) |
 | Sesión por cookie `httpOnly`/`Secure`/`SameSite` con protección CSRF, sin JWT en `localStorage` | Decidido (`CLAUDE.md` §6); **previsto** (paso 1.2) |
 | MFA obligatoria para usuarios locales (D-17) y validación completa de OIDC con Microsoft Entra ID (firma, emisor, audiencia, inquilino, *nonce* y PKCE) | Decidido; **previsto** (pasos 1.2 a 1.4) |
 | Datos de salud separados y cifrados; el cuadrante solo muestra «Ausencia» (INV-008) | Decidido; **previsto** (paso 1.14) |
 | Secretos fuera del código y del repositorio; los que configure una organización, cifrados en base de datos | Secretos fuera de Git: implementado; cifrado por organización, **previsto** |
-| CI en cada pull request: análisis estático de PHP (Larastan, Semgrep) y de TypeScript (CodeQL), escaneo de dependencias (Trivy) y comprobación automática de la documentación contra datos reales y secretos | Implementado |
+| CI en cada pull request: análisis estático de PHP (Larastan, Semgrep) y de TypeScript (CodeQL), escaneo de dependencias (Trivy) y comprobación automática de la documentación contra datos reales y patrones de secretos conocidos (lista no exhaustiva; el control principal es *secret scanning*) | Implementado |
 | Acciones de CI fijadas por SHA de commit; *secret scanning* con *push protection* y alertas de dependencias activos en el repositorio | Implementado |
 
 ## 6. Datos
