@@ -10,7 +10,9 @@
 #     └─ build → composer install --no-dev, código copiado
 #          └─ prod → FrankenPHP en modo clásico, sin Composer y sin privilegios, con entrypoint de arranque
 
-FROM docker.io/dunglas/frankenphp:1-php8.4-bookworm AS base
+# REQ-CORE-939 (DEC-167): toda imagen base va con etiqueta legible Y digest del índice multiarquitectura (etiqueta@sha256:…).
+# Renovate mantiene el par (renovate.json); no se edita a mano. Una etiqueta sin digest rompe REQ-CORE-939 en CI.
+FROM docker.io/dunglas/frankenphp:1-php8.4-bookworm@sha256:a8e7f9af00fb55bc3357693f703166ca82b4dca4865f1f6cf8ca158c6e40e5c4 AS base
 
 # install-php-extensions viene en la imagen de FrankenPHP y resuelve solo las
 # dependencias de compilación. No se purgan los paquetes -dev: un intento con
@@ -29,7 +31,7 @@ FROM base AS dev
 
 # Composer para instalar dependencias dentro del contenedor (el host no
 # ejecuta PHP). El código vive en el bind mount, no en la imagen.
-COPY --from=docker.io/library/composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=docker.io/library/composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/bin/composer
 
 EXPOSE 8000
 
@@ -41,7 +43,7 @@ CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
 # ---------------------------------------------------------------------------
 FROM base AS build
 
-COPY --from=docker.io/library/composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=docker.io/library/composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/bin/composer
 
 COPY composer.json composer.lock ./
 RUN composer install \
@@ -65,6 +67,12 @@ RUN composer dump-autoload --optimize --no-dev --no-interaction
 
 # ---------------------------------------------------------------------------
 FROM base AS prod
+
+# Parches de Debian publicados después del digest de la base (el escaneo Trivy de la imagen, REQ-CORE-940, falla con
+# HIGH/CRITICAL corregibles). Renovate sube el digest; esto cubre el intervalo hasta entonces. Solo en `prod`.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /var/www/html /var/www/html
 

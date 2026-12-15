@@ -6,7 +6,9 @@
 #     └─ build → vite build
 #          └─ prod → nginx sin privilegios sirviendo solo estáticos
 
-FROM docker.io/library/node:26-bookworm-slim AS deps
+# REQ-CORE-939 (DEC-167): toda imagen base va con etiqueta legible Y digest del índice multiarquitectura (etiqueta@sha256:…).
+# Renovate mantiene el par (renovate.json); no se edita a mano. Una etiqueta sin digest rompe REQ-CORE-939 en CI.
+FROM docker.io/library/node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -22,7 +24,13 @@ COPY . .
 RUN npm run build
 
 # ---------------------------------------------------------------------------
-FROM docker.io/nginxinc/nginx-unprivileged:1.31-alpine AS prod
+FROM docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS prod
+# Parches de Alpine publicados después del digest de la base (el Trivy de imagen, REQ-CORE-940, falla con HIGH/CRITICAL
+# corregibles). Renovate sube el digest; esto cubre el intervalo. La imagen base corre como `nginx` (uid 101): se sube a root
+# solo para este paso y se vuelve al usuario sin privilegios.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf

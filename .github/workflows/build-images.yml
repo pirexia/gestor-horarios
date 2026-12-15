@@ -1,0 +1,273 @@
+# Paso 0.12, entrega 3 (REQ-CORE-939 a 944; DEC-166 a 168; OPEN-12-07 A y OPEN-12-08 A):
+#   pull_request            construye api y web `prod`, comprueba su contenido con control positivo y las escanea con Trivy. No publica.
+#   push a develop          además publica en GHCR `sha-<commit>`, genera el SBOM, firma sin claves (OIDC), adjunta el SBOM como
+#                           atestación y verifica ambas.
+#   push a staging o main,  NO reconstruye: verifica la firma de `sha-<commit>` y añade la etiqueta al MISMO digest.
+#   etiqueta vX.Y.Z
+#   schedule (semanal)      Trivy sobre los digests etiquetados `staging` y `main`.
+# Herramientas (DEC-166): CLI del runner (docker, buildx imagetools) para construir, subir y etiquetar; Trivy (ya dependencia) para
+# escanear y generar el SBOM; cosign solo para firmar y verificar (única acción nueva: cosign-installer, justificada en el paso).
+# Sin PAT: solo el GITHUB_TOKEN del job. Los permisos van por job; `packages: write` e `id-token: write` solo donde se publica.
+# Sin renombrar ningún check existente: los nombres de este fichero son nuevos (OPEN-12-09: se hacen requeridos con confirmación).
+name: build-images
+on:
+  pull_request:
+  push:
+    branches: [develop, staging, main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  schedule:
+    - cron: "30 5 * * 1"
+permissions:
+  contents: read
+concurrency:
+  # Un PR comparte grupo por ref (el run nuevo sustituye al viejo). Todo lo demás lleva evento, ref y commit: un run en cola de una
+  # publicación o promoción nunca es sustituido por otro (se perdería sha-<commit>) ni un cron desplaza una promoción.
+  group: ${{ github.event_name == 'pull_request' && format('build-images-pr-{0}', github.ref) || format('build-images-{0}-{1}-{2}', github.event_name, github.ref, github.sha) }}
+  # Nunca se cancela una publicación o promoción en curso: solo los PR.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  images:
+    name: Imágenes (build, contenido y Trivy)
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/develop')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Construir la etapa prod de la API
+        run: docker build --target prod -f infra/containers/api/Containerfile -t horarios-api:prod-check apps/api
+      - name: Construir la etapa prod de la web
+        run: docker build --target prod -f infra/containers/web/Containerfile -t horarios-web:prod-check apps/web
+      - name: Contenido de la imagen de la API (con control positivo)
+        run: sh infra/containers/check-images.sh image api horarios-api:prod-check
+      - name: Contenido de la imagen de la web (con control positivo)
+        run: sh infra/containers/check-images.sh image web horarios-web:prod-check
+      - name: Trivy de la imagen de la API
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: horarios-api:prod-check
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore
+      - name: Trivy de la imagen de la web
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: horarios-web:prod-check
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore
+
+  publish:
+    name: Publicar imágenes (GHCR, SBOM y firma)
+    needs: images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # Única acción nueva (DEC-166, §6.12): instala cosign verificando su suma. Apache-2.0 (compatible con software propietario),
+      # proyecto de Sigstore con publicaciones regulares. Alternativa sin dependencia: descargar el binario y verificar la suma a mano.
+      # El uso se concentra en este fichero; la versión de cosign va fijada, no la «última».
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - name: Nombre de las imágenes (propietario del repositorio, en minúsculas)
+        run: |
+          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/gestor-horarios" >> "$GITHUB_ENV"
+      - name: Iniciar sesión en GHCR (GITHUB_TOKEN del job, sin PAT)
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # Se reconstruye la misma definición (bases fijadas por digest) y se escanea ANTES de subir: lo que se firma es lo escaneado.
+      - name: Construir la etapa prod de la API
+        run: docker build --target prod -f infra/containers/api/Containerfile -t horarios-api:prod-check apps/api
+      - name: Construir la etapa prod de la web
+        run: docker build --target prod -f infra/containers/web/Containerfile -t horarios-web:prod-check apps/web
+      - name: Trivy de la imagen de la API
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: horarios-api:prod-check
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore
+      - name: Trivy de la imagen de la web
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: horarios-web:prod-check
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore
+      - name: SBOM de la API (CycloneDX, Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: horarios-api:prod-check
+          format: cyclonedx
+          output: sbom-api.cdx.json
+          exit-code: "0"
+      - name: SBOM de la web (CycloneDX, Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: horarios-web:prod-check
+          format: cyclonedx
+          output: sbom-web.cdx.json
+          exit-code: "0"
+      - name: Subir, firmar, atestar el SBOM y verificar (por digest)
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build-images.yml@refs/heads/develop"
+          issuer="https://token.actions.githubusercontent.com"
+          # La etiqueta sha-<commit> es inmutable: si ya existe NO se sobrescribe ni se re-sube (un re-run no mueve la etiqueta a otro
+          # digest, y la imagen escaneada y firmada no se sustituye). Se falla de forma explícita, antes de subir nada: es lo más simple y
+          # seguro; si una publicación quedó a medias, un humano decide (nunca se repara en silencio). Solo «no existe» deja continuar.
+          for name in api web; do
+            image="${IMAGE_PREFIX}-${name}"
+            status=0
+            docker buildx imagetools inspect "${image}:sha-${COMMIT_SHA}" > /dev/null 2> err.txt || status=$?
+            if [ "$status" = 0 ]; then
+              echo "La etiqueta sha-${COMMIT_SHA} ya existe en ${image}: no se sobrescribe (inmutable)." >&2
+              exit 1
+            fi
+            grep -Eqi 'not found|manifest unknown|name unknown' err.txt || { cat err.txt >&2; exit 1; }
+          done
+          for name in api web; do
+            image="${IMAGE_PREFIX}-${name}"
+            docker tag "horarios-${name}:prod-check" "${image}:sha-${COMMIT_SHA}"
+            docker push "${image}:sha-${COMMIT_SHA}"
+            digest="$(docker buildx imagetools inspect "${image}:sha-${COMMIT_SHA}" --format '{{.Manifest.Digest}}')"
+            case "$digest" in sha256:*) ;; *) echo "Digest no válido para ${name}: ${digest}" >&2; exit 1 ;; esac
+            cosign sign --yes "${image}@${digest}"
+            cosign attest --yes --type cyclonedx --predicate "sbom-${name}.cdx.json" "${image}@${digest}"
+            cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" --certificate-github-workflow-sha "$COMMIT_SHA" "${image}@${digest}" > /dev/null
+            cosign verify-attestation --type cyclonedx --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" --certificate-github-workflow-sha "$COMMIT_SHA" "${image}@${digest}" > /dev/null
+            echo "${name}: ${image}@${digest} publicada, firmada y verificada."
+          done
+
+  promote:
+    name: Promocionar imágenes (etiqueta sobre el mismo digest)
+    if: >-
+      github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - name: Nombre de las imágenes (propietario del repositorio, en minúsculas)
+        run: |
+          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/gestor-horarios" >> "$GITHUB_ENV"
+      - name: Iniciar sesión en GHCR (GITHUB_TOKEN del job, sin PAT)
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Verificar la firma y añadir la etiqueta al mismo digest (sin reconstruir)
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -eu
+          if [ "$REF_TYPE" = tag ]; then
+            printf '%s' "$REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Etiqueta no semver: $REF_NAME" >&2; exit 1; }
+            git fetch --no-tags origin main
+            git merge-base --is-ancestor "$COMMIT_SHA" FETCH_HEAD || { echo "La etiqueta $REF_NAME no apunta a un commit de main." >&2; exit 1; }
+          fi
+          # La imagen la publicó el workflow en develop: esa es la identidad que se exige, también al promocionar desde staging o main.
+          # Además se ata el commit (--certificate-github-workflow-sha): staging y main avanzan por avance rápido, así que el commit
+          # promocionado es el mismo que firmó develop.
+          identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build-images.yml@refs/heads/develop"
+          issuer="https://token.actions.githubusercontent.com"
+          for name in api web; do
+            image="${IMAGE_PREFIX}-${name}"
+            # Sin imagen sha-<commit> publicada, imagetools falla y el job también (REQ-CORE-941).
+            digest="$(docker buildx imagetools inspect "${image}:sha-${COMMIT_SHA}" --format '{{.Manifest.Digest}}')"
+            case "$digest" in sha256:*) ;; *) echo "No hay imagen publicada para ${COMMIT_SHA} (${name})." >&2; exit 1 ;; esac
+            cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" --certificate-github-workflow-sha "$COMMIT_SHA" "${image}@${digest}" > /dev/null
+            cosign verify-attestation --type cyclonedx --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" --certificate-github-workflow-sha "$COMMIT_SHA" "${image}@${digest}" > /dev/null
+            docker buildx imagetools create --tag "${image}:${REF_NAME}" "${image}@${digest}"
+            echo "${name}: ${image}:${REF_NAME} -> ${digest} (firma verificada, sin reconstruir)."
+          done
+
+  scan-published:
+    name: Trivy de imágenes publicadas (${{ matrix.image }}, ${{ matrix.tag }})
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, web]
+        tag: [staging, main]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Resolver el digest etiquetado (si existe)
+        id: digest
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_NAME: ${{ matrix.image }}
+          IMAGE_TAG: ${{ matrix.tag }}
+        run: |
+          set -eu
+          prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/gestor-horarios"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          status=0
+          digest="$(docker buildx imagetools inspect "${prefix}-${IMAGE_NAME}:${IMAGE_TAG}" --format '{{.Manifest.Digest}}' 2>err.txt)" || status=$?
+          if [ "$status" != 0 ]; then
+            # Solo «no existe» se omite; cualquier otro error (autenticación, red) hace fallar el job.
+            if grep -Eqi 'not found|manifest unknown|name unknown' err.txt; then
+              echo "No hay imagen ${IMAGE_NAME}:${IMAGE_TAG} publicada; nada que escanear."
+              echo "exists=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            cat err.txt >&2
+            exit 1
+          fi
+          echo "exists=true" >> "$GITHUB_OUTPUT"
+          echo "ref=${prefix}-${IMAGE_NAME}@${digest}" >> "$GITHUB_OUTPUT"
+      - name: Trivy sobre el digest publicado
+        if: steps.digest.outputs.exists == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          scan-type: image
+          image-ref: ${{ steps.digest.outputs.ref }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore
