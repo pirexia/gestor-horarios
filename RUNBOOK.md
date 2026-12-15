@@ -90,7 +90,7 @@ El `down()` de las migraciones `2026_12_08_000012` a `000015` se niega a borrar 
 
 **Actuación**:
 
-1. Abre un issue `sev:crítica` **sin datos ni detalles explotables**. El detalle técnico va por *Private vulnerability reporting* ([`SECURITY.md`](SECURITY.md)), no en un issue público.
+1. Abre un **security advisory privado** de GitHub (Security → Advisories) con la severidad y el detalle técnico (D-53). No abras un issue público con etiqueta `sev:*` ni título descriptivo: delataría una vulnerabilidad sin corregir. Si hace falta seguimiento público, solo un issue neutro, sin etiqueta `sev:*` ni descripción, titulado «Incidencia de seguridad, ver advisory privado».
 2. **Preserva** la evidencia: no ejecutes `organizations:purge-queue`, la poda de colas ni `migrate:fresh`, y no borres registros ni volúmenes hasta que se decida. El rastro está en `audit_logs` y `platform_audit_logs`.
 3. Limita la exposición con la medida más pequeña que sirva (p. ej. parar el servicio afectado: `podman compose stop api`); nunca `compose down`.
 4. Los plazos legales de notificación son **[PVJ]**: los fija el DPO. La gestión del incidente (clasificación, fases, roles y notificación) está en el [plan de respuesta a incidentes del ISMS](docs/security/isms/respuesta-incidentes.md).
@@ -116,7 +116,7 @@ El `down()` de las migraciones `2026_12_08_000012` a `000015` se niega a borrar 
 2. **Evalúa la exposición**: si llegó a una rama publicada, un PR, un issue, un registro de CI o una captura, asume que alguien lo copió. Si *push protection* lo bloqueó antes de entrar, anótalo y rota igualmente si el valor era real.
 3. **No pegues el valor** en ninguna parte (ni en el issue de seguimiento): describe el tipo y dónde estaba.
 4. **Historial**: reescribir una rama protegida es una decisión del usuario, no una operación de rutina (están prohibidos `reset`, `rebase` y `push --force`). Mientras no se decida, la rotación es la única protección real: es lo único que cuenta, porque el valor puede seguir en cachés y *forks*; a GitHub se le puede pedir que retire las vistas en caché, pero eso no sustituye a rotar. Si el contenido es un dato real de personas, es además una incidencia de datos personales: ve a §4.
-5. Abre un issue con la severidad que corresponda (`CLAUDE.md` §7), sin el valor.
+5. Registra el incidente en un **security advisory privado** con la severidad que corresponda (`CLAUDE.md` §7, D-53), sin el valor. Si hace falta seguimiento público, solo un issue neutro sin etiqueta `sev:*`.
 
 **Verificación**: el secreto antiguo ya no autentica, el nuevo sí y la aplicación arranca con él (`curl -s localhost:8010/api/health`); `npm run lint:docs` y la suite en verde.
 

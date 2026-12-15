@@ -1,6 +1,6 @@
 # CLAUDE.md — Normas de trabajo del proyecto
 
-> **Versión 0.2.2** · 2026-12-02 · Solo reglas estables; el detalle vive en `.claude/skills/` y `.claude/agents/`.
+> **Versión 0.2.3** · 2026-12-15 · Solo reglas estables; el detalle vive en `.claude/skills/` y `.claude/agents/`.
 > Proyecto: **Gestor de Horarios** (horarios, guardias, teletrabajo, ausencias y equipos; multi-organización).
 > Fuente de verdad: `PLAN-IMPLEMENTACION.md` (decisiones D-xx en §0, módulos en §6, normas laborales en §7, invariantes en §8, pasos en §12). Estado: `memory.md`.
 
@@ -96,7 +96,7 @@ Cookie de sesión `httpOnly`/`Secure`/`SameSite` con CSRF (**prohibido JWT en `l
 
 | Severidad | Ejemplos | Acción |
 |-----------|----------|--------|
-| `sev:crítica` | Fuga entre organizaciones, datos personales o de salud expuestos, pérdida de datos, incumplimiento legal (laboral o RGPD) | Issue y **detener el trabajo** |
+| `sev:crítica` | Fuga entre organizaciones, datos personales o de salud expuestos, pérdida de datos, incumplimiento legal (laboral o RGPD) | Issue y **detener el trabajo**. Si es de seguridad: *security advisory* privado primero y, como mucho, issue neutro sin `sev:*` (D-53) |
 | `sev:alta` | Permiso o ámbito mal aplicado sin fuga demostrada, cálculo de horas o compensación incorrecto | Issue y resolver en la sesión |
 | `sev:media` | Discrepancia entre código y documentación, aviso del motor que falta | Issue y resolver si no descarrila el objetivo |
 | `sev:baja` | Estilo, mejora menor | Issue e informar, sin resolver |

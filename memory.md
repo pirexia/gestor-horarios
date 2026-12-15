@@ -10,7 +10,7 @@
 - API en `apps/api` (Laravel 13, PHP 8.4); web en `apps/web` (Vue 3, TypeScript 6). `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); perfiles `worker`, `tools` y `e2e` (`e2e-seed`, `e2e-api` y `e2e-console`).
 - Comandos: `podman compose --profile tools run --no-deps --rm tools …` (sin `--no-deps` tumba contenedores); migraciones con `--database=pgsql_owner`; el perfil `e2e` y Pest comparten `horarios_test`. Los tests REQ-CORE-054, 050, 029 y 011 se saltan en `tools` (no ve `compose.yaml` ni `.github`): para ejecutarlos, montarlos en `/var/compose.yaml` y `/var/.github` en lectura.
 - **Generador**: `php artisan make:module` (solo `local` y `testing`; ver skill `modulo-nuevo`). Los alias `permission` y `module-enabled` deniegan siempre (403) hasta el 1.5 y el 1.1. Dorado `ZFIX` en `tests/Fixtures/Modules/Zfix`: si cambia un *stub*, hay que regenerarlo.
-- Decisiones: `ADR-001` a `ADR-004`; specs `0.7`, `0.8`, `0.9-auditoria-i18n.md` (DEC-92 a 125) y `0.10-generador-modulos.md` (DEC-126 a 148) y `0.11-expediente-cumplimiento.md` (DEC-149 a 162). **D-52** requisitos documentales sin E2E real. **D-49** un correo = una organización; **D-50** cuarto rol; **D-51** transacción por petición en cerrado.
+- Decisiones: `ADR-001` a `ADR-004`; specs `0.7`, `0.8`, `0.9-auditoria-i18n.md` (DEC-92 a 125) y `0.10-generador-modulos.md` (DEC-126 a 148) y `0.11-expediente-cumplimiento.md` (DEC-149 a 162). **D-52** requisitos documentales sin E2E real; **D-53** incidencias de seguridad en *security advisory* privado primero (usuario, 2026-12-15). **D-49** un correo = una organización; **D-50** cuarto rol; **D-51** transacción por petición en cerrado.
 
 ## Trabajo en curso
 
