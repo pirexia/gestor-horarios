@@ -11,7 +11,7 @@ description: Reglas de colas, jobs y workers (INV-012). Úsala al escribir o cam
 
 - **Driver `database`** (D-28): tablas `jobs` y `failed_jobs`. Redis es caché, **no** cola. Horizon no se usa. Antes de apoyarte en cualquier pieza, comprueba `composer.json`.
 - Las colas concretas y sus workers se fijan en la fase 1 y se documentan aquí y en `SYSADMIN.md`. Regla de partida: una conexión para lo corto (correo, avisos) y otra para lo largo (validación de cuadrante anual, exportación de nómina), porque el `retry_after` es **de la conexión**, no de la cola. Siempre `timeout` del job < `retry_after`, con margen.
-- **Toda cola con `->onQueue()` debe estar en un worker**, comprobado por un test. Una cola nueva exige tocar el worker de `compose.yaml` **y** el de Quadlet.
+- **Toda cola con `->onQueue()` debe estar en un worker**, comprobado por un test. Una cola nueva exige tocar el worker de `compose.yaml` **y** `infra/quadlet/horarios-worker.container` (ADR-005).
 
 ## Reglas para escribir un job
 

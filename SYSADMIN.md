@@ -1,6 +1,6 @@
 # SYSADMIN — Entorno de desarrollo
 
-> **Estado**: VIGENTE para el entorno local · Última revisión: 2026-12-14 (paso 0.11, entrega 3). Cubre solo el entorno local (WSL2 + Podman) y lo que los pasos 0.1 a 0.10 han dejado: servicios y perfiles, roles de PostgreSQL y privilegios explícitos (0.7 y 0.8), caché y colas por organización, planificador, E2E real, registro de auditoría y rastro de plataforma (0.9), particiones de `audit_logs` y plantillas de rol (0.8). El generador de módulos (`make:module`, 0.10) **no** se documenta aquí: está en [`CONTRIBUTING.md`](CONTRIBUTING.md). Staging y producción (Quadlet) llegan en los pasos 0.12 y 0.13; los procedimientos de incidencia, en [`RUNBOOK.md`](RUNBOOK.md).
+> **Estado**: VIGENTE para el entorno local y para las unidades de staging y producción **tal como las valida el CI** (§6); ningún servidor existe todavía · Última revisión: 2026-12-15 (paso 0.12, entrega 7; REQ-CORE-957). Cubre el entorno local (WSL2 + Podman) y lo que los pasos 0.1 a 0.10 han dejado: servicios y perfiles, roles de PostgreSQL y privilegios explícitos (0.7 y 0.8), caché y colas por organización, planificador, E2E real, registro de auditoría y rastro de plataforma (0.9), particiones de `audit_logs` y plantillas de rol (0.8). El generador de módulos (`make:module`, 0.10) **no** se documenta aquí: está en [`CONTRIBUTING.md`](CONTRIBUTING.md). Staging y producción (Quadlet): unidades, secretos y consola en §6 (paso 0.12) y máquinas reales en el paso 0.13; los procedimientos de despliegue, reversión e incidencia, en [`RUNBOOK.md`](RUNBOOK.md).
 
 ## 1. Requisitos
 
@@ -79,7 +79,7 @@ Los crea `infra/postgres/init-roles.sh`, que además crea las bases (`$POSTGRES_
 | `tools` (perfil `tools`: migraciones, suite y comandos con `--organization`) | `horarios_app` | sí | sí | sí |
 | `e2e-seed` (perfil `e2e`) | `horarios_app` | sí | sí | sí |
 
-En producción las migraciones corren en una unidad de un solo uso con el secreto de `horarios_owner` (paso 0.12). Un test de contenido (`tests/Unit/CredentialIsolationTest.php`) falla si `app/`, `routes/` o `bootstrap/` mencionan `PDO(`, `DB::build`, `connectUsing`, `pgsql_platform`, `pgsql_resolver`, `DB_PLATFORM_`, `DB_RESOLVER_` o `DB_OWNER_` fuera de `App\Support\Database`; `DB_URL` solo alimenta la conexión por defecto.
+En staging y producción las migraciones corren en una unidad de un solo uso (`horarios-migrate`) con el secreto de `horarios_owner` y ninguna otra unidad lo recibe (§6.2). Un test de contenido (`tests/Unit/CredentialIsolationTest.php`) falla si `app/`, `routes/` o `bootstrap/` mencionan `PDO(`, `DB::build`, `connectUsing`, `pgsql_platform`, `pgsql_resolver`, `DB_PLATFORM_`, `DB_RESOLVER_` o `DB_OWNER_` fuera de `App\Support\Database`; `DB_URL` solo alimenta la conexión por defecto.
 
 **Privilegios explícitos, sin valores por defecto** (paso 0.8; script + migraciones `2026_12_01_000001`, `2026_12_03_000001`, `2026_12_04_000001` y `2026_12_05_000001`): una tabla nueva nace **inaccesible** para `horarios_app`, `horarios_platform` y `horarios_resolver` hasta que su migración concede lo mínimo (`App\Support\Database\OrganizationSchema` concede por defecto a `horarios_app` solo `SELECT, INSERT` y, con `INSERT`, el uso de la secuencia de `id`, también en las particionadas; `UPDATE` lo concede cada migración por columna, y cualquier otro conjunto se pide de forma explícita). Nunca `TRUNCATE`, `REFERENCES` ni `TRIGGER`. Un test de catálogo compara con una lista cerrada los privilegios de los tres roles y de `PUBLIC` sobre todas las tablas, secuencias, columnas y funciones, y comprueba `pg_default_acl`. **Sobre una base ya inicializada**, repetir `init-roles.sh` retira las entradas de `pg_default_acl` de la versión anterior pero **no retira lo ya concedido a las tablas existentes**: lo reafirman las migraciones (la `2026_12_05_000001` fija de forma explícita y con reversión las tablas de colas y `migrations`). En las tablas de colas: `horarios_app` tiene DML en `jobs` y `job_batches`, solo `INSERT` en `failed_jobs` (el worker registra el fallo) y el uso de las secuencias de `jobs` y `failed_jobs`; `horarios_platform`, solo `SELECT` y `DELETE` en las tres (poda, purga y `queue:failed`). En `migrations`, ambos solo `SELECT`. Las bases `postgres` y `template1` no admiten `CONNECT` de `PUBLIC`.
 
@@ -141,7 +141,7 @@ Los tests de `tests/Feature/CoreCommitted/**` (transacciones reales, `TRUNCATE`,
 - **Tras actualizar Laravel**: el gancho depende de una clase interna del *framework*; los tests de `tests/Feature/CoreCommitted/Queue/` (REQ-CORE-011, 039 y 040) fallan si cambia su comportamiento. Reiniciar los *workers* tras cada despliegue.
 - **`failed_jobs.exception` saneada**: sin el mensaje de `QueryException` ni `PDOException` (que lleva valores ligados y, según el controlador, la línea `DETAIL`), con la traza sin argumentos y truncada a `QUEUE_FAILED_EXCEPTION_MAX_BYTES` bytes (16 384 por defecto; cifra operativa, no legal). El *payload* no se cifra: solo identificadores y valores simples.
 - **Tests del *worker***: ejecutan el comando real `queue:work` en el proceso del test sobre la cola `database` (`phpunit.xml` sigue con `sync`), en `tests/Feature/CoreCommitted/Queue/`, sin paralelismo (vacían `jobs`, `job_batches` y `failed_jobs` como `horarios_owner`).
-- **Planificador (3b, DEC-36, DEC-37, DEC-41 A)**: servicio `scheduler` aparte del *worker* (`podman compose --profile worker up -d scheduler`; en producción, su propia unidad Quadlet en el 0.12), con `DB_PLATFORM_*` y sin `DB_OWNER_*`. Tareas en `routes/console.php`: poda diaria (03:00 y 03:10 UTC, no normativa) de `failed_jobs` (`queue:prune-failed`) y `job_batches` (`queue:prune-batches`) con la retención `QUEUE_RETENTION_HOURS` (168 h = 7 días por defecto, **mínimo 1**: vacío, no numérico o 0 valen 1, porque `--hours=0` borraría todos los fallos y lotes sin terminar; nunca horas escritas en el código). Los comandos de mantenimiento de colas de una **lista cerrada** (`App\Support\Queue\PlatformQueueMaintenance::COMMANDS`; `queue:work` nunca está, ni `organizations:purge-queue`, que abre la conexión de plataforma directamente) corren con `horarios_platform`: un *listener* de inicio de comando desvía `queue.failed.database` y `queue.batching.database` y restaura al terminar; solo en consola. Las tareas por organización las reparte `App\Support\Queue\OrganizationDispatcher` desde el proceso del planificador: enumera con `ActiveOrganizations` (solo IDs; **falla** si la conexión de plataforma no tiene `BYPASSRLS`, error tipado `ActiveOrganizationsUnavailable`) y despacha un job por organización dentro de `runFor()`; desde el paso 0.8 el enumerador real (`DatabaseActiveOrganizations`) devuelve solo las organizaciones en estado `activa`. Un fallo con una organización no impide el reparto a las demás y se notifica al final (`queue.dispatch.organization_failed`). Si el planificador arranca con credenciales sin `BYPASSRLS`, no hace nada en silencio: el reparto lanza el error.
+- **Planificador (3b, DEC-36, DEC-37, DEC-41 A)**: servicio `scheduler` aparte del *worker* (`podman compose --profile worker up -d scheduler`; en staging y producción, su propia unidad Quadlet `horarios-scheduler`, §6.1), con `DB_PLATFORM_*` y sin `DB_OWNER_*`. Tareas en `routes/console.php`: poda diaria (03:00 y 03:10 UTC, no normativa) de `failed_jobs` (`queue:prune-failed`) y `job_batches` (`queue:prune-batches`) con la retención `QUEUE_RETENTION_HOURS` (168 h = 7 días por defecto, **mínimo 1**: vacío, no numérico o 0 valen 1, porque `--hours=0` borraría todos los fallos y lotes sin terminar; nunca horas escritas en el código). Los comandos de mantenimiento de colas de una **lista cerrada** (`App\Support\Queue\PlatformQueueMaintenance::COMMANDS`; `queue:work` nunca está, ni `organizations:purge-queue`, que abre la conexión de plataforma directamente) corren con `horarios_platform`: un *listener* de inicio de comando desvía `queue.failed.database` y `queue.batching.database` y restaura al terminar; solo en consola. Las tareas por organización las reparte `App\Support\Queue\OrganizationDispatcher` desde el proceso del planificador: enumera con `ActiveOrganizations` (solo IDs; **falla** si la conexión de plataforma no tiene `BYPASSRLS`, error tipado `ActiveOrganizationsUnavailable`) y despacha un job por organización dentro de `runFor()`; desde el paso 0.8 el enumerador real (`DatabaseActiveOrganizations`) devuelve solo las organizaciones en estado `activa`. Un fallo con una organización no impide el reparto a las demás y se notifica al final (`queue.dispatch.organization_failed`). Si el planificador arranca con credenciales sin `BYPASSRLS`, no hace nada en silencio: el reparto lanza el error.
 - **Purga a demanda**: `php artisan organizations:purge-queue --organization=<public_id> [--force] [--include-reserved]` (comando de plataforma; en `tools`: desde el paso 0.8 necesita, además de las credenciales de plataforma, las de `horarios_resolver` para traducir el `public_id`, que va en minúsculas). Borra de `jobs` y `failed_jobs` las filas cuyo `organization_id` **de primer nivel** del *payload* es igual al de la organización (igualdad exacta, no subcadena); `job_batches` se limpia con la poda. **Pide confirmación siempre** (`--force` para uso no interactivo; sin interacción y sin `--force` no borra). Los trabajos **ya reservados por un *worker*** se omiten salvo `--include-reserved`, y la salida dice cuántos se omitieron. Salida y registro (`queue.purge.organization`): contadores, más el actor (usuario del SO, host e instante UTC); nunca *payloads*. Desde el 0.9 (entrega 3) deja además su rastro en `platform_audit_logs` (ver «Rastro de plataforma»): sin poder escribirlo, **no borra** y termina con código distinto de cero. **Exhaustiva sobre lo estampado (#57)**: no hay prefiltro SQL; se recorren todas las filas de `jobs` y `failed_jobs` y se decide con `json_decode` en PHP (valor entero de primer nivel, `===`), de modo que un *payload* no compacto, con otro orden de claves o con Unicode escapado sí se purga. Los *payloads* que no son JSON o no llevan `organization_id` entero **no se pueden atribuir** y se ignoran: la salida (y el registro, campo `unattributable`) dice cuántos hay, sin valores, para que el operador sepa que la purga solo cubre lo estampado con la organización (el contrato de jobs lo garantiza para lo nuevo). El `statement_timeout` de plataforma (15 min) acota cada consulta.
 - **Tope de sentencia de `horarios_platform`**: `statement_timeout = 15min` (`init-roles.sh`; la poda y la purga recorren tablas sin índice por organización, así que se acota en vez de dejarlas sin límite). Sesiones nuevas; en un volumen ya inicializado: `ALTER ROLE horarios_platform SET statement_timeout = '15min';` como superusuario (o repetir `init-roles.sh`).
 - **`queue:retry` y los privilegios** (issue #56): `horarios_platform` tiene **solo `SELECT` y `DELETE`** en `jobs`, `failed_jobs` y `job_batches`, y ni `USAGE` ni `UPDATE` en `jobs_id_seq` y `failed_jobs_id_seq`; lo fija de forma explícita la migración `2026_12_05_000001_grant_explicit_queue_table_privileges` (con `down()`). `queue:retry` lee y borra el fallo con la conexión de plataforma (lista cerrada) y **vuelve a encolar con la conexión por defecto, `horarios_app`**, así que no necesita `INSERT` de plataforma (un test lo ejecuta con los roles reales). Al repetir `init-roles.sh` sobre una base ya migrada se reafirma el recorte (idempotente); en un volumen nuevo lo hacen las migraciones, porque las tablas aún no existen.
@@ -214,7 +214,7 @@ podman compose --profile e2e stop e2e-api
 
 **Cuándo**: después de migrar una versión que cambie una plantilla de rol (`role_template_permissions`). Es **idempotente**: ante la duda, se ejecuta. Nadie lo lanza automáticamente.
 
-**Cómo** (solo desde `tools`, que tiene las credenciales de `horarios_owner` y `horarios_platform`; en producción, la unidad de migraciones del 0.12):
+**Cómo** (solo desde `tools`, que tiene las credenciales de `horarios_owner` y `horarios_platform`; en staging y producción, la unidad `horarios-roles-sync`, que recibe `horarios_owner` y `horarios_platform`; `RUNBOOK.md` §8.5):
 
 ```bash
 podman compose --profile tools run --no-deps --rm tools php artisan migrate --database=pgsql_owner
@@ -233,7 +233,92 @@ Iguala los permisos de los roles de sistema de las organizaciones `activa` y `su
 | Falla una organización (p. ej. `lock_timeout` de 10 s porque se está cambiando su estado) | Sus cambios se revierten; las demás se sincronizan | Resolver la causa (SQLSTATE de la salida) y repetir |
 | A una organización le faltan roles de sistema | Se sincronizan los que tiene; el comando **no crea roles** | El alta de roles de sistema es de la creación de organizaciones (1.6) |
 
-## 6. Pendiente
+## 6. Staging y producción (unidades Quadlet *rootless*, paso 0.12)
 
-- Roles y secretos en Quadlet (staging y producción): paso 0.12.
-- Despliegue de la web: la imagen `prod` (nginx sin privilegios, solo estáticos) existe desde el 0.5; su unidad Quadlet, la CSP estricta y el enrutado de `/api` llegan con el 0.12.
+> **Qué es y qué no es**: lo que sigue describe lo que el repositorio ya contiene (`infra/quadlet/`, ADR-005) y que **se valida en CI**, no en un servidor: no existe todavía ninguna máquina de staging ni de producción. Máquinas, *linger*, DNS, certificados y TLS, puerto del punto de entrada, copias, monitorización, custodia real de secretos y credencial de lectura de GHCR en el host: **pendiente del paso 0.13**. Procedimientos de despliegue, reversión, rotación y fallo de la guarda: [`RUNBOOK.md`](RUNBOOK.md) §8. Decisiones: [ADR-005](docs/adr/ADR-005-despliegue-imagenes-quadlet-secretos.md). Staging admite solo datos sintéticos (`CLAUDE.md` §4).
+
+### 6.1 Unidades y ficheros
+
+| Fichero en `infra/quadlet/` | Qué es |
+|-----------------------------|--------|
+| `horarios-postgres.container` | PostgreSQL 19.0 por digest, `ssl=on` con certificado en el volumen `horarios-postgres-tls`, `log_statement=none`; crea los cuatro roles al inicializar el volumen (`HORARIOS_DATABASES=horarios`: sin `horarios_test`) |
+| `horarios-redis.container` y `redis/horarios-redis.sh` | Redis 8 con contraseña (el secreto se lee como fichero, no pasa por la línea de órdenes), sin persistencia |
+| `horarios-api.container`, `horarios-worker.container`, `horarios-scheduler.container` | API (FrankenPHP), `queue:work` y `schedule:work` de la misma imagen `prod` de la API |
+| `horarios-web.container` | nginx sin privilegios con la SPA; no conoce la API |
+| `horarios-entrada.container` y `traefik/` | Traefik con configuración en fichero, **sin proveedor docker/podman ni acceso al *socket* de Podman**; `/api` a la API, el resto a la web; sin *dashboard* ni registro de accesos |
+| `horarios-migrate.container`, `horarios-roles-sync.container` | De un solo uso: migraciones (`horarios_owner`) y sincronización de plantillas de rol |
+| `horarios-consola.sh` | **No es una unidad**: guion de la consola de plataforma (§6.4) |
+| `entorno/aplicacion.env.example` | Plantilla de variables **no secretas** (`APP_ENV`, `APP_URL`, `APP_NAME`), con marcadores |
+| `lint/quadlet-lint.sh` | Validación (reglas Q1 a Q10 más INV, H1, S1, P1, C1, T1 y W1, cada una con control positivo): `sh infra/quadlet/lint/quadlet-lint.sh check`, `control` y, con Podman, `generate` y `generator-control` |
+
+Rasgos comunes de las unidades (reglas de `quadlet-lint`): red **externa por nombre** `horarios-net` (se crea una vez a mano; ninguna unidad la crea ni la borra); `Wants=` más `After=`, nunca `Requires=`; ninguna IP literal (única excepción: `127.0.0.1` dentro de un `HealthCmd`); **ningún puerto publicado** en el repositorio; `NoNewPrivileges=true` y `DropCapability=ALL`, con `AddCapability` solo donde se necesita (`NET_BIND_SERVICE` en la API; las de inicialización en PostgreSQL); volúmenes con `:Z`; imágenes **por digest** y sin `AutoUpdate=`; valores de seguridad fijos en la propia unidad (`APP_DEBUG=false`, conexión `pgsql` con `horarios_app`, `DB_SSLMODE=require`, `CACHE_STORE=redis`, `QUEUE_CONNECTION=database`, `LOG_CHANNEL=stderr`); la caché de arranque (`bootstrap/cache`) en un `tmpfs`, nunca en disco ni en la imagen. Los contenedores corren en UTC (INV-011). El entorno del proceso incluye los secretos (RA-04 del ADR-005: legibles por el mismo usuario en `/proc`).
+
+**Imágenes**: dos, API y web, de la etapa `prod` de los `Containerfile` (ADR-001), publicadas en GHCR por `build-images` solo desde `develop`, escaneadas con Trivy antes de subir, **firmadas sin claves** y con el SBOM CycloneDX como atestación. Sin datos personales: la imagen y el registro **no reciben datos de personas**. Los paquetes se publican **privados** por diseño; que lo estén **no está verificado**. Verificación y promoción: [`RUNBOOK.md`](RUNBOOK.md) §8.4 y §8.6.
+
+**Registros** por la salida estándar y de error del contenedor (`LOG_CHANNEL=stderr`); JSON, `/metrics` y monitorización: paso 0.13 (D-34).
+
+### 6.2 Matriz de secretos por unidad
+
+Los secretos son **secretos de Podman con nombre fijo**, entregados como variable de entorno (`Secret=<nombre>,type=env,target=<VARIABLE>`); la excepción es Redis, que lo lee como fichero. Ningún valor está en Git, en la imagen, en una unidad ni en una plantilla. Esta matriz es la fuente de la regla Q7 de `quadlet-lint` y de la fase de secretos del humo: **una celda nueva exige cambiar el ADR-005**, `quadlet-lint` y el humo.
+
+| Secreto (variable) | api | worker | scheduler | web | entrada | migrate | roles-sync | consola | postgres | redis |
+|--------------------|-----|--------|-----------|-----|---------|---------|------------|---------|----------|-------|
+| `horarios-app-key` (`APP_KEY`) | sí | sí | sí | — | — | sí | sí | sí | — | — |
+| `horarios-db-app` (`DB_PASSWORD`) | sí | sí | sí | — | — | no | no | no | inicialización | — |
+| `horarios-db-owner` (`DB_OWNER_PASSWORD`) | **nunca** | **nunca** | **nunca** | — | — | sí | sí | **nunca** | inicialización | — |
+| `horarios-db-platform` (`DB_PLATFORM_PASSWORD`) | **nunca** | **nunca** | sí | — | — | — | sí | sí | inicialización | — |
+| `horarios-db-resolver` (`DB_RESOLVER_PASSWORD`) | **nunca** | **nunca** | **nunca** | — | — | — | — | sí | inicialización | — |
+| `horarios-db-superusuario` (`POSTGRES_PASSWORD`) | — | — | — | — | — | — | — | — | sí | — |
+| `horarios-redis` (`REDIS_PASSWORD`; fichero en Redis) | sí | sí | sí | — | — | — | — | — | — | sí |
+
+- «Inicialización»: PostgreSQL recibe las cuatro contraseñas de rol solo para `init-roles.sh`, al crear el volumen.
+- `horarios-app-key` va en migraciones, `roles-sync` y consola porque la guarda de arranque valida `APP_KEY` en todo proceso no exento; `horarios-db-app` **no**, porque esas órdenes no la necesitan.
+- El worker no recibe `horarios_platform` (DEC-41 A): solo el planificador, `roles-sync` y la consola.
+- **Segunda barrera**: la guarda de arranque (`deployment:guard` desde el *entrypoint*, más la del arranque de la aplicación) falla si un proceso recibe una credencial vetada para su tipo (`RUNBOOK.md` §8.10): HTTP y *worker* no admiten `DB_OWNER_*`, `DB_PLATFORM_*`, `DB_RESOLVER_*`, `DB_URL` ni variables de cliente de PostgreSQL; el planificador no admite owner ni resolver; la consola, `DB_URL`.
+
+### 6.3 Crear los secretos
+
+Reglas: valor **aleatorio generado en el host** y pasado a Podman **por la entrada estándar**; nunca en la línea de órdenes, en un fichero ni en el historial del intérprete; contraseñas de rol de **16 caracteres o más** (regla de `init-roles.sh`); sin reutilizar valores entre secretos.
+
+```bash
+# Contraseñas de rol y de Redis y superusuario: el valor sale de openssl y entra por la entrada estándar (no queda en el historial)
+for nombre in horarios-db-owner horarios-db-app horarios-db-platform horarios-db-resolver horarios-db-superusuario horarios-redis; do
+  openssl rand -hex 16 | podman secret create "$nombre" -
+done
+# APP_KEY de Laravel (AES-256): base64: más 32 bytes aleatorios
+printf 'base64:%s' "$(openssl rand -base64 32)" | podman secret create horarios-app-key -
+podman secret ls    # solo muestra nombres e identificadores, no valores
+```
+
+Los secretos se crean **antes del primer arranque** y con el mismo usuario *rootless* que ejecuta las unidades. `podman secret create` falla si el nombre ya existe: para **rotar** (los secretos de Podman no se editan) se sigue [`RUNBOOK.md`](RUNBOOK.md) §8.9. **Custodia** de los valores (el controlador por defecto de Podman los guarda en disco con permisos, **sin cifrar**, riesgo R-04 de la especificación; la alternativa de un gestor de la empresa es del paso 0.13) y periodicidad de rotación (DEC-179): **a decidir por la empresa**. Los valores reales **no** van en este repositorio. El procedimiento está probado en CI con valores sintéticos (el humo crea los secretos así, con otro prefijo); en un servidor, no.
+
+### 6.4 Consola de plataforma (`horarios-consola.sh`)
+
+Equivale al servicio `tools` de `compose.yaml` **en servidores**. Lanza **un contenedor efímero** con la misma imagen por digest que la unidad `horarios-api` instalada, la red `horarios-net` y **solo** `horarios_platform` y `horarios_resolver` (más `APP_KEY`); **nunca `horarios_owner`**. Uso:
+
+```bash
+horarios-consola.sh <orden> [opciones…]
+horarios-consola.sh organizations:purge-queue --organization=<public_id>
+horarios-consola.sh queue:failed
+```
+
+**Lista cerrada de órdenes** (cualquier otra termina con código 64): `queue:failed`, `queue:retry`, `queue:forget`, `queue:flush` y `organizations:purge-queue`. Rechaza además `--env`, `--database` y `--connection`; se niega a arrancar si la unidad de la API aún lleva el marcador de digest o una imagen sin digest, y si `entorno/aplicacion.env` contiene credenciales de rol de la base o variables `PG*`/`POSTGRES_*`. `roles:sync-templates` **no** está en la consola (necesita `horarios_owner`): vive en `horarios-roles-sync` (`RUNBOOK.md` §8.5). Las órdenes auditadas dejan su fila en `platform_audit_logs` como en local (ADR-004), y si no pueden escribirla no operan (`RUNBOOK.md` §2). Ampliar la lista exige una decisión del usuario y cambiar a la vez `horarios-consola.sh` y `DeploymentProcess`.
+
+**No verificado**: el guion no se ejecuta en el humo de despliegue (solo lo cubren `quadlet-lint` y sus pruebas): falta el E2E que demuestre la lista cerrada, el rechazo de una orden fuera de ella y la fila de auditoría (ADR-005 HA-02).
+
+### 6.5 Verificación en CI antes de que exista un servidor
+
+| Workflow | Qué comprueba |
+|----------|---------------|
+| `build-images` | Construye `api` y `web` `prod`, comprueba su contenido (sin `tests/`, `.env`, `.git`, dependencias de desarrollo ni `node_modules`, `proxy_pass` o `upstream` en la web) y las escanea con Trivy; en el *push* a `develop`, publica por digest, firma y atestigua; promueve a `staging`/`main` sin reconstruir; escaneo semanal de los digests etiquetados |
+| `quadlet-lint` | Las reglas de las unidades con su control positivo y el generador de Quadlet del Podman del *runner* (versión 5.7.0; **no** una imagen fijada por digest, desviación D-1 del ADR-005) |
+| `humo-despliegue` | El E2E real del paso: arranca las imágenes con los parámetros de las unidades (Podman, sin systemd) y prueba migraciones, guardas, salud, cabeceras y CSP por el mismo origen, reinicios, rotación y reversión |
+| `scorecard` | OpenSSF Scorecard en la rama por defecto y semanal; sin PAT, así que la comprobación de protección de ramas puede quedar sin evaluar |
+
+Ningún job de imágenes ni de Quadlet es **requerido** todavía: depende de la confirmación del usuario al cambiar la protección de ramas (OPEN-12-09), y hasta entonces se puede mezclar en rojo. **No cubren**: systemd y el generador en ejecución, SELinux en `enforcing`, el Podman del servidor, TLS verificado, descarga por digest y verificación de firma en el host, ni la imagen exacta publicada (el humo construye las suyas; RA-01 del ADR-005).
+
+## 7. Pendiente
+
+- **Paso 0.13**: máquinas de staging y producción, *linger*, instalación real de las unidades y las tres pruebas obligatorias de `contenedores-y-red`; DNS, certificados, TLS y HSTS; puerto publicado del punto de entrada (`horarios-entrada.container.d`); certificados de PostgreSQL (`horarios-postgres-tls`); custodia de los secretos reales y credencial de lectura de GHCR; copias, PITR y restauración medida (D-23); registros JSON, `/metrics` y monitorización (D-34); comprobación de SELinux en `enforcing`.
+- **ADR-005 en estado PROPUESTA**: hasta que el usuario lo apruebe, no cambia nada de lo implementado; abiertos: M-3 (marca de imagen que anule `APP_ENV=local`), OPEN-12-09 (checks requeridos) y DEC-179 (rotación y retención).
+- **PostgreSQL 19.1**: producción no puede migrar hasta que exista (`RUNBOOK.md` §8.5).

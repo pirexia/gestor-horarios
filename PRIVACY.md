@@ -1,6 +1,6 @@
 # PRIVACY — Registro de actividades de tratamiento (RAT)
 
-> **Estado**: BORRADOR · Última revisión: 2026-12-14 (paso 0.11, entrega 4; REQ-CORE-920 y 921).
+> **Estado**: BORRADOR · Última revisión: 2026-12-15 (paso 0.12, entrega 7; REQ-CORE-959: GHCR, Sigstore y OpenSSF Scorecard en el apartado 4).
 >
 > **BORRADOR SIN VALOR JURÍDICO** · Pendiente de validación del DPO (D-35).
 >
@@ -29,7 +29,7 @@ Notas:
 
 - El modelo de datos ya es multiorganización (D-01, D-02): cada organización es un tenant aislado por RLS (ADR-002). En el escenario interno solo hay una organización en producción.
 - Los datos de los **operadores de la plataforma** (rastro de plataforma, ficha 3.2) tienen otro responsable posible en el escenario SaaS (el operador respecto de su propio personal). Queda como pregunta para el DPO (CMP-OPEN-06).
-- GitHub (repositorio y CI; el registro de imágenes está previsto, paso 0.12) **no recibe datos reales** (`CLAUDE.md` §4; D-04) y por eso no figura como encargado.
+- GitHub (repositorio, CI y, desde el paso 0.12, el registro de imágenes GHCR) y Sigstore (firma de las imágenes) **no reciben datos de personas del producto** (`CLAUDE.md` §4; D-04): en ellos solo hay código, imágenes sin datos y metadatos del propio repositorio, y por eso no figuran como encargados. Detalle de qué recibe cada uno en el apartado 4.
 - La titularidad del software (D-38) es una cuestión distinta del rol en el tratamiento, pendiente antes de la fase 3 (CMP-OPEN-05).
 
 ## 3. Tratamientos
@@ -270,7 +270,9 @@ Terceros que cita el plan (§7.3, D-21, D-33, D-04). Sin datos contractuales: lo
 | Microsoft (Teams, Workflows) | Avisos a canales de equipo | Contenido de los avisos | Encargado **[PVJ]** | Previsto (1.16) |
 | Correo: SMTP de la empresa o Microsoft 365 (D-21) | Envío de avisos | Dirección y contenido del aviso | Encargado si lo presta un tercero **[PVJ]** (CMP-OPEN-06) | Previsto (1.16) |
 | Nager.Date | Festivos nacionales y regionales (D-07) | **Ninguno**: solo país y año | No trata datos personales | Previsto (1.10) |
-| GitHub | Repositorio y CI; registro de imágenes (previsto, paso 0.12) | **Ningún dato real** (D-04; `CLAUDE.md` §4) | No trata datos personales del producto | En uso (repositorio y CI); registro de imágenes previsto (paso 0.12) |
+| GitHub (incluido su registro de paquetes, GHCR) | Repositorio y CI; desde el paso 0.12, **registro de las imágenes de la aplicación** (API y web), que se publican por digest desde el CI con el `GITHUB_TOKEN` del job | **Ningún dato real** (D-04; `CLAUDE.md` §4): las imágenes contienen el código y sus dependencias, sin datos de personas ni secretos. Los servidores las descargan con una credencial de solo lectura de paquetes guardada fuera de Git, y el registro ve la dirección del servidor que descarga | No trata datos personales del producto | En uso (repositorio, CI y publicación de imágenes). Que los paquetes estén en privado (decisión OPEN-12-08 A) **no está verificado**; la credencial de lectura en los servidores, paso 0.13 |
+| Sigstore (servicios públicos Fulcio y Rekor) | Firma «sin claves» de las imágenes: el CI obtiene un certificado efímero con su identidad OIDC de GitHub y registra la firma y la atestación del SBOM en un registro público de transparencia | **Ningún dato de personas del producto.** Recibe la **identidad del workflow** (repositorio, ruta del workflow, rama, commit y ejecución) y el resumen de la imagen; el registro público es **inmutable y visible por cualquiera**. El token OIDC de GitHub puede incluir además el usuario de GitHub que lanza el workflow (dato del mantenedor, no de la plantilla): **no se ha verificado qué campos conservan los certificados ni las entradas del registro** | No trata datos personales del producto | En uso desde el paso 0.12 (verificado en el CI de `develop`). Revisión del DPO pendiente (D-35) |
+| OpenSSF Scorecard (servicio público) | Puntuación de prácticas de seguridad del repositorio; el workflow publica sus resultados | Resultados del análisis del repositorio público (sin datos de personas del producto) | No trata datos personales del producto | Workflow implementado en el paso 0.12 |
 
 ## 5. Cookies y almacenamiento en el navegador
 

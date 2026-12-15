@@ -1,6 +1,6 @@
 # Plan de continuidad del servicio (BCP)
 
-> **Estado**: BORRADOR · Última revisión: 2026-12-14 (paso 0.11, entrega 5; REQ-CORE-927). Los procedimientos y las mediciones están **pendientes de los pasos 0.13 y 1.20**.
+> **Estado**: BORRADOR · Última revisión: 2026-12-15 (paso 0.12, entrega 7; REQ-CORE-959: despliegue por digest y reversión de imágenes). Los procedimientos y las mediciones están **pendientes de los pasos 0.13 y 1.20**.
 >
 > **BORRADOR SIN VALOR JURÍDICO** · Pendiente de validación del DPO (D-35).
 >
@@ -8,7 +8,7 @@
 
 ## 1. Alcance
 
-El servicio Gestor de Horarios en producción. Hoy **no existe** ni staging ni producción (fase 0): este plan fija lo decidido para que los pasos 0.12, 0.13 y 1.20 lo construyan y lo prueben. Nada de lo que sigue se debe leer como implementado salvo que lo diga.
+El servicio Gestor de Horarios en producción. Hoy **no existe** ninguna máquina de staging ni de producción (fase 0): el paso 0.12 dejó las unidades de despliegue y su reversión por digest, validadas en CI; este plan fija lo decidido para que los pasos 0.13 y 1.20 construyan las máquinas, las copias y la restauración y lo prueben. Nada de lo que sigue se debe leer como implementado salvo que lo diga.
 
 ## 2. Objetivos: RTO y RPO
 
@@ -40,8 +40,8 @@ Ambos son **objetivos decididos, no medidos**. Se dan por cumplidos solo con una
 |------------|-------|------------------|--------|
 | PostgreSQL | **Única fuente de verdad**: datos de negocio, auditoría (`audit_logs`, `platform_audit_logs`) y colas (driver `database`) | Desde la copia y el WAL (apartados 3 y 4) | D-23; D-28; [ADR-003](../../adr/ADR-003-modelo-de-datos-nucleo.md); [ADR-004](../../adr/ADR-004-auditoria-transversal.md) |
 | Redis | Solo caché con prefijo por organización | **Se reconstruye vacío**: no guarda nada que no pueda reconstruirse | Plan §7.1; CMP-015 (revisar al fijar el almacén de sesiones, paso 1.2) |
-| API, *worker* y planificador | Aplicación sin estado | Se vuelve a desplegar la imagen de la versión vigente; los *workers* procesan los trabajos de la versión anterior | Plan §7.4; CMP-042; despliegue en el paso 0.12 |
-| Frontend | Estáticos | Se vuelve a desplegar la imagen | Paso 0.12 |
+| API, *worker* y planificador | Aplicación sin estado | Se vuelve a desplegar la imagen de la versión vigente; los *workers* procesan los trabajos de la versión anterior | Plan §7.4; CMP-042; unidades Quadlet y despliegue por digest del paso 0.12 ([`RUNBOOK.md`](../../../RUNBOOK.md) §8, validado en CI y no en un servidor) |
+| Frontend | Estáticos | Se vuelve a desplegar la imagen por digest | Paso 0.12 (unidad `horarios-web`; [`RUNBOOK.md`](../../../RUNBOOK.md) §8, validado en CI y no en un servidor) |
 | Configuración y secretos | Variables de entorno, contraseñas de roles de base de datos, clave de cifrado de la aplicación | Desde el gestor de secretos de la empresa, nunca desde Git. Sin la clave de cifrado no se pueden leer los datos cifrados: su custodia es parte de este plan | `CLAUDE.md` §4 y §6; plan §10; [`RUNBOOK.md`](../../../RUNBOOK.md) §5 |
 | Servicios externos (Entra ID, correo, Teams, Nager.Date) | Integraciones | No se restauran: el servicio debe degradarse sin perder datos ([proveedores](proveedores.md) §2) | [`RUNBOOK.md`](../../../RUNBOOK.md) §9, pendiente de los pasos 1.4 y 1.16 |
 
@@ -50,7 +50,7 @@ Ambos son **objetivos decididos, no medidos**. Se dan por cumplidos solo con una
 Cada entrega tiene su reversión probada (`CLAUDE.md` §10; CMP-014):
 
 - Migraciones *expand/contract*: el esquema es compatible con la versión anterior y la nueva, así que **se revierte el código, no el esquema** ([`RUNBOOK.md`](../../../RUNBOOK.md) §3).
-- Despliegue y reversión en servidores: [`RUNBOOK.md`](../../../RUNBOOK.md) §8, **pendiente del paso 0.12**.
+- Despliegue y reversión en servidores: [`RUNBOOK.md`](../../../RUNBOOK.md) §8: reversión volviendo al digest anterior, verificada en CI y **no en un servidor** (paso 0.13).
 
 ## 7. Escenarios
 
@@ -75,4 +75,4 @@ Quién ocupa cada rol y cómo se le localiza: fuera de Git (EV-023).
 
 ## 9. Revisión
 
-Se revisa tras cada prueba de restauración, tras cada interrupción real, al cambiar la infraestructura (pasos 0.12 y 0.13) y con el ciclo del [`README.md`](README.md) de esta carpeta.
+Se revisa tras cada prueba de restauración, tras cada interrupción real, al cambiar la infraestructura (paso 0.13) y con el ciclo del [`README.md`](README.md) de esta carpeta.

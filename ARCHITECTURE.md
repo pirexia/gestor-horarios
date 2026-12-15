@@ -1,6 +1,6 @@
 # ARCHITECTURE — Arquitectura del Gestor de Horarios
 
-> **Estado**: VIGENTE · Última revisión: 2026-12-14 (paso 0.11, cierre).
+> **Estado**: VIGENTE · Última revisión: 2026-12-15 (paso 0.12, entrega 7; REQ-CORE-958).
 > Este documento **resume y enlaza**; no copia los ADR ni el plan. Si algo aquí contradice un ADR, manda el ADR, y es una discrepancia `sev:media` (`CLAUDE.md` §7).
 > Fuente de verdad: [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md) (decisiones D-xx en §0, módulos en §6, invariantes en §8). Estado del trabajo: [`memory.md`](memory.md). Cómo contribuir: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
@@ -24,7 +24,7 @@ Estado: fase 0 (cimientos). Existen el esqueleto de API y web, el aislamiento po
 |------|-----------|
 | `apps/api` | API Laravel 13 (PHP 8.4): `apps/api/app/Support` (núcleo transversal), `apps/api/app/Modules` (módulos), `config`, `database`, `lang`, `openapi`, `tests` |
 | `apps/web` | SPA Vue 3 + TypeScript + Vite: `src`, `e2e` (Playwright) y `scripts` (comprobaciones propias: `lint:i18n`, `lint:docs`, reglas de módulos) |
-| `infra` | Imágenes (`infra/containers`) y arranque de PostgreSQL (`infra/postgres`) |
+| `infra` | Imágenes (`infra/containers`), arranque de PostgreSQL (`infra/postgres`), unidades Quadlet de despliegue con su validación (`infra/quadlet`), humo de despliegue (`infra/smoke`) y librería de guiones (`infra/lib`) |
 | `docs` | Decisiones (`docs/adr`), especificaciones (`docs/specs`), plantilla de módulo (`docs/modulos/_PLANTILLA`), expediente de cumplimiento (`docs/cumplimiento`) y sistema de gestión de seguridad (`docs/security/isms`) |
 | `.github` | Flujos de CI (`.github/workflows`), plantillas de PR e issues y `CODEOWNERS` |
 | `.claude` | Agentes, skills, ganchos y ajustes de Claude Code (el proceso de trabajo, no el producto) |
@@ -50,7 +50,32 @@ flowchart LR
 - **Colas con el *driver* `database`** (D-28): no hay un servicio de colas aparte; el worker lee la tabla `jobs`.
 - **Servicios del `compose.yaml`** (desarrollo): `postgres`, `redis`, `mailpit`, `api` y `web`; con perfiles, `worker` y `scheduler` (perfil `worker`), `tools` (migraciones y suite de tests) y los servicios del E2E real (perfil `e2e`). Puertos, usuarios y comandos: [`SYSADMIN.md`](SYSADMIN.md).
 - El host no ejecuta PHP ni PostgreSQL: todo va en contenedores.
-- **Staging y producción** (Quadlet rootless, red externa que no se destruye, copias con archivo continuo de WAL): *Pendiente de los pasos 0.12 y 0.13*. Este documento no describe esa topología hasta que exista.
+- **Staging y producción**: ver «Despliegue en staging y producción» más abajo (paso 0.12; máquinas y copias, paso 0.13).
+
+### Despliegue en staging y producción (paso 0.12, ADR-005)
+
+Topología de las unidades Quadlet *rootless* de `infra/quadlet`, **validada en CI y no en un servidor** (no existe ninguno todavía; las máquinas, el TLS, las copias y la monitorización son del paso 0.13). Decisiones: [ADR-005](docs/adr/ADR-005-despliegue-imagenes-quadlet-secretos.md) (en estado PROPUESTA hasta que el usuario lo apruebe).
+
+```mermaid
+flowchart LR
+    U[Navegador] -->|mismo origen, HTTP interno hasta el paso 0.13| E[horarios-entrada: Traefik con configuración en fichero]
+    E -->|/api| A[horarios-api]
+    E -->|resto| W[horarios-web: nginx con la SPA]
+    A -->|horarios_app, sslmode=require| P[(horarios-postgres)]
+    A -->|contraseña, prefijo por organización| R[(horarios-redis)]
+    K[horarios-worker] -->|horarios_app| P
+    S[horarios-scheduler] -->|horarios_app y horarios_platform| P
+    M[horarios-migrate, un solo uso] -->|horarios_owner| P
+    Y[horarios-roles-sync, un solo uso] -->|horarios_owner y horarios_platform| P
+    C[horarios-consola.sh, bajo demanda] -->|horarios_platform y horarios_resolver| P
+```
+
+- **Imágenes**: dos (API y web), de la etapa `prod` de los `Containerfile`; `build-images` las construye, las escanea, las publica en GHCR por **digest**, las firma sin claves, adjunta el SBOM como atestación firmada y las **promueve a `staging` y `main` sin reconstruir**. Las unidades llevan el digest, nunca una etiqueta móvil.
+- **Punto de entrada**: Traefik con proveedor de **fichero** únicamente y **sin acceso al *socket* de Podman**; reparte `/api` a la API y el resto a la web, que no conoce la API (una sola URL, D-36). Ninguna unidad del repositorio publica un puerto.
+- **Una unidad por proceso**: API, *worker* (`queue:work`) y planificador (`schedule:work`, una réplica) son unidades separadas de la misma imagen; migraciones y sincronización de plantillas de rol son unidades **de un solo uso** (ADR-002 §2). Red externa `horarios-net` que no se destruye; `Wants=` más `After=`, nunca `Requires=`.
+- **Credenciales por proceso** (INV-001): cada unidad recibe solo los secretos de Podman que le corresponden (matriz en [`SYSADMIN.md`](SYSADMIN.md) §6.2): `horarios_owner` solo en las unidades de un solo uso, `horarios_platform` solo en el planificador, `roles-sync` y la consola, y `horarios_resolver` solo en la consola. Una segunda barrera, la guarda de arranque (`DeploymentGuard`), impide arrancar un proceso con una credencial vetada o con una configuración insegura.
+- **Sin estado en la aplicación**: la caché de arranque va en un `tmpfs`; la reversión es volver al digest anterior, nunca revertir migraciones ([`RUNBOOK.md`](RUNBOOK.md) §8).
+- **Pendiente del paso 0.13**: máquinas, *linger*, DNS, TLS y HSTS, puerto de entrada, certificados de PostgreSQL, copias con archivo continuo de WAL y restauración medida, monitorización.
 
 ## 4. Multiorganización
 
@@ -246,6 +271,7 @@ La zona horaria se guarda siempre como nombre IANA, nunca como desplazamiento. N
 | [ADR-002](docs/adr/ADR-002-aislamiento-por-organizacion.md) | Aislamiento por organización: RLS, scope, contexto, caché y colas. Su D1 («tres roles») y su §9 (retirada de la sonda) quedan modificados por ADR-003 (D-50, DEC-74) | ACEPTADA |
 | [ADR-003](docs/adr/ADR-003-modelo-de-datos-nucleo.md) | Modelo de datos núcleo: tablas, privilegios explícitos, cuarto rol, estados de organización y auditoría particionada | ACEPTADA |
 | [ADR-004](docs/adr/ADR-004-auditoria-transversal.md) | Auditoría transversal: contrato `Auditable`, escritura en la misma transacción, vías prohibidas, rastro de plataforma y cobertura por tabla | ACEPTADA |
+| [ADR-005](docs/adr/ADR-005-despliegue-imagenes-quadlet-secretos.md) | Despliegue: imágenes por digest, cadena de publicación firmada, Quadlet *rootless* y secretos por unidad | PROPUESTA |
 
 Un ADR nuevo obliga a añadirlo a esta tabla y a [`docs/adr/README.md`](docs/adr/README.md) en el mismo PR (lo comprueba `npm run lint:docs`).
 
