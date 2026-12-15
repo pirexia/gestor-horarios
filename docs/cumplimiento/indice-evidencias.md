@@ -1,6 +1,6 @@
 # Índice de evidencias
 
-> **Estado**: BORRADOR · Última revisión: 2026-12-14 (paso 0.11, entregas 4 y 5; REQ-CORE-926 y 927).
+> **Estado**: BORRADOR · Última revisión: 2026-12-15 (paso 0.12, entrega 7; REQ-CORE-959: EV-025).
 >
 > **BORRADOR SIN VALOR JURÍDICO** · Pendiente de validación del DPO (D-35).
 
@@ -42,3 +42,4 @@
 | EV-022 | Plan de respuesta a incidentes completado: personas en cada rol, suplentes, medios de localización y cadena de escalado (CMP-011; SoA A.5.24 y A.5.5) | Documento | Repositorio documental de la empresa, fuera de Git | Mantenedor del repositorio y DPO | Anual y al cambiar una persona o un rol | pendiente (paso 1.20) |
 | EV-023 | Plan de continuidad completado: infraestructura, ubicación y cifrado de las copias, infraestructura de reserva, custodia de secretos y contactos (CMP-013, CMP-044; SoA A.5.29 y A.5.30) | Documento | Repositorio documental de la empresa, fuera de Git | Responsable de sistemas | Anual y al cambiar la infraestructura | pendiente (pasos 0.13 y 1.20) |
 | EV-024 | Registro de incidentes de seguridad con su cronología, decisiones, notificaciones y lecciones aprendidas (CMP-011; SoA A.5.27 y A.5.28) | Registro | Repositorio documental de la empresa, fuera de Git | Mantenedor del repositorio y DPO | Por incidente; revisión al cierre de cada fase | pendiente (sin incidentes registrados; registro no creado) |
+| EV-025 | Cadena de suministro y despliegue de las imágenes: escaneo, publicación por digest, SBOM, firma y atestación verificadas con identidad exacta y commit; validación de las unidades Quadlet y humo de despliegue en CI, con reinicios, rotación y reversión (CMP-001, CMP-005, CMP-007, CMP-014, CMP-017, CMP-040, CMP-042) | PR y workflows | GitHub, PR #134 a #141 (paso 0.12); workflows `build-images`, `quadlet-lint` y `humo-despliegue` en el commit `e43003f` (publicación de la API y la web verificada en ese *push* a `develop`; los digests constan en el registro del job de publicación). La promoción a `staging` y `main` y el escaneo semanal de imágenes publicadas **no tienen evidencia todavía** | Mantenedor del repositorio | Cada publicación y al cambiar un workflow o una unidad | 2026-12-15 (referencia tomada del ADR-005; los PR se comprobarán en GitHub al cerrar el paso) |

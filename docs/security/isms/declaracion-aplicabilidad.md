@@ -1,6 +1,6 @@
 # Declaración de aplicabilidad (SoA)
 
-> **Estado**: BORRADOR · Última revisión: 2026-12-14 (paso 0.11, entrega 5; REQ-CORE-927).
+> **Estado**: BORRADOR · Última revisión: 2026-12-15 (paso 0.12, entrega 7; REQ-CORE-959).
 >
 > **BORRADOR SIN VALOR JURÍDICO** · Pendiente de validación del DPO (D-35).
 >
@@ -35,7 +35,7 @@
 | A.5.11 | Devolución de activos al terminar la relación | empresa | Gestión de personal de la empresa; en el producto, la pérdida de acceso se trata en A.6.5 |
 | A.5.12 | Clasificación de la información | producto | Datos ordinarios, sensibles (salud y retribución) y secretos se distinguen en el modelo: INV-008, política de auditoría `valor`/`oculto` y atributos sensibles cifrados ([ADR-004](../../adr/ADR-004-auditoria-transversal.md)) |
 | A.5.13 | Marcado de la información | producto | Aviso de borrador en los documentos (DEC-154); textos legales marcados como borrador (D-35); el cuadrante muestra solo «Ausencia» (INV-008) |
-| A.5.14 | Transferencia de información | producto y empresa | Exportación con permiso propio y auditada (previsto, paso 1.17); avisos a Teams con URL cifrada (D-33); feed de calendario con secreto revocable (previsto, paso 1.16b); transporte cifrado en el despliegue (paso 0.12) |
+| A.5.14 | Transferencia de información | producto y empresa | Exportación con permiso propio y auditada (previsto, paso 1.17); avisos a Teams con URL cifrada (D-33); feed de calendario con secreto revocable (previsto, paso 1.16b); transporte cifrado en el despliegue: PostgreSQL con `ssl=on` y `sslmode` mínimo `require` impuesto por la guarda de arranque (paso 0.12, validado en CI); TLS del punto de entrada, paso 0.13 |
 | A.5.15 | Control de acceso | producto | Plan §7.1: CMP-001 |
 | A.5.16 | Gestión de identidades | producto | Persona y usuario separados; identidad local o de Entra ID vinculada por `oid` + `tid` ([ADR-003](../../adr/ADR-003-modelo-de-datos-nucleo.md)); alta por emparejamiento o JIT limitado (D-12); pasos 1.1 a 1.4 |
 | A.5.17 | Información de autenticación | producto | MFA local (D-17); secretos de Entra cifrados por organización; sin JWT en el navegador (`CLAUDE.md` §6); CMP-002 |
@@ -58,7 +58,7 @@
 | A.5.34 | Privacidad y protección de datos personales | producto y empresa | [`PRIVACY.md`](../../../PRIVACY.md) y [EIPD](eipd.md); CMP-012 y CMP-034 a CMP-041 |
 | A.5.35 | Revisión independiente de la seguridad | empresa | Pentest interno con ASVS nivel 2 (EV-012); validación del DPO (EV-009, EV-010); la independencia la valora la empresa |
 | A.5.36 | Cumplimiento de políticas y normas internas | producto y empresa | Checks requeridos del CI, `npm run lint:docs` y revisiones obligatorias (`CLAUDE.md` §8) |
-| A.5.37 | Procedimientos de operación documentados | producto y empresa | [`RUNBOOK.md`](../../../RUNBOOK.md) y [`SYSADMIN.md`](../../../SYSADMIN.md); procedimientos de servidores pendientes de los pasos 0.12 y 0.13 |
+| A.5.37 | Procedimientos de operación documentados | producto y empresa | [`RUNBOOK.md`](../../../RUNBOOK.md) y [`SYSADMIN.md`](../../../SYSADMIN.md); despliegue, reversión, rotación y fallo de la guarda en [`RUNBOOK.md`](../../../RUNBOOK.md) §8 (paso 0.12, verificados en CI y no en un servidor); copias y restauración, pendientes del paso 0.13 |
 
 ### 2.2 Controles de personas (A.6)
 
@@ -106,7 +106,7 @@ El servicio no tiene instalaciones propias: se aloja en la infraestructura de la
 | A.8.6 | Gestión de la capacidad | producto y empresa | Volumen de 500 a 3.000 personas (D-24): CMP-045; capacidad de los servidores, empresa |
 | A.8.7 | Protección frente a código malicioso | producto y empresa | Sin adjuntos en el MVP (D-22) y sin carga de código en tiempo de ejecución (plan §3); escaneo de dependencias (CMP-005); servidores y puestos, empresa |
 | A.8.8 | Gestión de vulnerabilidades técnicas | producto | Plan §7.1: CMP-005 |
-| A.8.9 | Gestión de la configuración | producto y empresa | Configuración como código en el repositorio (contenedores en desarrollo; Quadlet en el paso 0.12), versiones fijadas y cambios por PR; configuración de los servidores, empresa |
+| A.8.9 | Gestión de la configuración | producto y empresa | Configuración como código en el repositorio (contenedores en desarrollo; unidades Quadlet de staging y producción desde el paso 0.12, validadas por `quadlet-lint` y el humo de despliegue en CI), imágenes y bases por digest, valores de seguridad fijados en las unidades y cambios por PR; configuración de los servidores, empresa |
 | A.8.10 | Eliminación de información | producto | Supresión, seudonimización y retención con purga programada (módulo `PRIV`, paso 1.18): CMP-037, CMP-038 |
 | A.8.11 | Enmascaramiento de datos | producto | «Ausencia» en el cuadrante (INV-008); valores `oculto` en la auditoría ([ADR-004](../../adr/ADR-004-auditoria-transversal.md)); la URL de un Workflow nunca se muestra entera (D-33) |
 | A.8.12 | Prevención de fugas de datos | producto | Plan §7.1: CMP-010 |
@@ -116,18 +116,18 @@ El servicio no tiene instalaciones propias: se aloja en la infraestructura de la
 | A.8.16 | Supervisión de la actividad | producto y empresa | Monitorización neutra con eventos de seguridad clasificados (D-34; paso 0.13): CMP-043 |
 | A.8.17 | Sincronización de relojes | producto y empresa | Plan §7.1: CMP-004 |
 | A.8.18 | Uso de utilidades con privilegios | producto | Comandos de plataforma con rastro previo obligatorio y comandos peligrosos vetados ([ADR-004](../../adr/ADR-004-auditoria-transversal.md); [`RUNBOOK.md`](../../../RUNBOOK.md) §2) |
-| A.8.19 | Instalación de software en sistemas en producción | producto y empresa | Imágenes construidas en el CI y sin módulos cargados en tiempo de ejecución (plan §3); despliegue en el paso 0.12 |
-| A.8.20 | Seguridad de las redes | empresa | Infraestructura de la empresa; pendiente del despliegue (paso 0.12) |
-| A.8.21 | Seguridad de los servicios de red | empresa | Infraestructura de la empresa; pendiente del despliegue (paso 0.12) |
+| A.8.19 | Instalación de software en sistemas en producción | producto y empresa | Imágenes construidas, escaneadas, firmadas y publicadas por el CI y desplegadas por digest, sin módulos cargados en tiempo de ejecución (plan §3); verificación de firma antes de desplegar ([`RUNBOOK.md`](../../../RUNBOOK.md) §8.4), verificada en CI y no en un servidor (paso 0.13) |
+| A.8.20 | Seguridad de las redes | empresa | Infraestructura de la empresa. El producto aporta una red interna por nombre, sin puertos publicados ni acceso al *socket* de Podman; la red real y el puerto de entrada, paso 0.13 |
+| A.8.21 | Seguridad de los servicios de red | empresa | Infraestructura de la empresa. El producto aporta un punto de entrada con enrutado por fichero y cabeceras de seguridad en la SPA y la API (paso 0.12, validado en CI); TLS y servicios reales, paso 0.13 |
 | A.8.22 | Segmentación de redes | producto y empresa | Red de contenedores propia del servicio (D-28); segmentación de los servidores, empresa |
 | A.8.23 | Filtrado de navegación web | empresa | Normas de la empresa |
-| A.8.24 | Uso de la criptografía | producto | Secretos de organización cifrados en la base de datos; atributos sensibles y datos de salud cifrados (INV-008); cifrado en tránsito en el despliegue (paso 0.12) |
+| A.8.24 | Uso de la criptografía | producto | Secretos de organización cifrados en la base de datos; atributos sensibles y datos de salud cifrados (INV-008); cifrado en tránsito: PostgreSQL con `ssl=on` y `sslmode` mínimo `require` (paso 0.12, validado en CI); TLS y HSTS del punto de entrada, paso 0.13 |
 | A.8.25 | Ciclo de vida de desarrollo seguro | producto | Plan §7.1: CMP-006 |
 | A.8.26 | Requisitos de seguridad de las aplicaciones | producto | Plan §7.1: CMP-006; especificación aprobada con criterios `REQ-…` y clasificación del paso antes de implementar |
 | A.8.27 | Arquitectura y principios de ingeniería seguros | producto | Plan §7.1: CMP-006; [`ARCHITECTURE.md`](../../../ARCHITECTURE.md) y ADR |
 | A.8.28 | Codificación segura | producto | Plan §7.1: CMP-006; consultas parametrizadas (`CLAUDE.md` §6); análisis estático |
 | A.8.29 | Pruebas de seguridad en desarrollo y aceptación | producto | Plan §7.1: CMP-006; tests de aislamiento y de permisos, E2E real y pentest (EV-012) |
-| A.8.30 | Desarrollo externalizado | producto y empresa | El desarrollo lo hacen el equipo interno y sus agentes bajo las mismas reglas; no se aceptan contribuciones de terceros ([`CONTRIBUTING.md`](../../../CONTRIBUTING.md)); firma de imágenes en el paso 0.12 |
+| A.8.30 | Desarrollo externalizado | producto y empresa | El desarrollo lo hacen el equipo interno y sus agentes bajo las mismas reglas; no se aceptan contribuciones de terceros ([`CONTRIBUTING.md`](../../../CONTRIBUTING.md)); firma de imágenes sin claves y verificación de su identidad y commit (paso 0.12, verificada en CI) |
 | A.8.31 | Separación de entornos | producto | Plan §7.1: CMP-007 |
 | A.8.32 | Gestión de cambios | producto | Plan §7.1: CMP-008 |
 | A.8.33 | Datos de prueba | producto | Solo datos sintéticos fuera de producción (plan §11; `CLAUDE.md` §4) |
