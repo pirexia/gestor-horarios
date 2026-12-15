@@ -22,7 +22,7 @@
 
 Pendientes para pasos posteriores: `roles:sync-templates` termina con error si una organización no tiene sus 8 roles de sistema (los crea el 1.6). P-01 a P-07 del ADR-003. R-10 del 0.10: el 1.1 necesita autorización mínima propia o esperar al 1.5 (los alias deniegan). Para el 1.1: la base admite `code`, `name` y `given_name` vacíos y un municipio de solo espacios; sincronizar `modules` y `permissions` desde los descriptores. Para el 1.7: esqueleto web de módulo y carga de los `locales` de módulo en `src/i18n`. Para el 1.14: un trabajo con actor estampado que lea datos sensibles debe revalidar permiso y ámbito.
 
-Renovate (2026-12-08): #74 mezclado y #75 (`glob` v15) cerrado sin mezclar; los `overrides` de `js-beautify` siguen hasta que publique una versión con `glob` corregido. Sigue la rama remota `renovate/minor-patch` sin PR (sin borrar). Revisar `gh pr list --author "app/renovate"` al empezar.
+Renovate y Dependabot (2026-12-15): mezclados #101 (Carbon 3.15.2, 2 CVE DoS) y #115 (menores y parches: Laravel 13.46, Vite, vue-router, Playwright…); sin PR abiertos ni alertas de Dependabot abiertas. Queda la rama remota `dependabot/composer/apps/api/nesbot/carbon-3.15.2` (el proxy de la sesión no permite borrarla; bórrala a mano o deja que Dependabot la limpie). Antes, #74 mezclado y #75 (`glob` v15) cerrado; los `overrides` de `js-beautify` siguen hasta que publique una versión con `glob` corregido. Revisar `gh pr list --author "app/renovate"` al empezar.
 
 Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstruir la imagen de la API. Quien tenga el volumen de PostgreSQL ya creado añade `HORARIOS_RESOLVER_PASSWORD` a `.env` y repite `init-roles.sh` (SYSADMIN §5).
 
