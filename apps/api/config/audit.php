@@ -164,6 +164,7 @@ return [
         'app/Support/Database/OrganizationSchema.php' => [],
         'app/Support/Database/PlatformConnectionForbidden.php' => [],
         'app/Support/Database/PlatformConnectionGuard.php' => [],
+        'app/Support/Database/PostgresServerVersion.php' => [],   // solo lee server_version_num (REQ-CORE-933)
         'app/Support/Health/RedisPing.php' => [],
         'app/Support/Organization/BelongsToOrganization.php' => [],
         'app/Support/Organization/Cache/OrganizationCacheGuard.php' => [],

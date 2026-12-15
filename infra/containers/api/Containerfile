@@ -8,7 +8,7 @@
 #   base   → runtime + extensiones (compartida)
 #     ├─ dev   → + Composer; el código llega por bind mount (compose.yaml)
 #     └─ build → composer install --no-dev, código copiado
-#          └─ prod → FrankenPHP en modo clásico, sin Composer y sin privilegios
+#          └─ prod → FrankenPHP en modo clásico, sin Composer y sin privilegios, con entrypoint de arranque
 
 FROM docker.io/dunglas/frankenphp:1-php8.4-bookworm AS base
 
@@ -77,7 +77,14 @@ RUN chown -R www-data:www-data storage bootstrap/cache
 # llevan compose.yaml y las unidades Quadlet (GET /api/health).
 EXPOSE 8000
 
+# Punto de entrada de despliegue (spec 0.12, REQ-CORE-931 y 934): guarda de entorno y cachés de `optimize` al arrancar, antes
+# del proceso principal. Las cachés se escriben en bootstrap/cache/ del contenedor, no en la imagen. Es el mismo para la API,
+# el worker, el planificador y las migraciones (cambia solo el CMD). Solo la etapa `prod`: `dev` no lo usa. El guion vive
+# en apps/api/bin (contexto de construcción) y llega a la imagen con el resto del código; se invoca con `sh`, sin depender
+# de su bit de ejecución.
 USER www-data
+
+ENTRYPOINT ["sh", "/var/www/html/bin/entrypoint.sh"]
 
 # Modo clásico: una petición, un ciclo de vida completo de la aplicación. Sin
 # Octane ni modo worker.

@@ -12,3 +12,27 @@ servers:
 paths:
   /api/health:
     $ref: './openapi/paths/health.yaml'
+components:
+  headers:
+    # Cabeceras de seguridad de TODA respuesta de la API, también los errores 404 y 500 (spec 0.12 §6.7, REQ-CORE-935).
+    # Las emite el middleware `SecurityHeaders`, no el punto de entrada. HSTS lo pone quien termina TLS (0.13).
+    XContentTypeOptions:
+      description: Impide que el navegador adivine el tipo de contenido.
+      schema:
+        type: string
+        const: nosniff
+    ContentSecurityPolicy:
+      description: La API devuelve JSON y nunca se incrusta ni carga recursos.
+      schema:
+        type: string
+        const: "default-src 'none'; frame-ancestors 'none'"
+    ReferrerPolicy:
+      description: El referente solo se envía al mismo origen.
+      schema:
+        type: string
+        const: same-origin
+    CacheControl:
+      description: Ninguna respuesta se guarda en cachés (el framework puede añadir `private`).
+      schema:
+        type: string
+        pattern: 'no-store'
