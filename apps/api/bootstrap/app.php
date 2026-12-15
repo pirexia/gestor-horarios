@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AssignRequestId;
+use App\Http\Middleware\SecurityHeaders;
 use App\Support\Http\RequestFailure;
 use App\Support\Http\ResourceNotFound;
 use App\Support\Modules\ModuleLoader;
@@ -19,6 +20,10 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Cabeceras de seguridad en todas las respuestas, también errores (spec 0.12 §6.7, REQ-CORE-935). Se antepone ANTES que
+        // `AssignRequestId` para que esta siga siendo la primera de la pila; el resto de middleware globales quedan dentro.
+        $middleware->prepend(SecurityHeaders::class);
+
         // Correlación de la auditoría: la primera de la pila (ADR-004 §6).
         $middleware->prepend(AssignRequestId::class);
     })

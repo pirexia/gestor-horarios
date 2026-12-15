@@ -7,9 +7,12 @@ namespace App\Providers;
 use App\Http\Middleware\ResolveOrganization;
 use App\Support\Audit\AuditRegistry;
 use App\Support\Audit\AuditSupport;
+use App\Support\Console\DeploymentGuardCommand;
 use App\Support\Console\PurgeOrganizationQueue;
 use App\Support\Console\SyncRoleTemplates;
+use App\Support\Database\DeploymentGuard;
 use App\Support\Database\PlatformConnectionGuard;
+use App\Support\Database\PostgresVersionGuard;
 use App\Support\Http\RequestTransaction;
 use App\Support\I18n\MissingKeyHandler;
 use App\Support\Modules\Generator\ModuleInventory;
@@ -84,6 +87,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Guarda de entorno de despliegue (spec 0.12 §6.6, REQ-CORE-931 y 932): primera, para que un proceso mal configurado
+        // no llegue a nada más. Solo actúa fuera de `local` y `testing`, y en HTTP, `queue:work` y `schedule:work`; el resto de
+        // la consola la vigila `deployment:guard` desde el entrypoint de la imagen.
+        DeploymentGuard::assertFor($this->app);
+
+        // Versión mínima de PostgreSQL al migrar (D-43, REQ-CORE-933).
+        PostgresVersionGuard::register($this->app);
+
         // Alias PROVISIONALES de middleware de módulo (spec 0.10, DEC-131): deniegan siempre (403, sin dato). Los sustituyen
         // `module-enabled` en el paso 1.1 y `permission` en el 1.5.
         $router = $this->app->make('router');
@@ -108,7 +119,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Comandos de plataforma. Purga de las colas de una organización: DEC-37.
         // Sincronización de plantillas de rol, tras las migraciones que las cambien: DEC-84 y DEC-87.
-        $this->commands([PurgeOrganizationQueue::class, SyncRoleTemplates::class]);
+        $this->commands([PurgeOrganizationQueue::class, SyncRoleTemplates::class, DeploymentGuardCommand::class]);
 
         // Estampado de organization_id en el payload y ganchos del worker (ADR-002 §7.1 y §7.3).
         OrganizationQueue::boot($this->app);

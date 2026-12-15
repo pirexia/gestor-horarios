@@ -10,6 +10,15 @@ get:
   responses:
     '200':
       description: PostgreSQL y Redis responden.
+      headers:
+        X-Content-Type-Options:
+          $ref: '../../openapi.yaml#/components/headers/XContentTypeOptions'
+        Content-Security-Policy:
+          $ref: '../../openapi.yaml#/components/headers/ContentSecurityPolicy'
+        Referrer-Policy:
+          $ref: '../../openapi.yaml#/components/headers/ReferrerPolicy'
+        Cache-Control:
+          $ref: '../../openapi.yaml#/components/headers/CacheControl'
       content:
         application/json:
           schema:
@@ -21,6 +30,15 @@ get:
                 const: ok
     '503':
       description: Falla PostgreSQL o Redis.
+      headers:
+        X-Content-Type-Options:
+          $ref: '../../openapi.yaml#/components/headers/XContentTypeOptions'
+        Content-Security-Policy:
+          $ref: '../../openapi.yaml#/components/headers/ContentSecurityPolicy'
+        Referrer-Policy:
+          $ref: '../../openapi.yaml#/components/headers/ReferrerPolicy'
+        Cache-Control:
+          $ref: '../../openapi.yaml#/components/headers/CacheControl'
       content:
         application/json:
           schema:
