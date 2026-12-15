@@ -1,0 +1,31 @@
+# Punto de entrada (spec 0.12 §6.3 y §6.7; REQ-CORE-937; OPEN-12-04 A). Traefik con configuración EN FICHERO: /api → API y el
+# resto → web, por nombre de servicio, mismo origen (D-36). SIN acceso al socket de Podman (equivale a controlar todos los
+# contenedores del usuario): ningún proveedor docker/podman y ningún volumen de socket. HTTP interno; TLS y HSTS, del 0.13.
+# SIN PublishPort: el puerto de escucha lo fija el 0.13 con una extensión de despliegue (horarios-entrada.container.d), no esta
+# unidad (ninguna IP ni puerto de host en el repositorio público, R-10). Traefik solo envía tráfico a servicios sanos.
+[Unit]
+Description=Punto de entrada de Gestor de Horarios (Traefik)
+Wants=horarios-api.service horarios-web.service
+After=horarios-api.service horarios-web.service
+
+[Container]
+ContainerName=horarios-entrada
+Image=docker.io/library/traefik:v3.8.2@sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267
+Network=horarios-net
+User=65532:65532
+Volume=./traefik:/etc/traefik:ro,Z
+HealthCmd=traefik healthcheck --ping
+HealthInterval=10s
+HealthTimeout=5s
+HealthRetries=6
+HealthStartPeriod=10s
+Notify=healthy
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

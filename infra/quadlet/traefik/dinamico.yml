@@ -1,0 +1,32 @@
+# Configuración DINÁMICA de Traefik (spec 0.12 §6.7; REQ-CORE-937). Mismo origen (D-36): /api → API; el resto → web. Los destinos
+# son NOMBRES de contenedor en horarios-net (ninguna IP: se resuelven al abrir cada conexión, así que recrear un contenedor no
+# exige reiniciar nada más; skill contenedores-y-red, reglas 1 y 4). La web NO hace de proxy: este fichero es el único que enruta.
+http:
+  routers:
+    api:
+      rule: "Path(`/api`) || PathPrefix(`/api/`)"
+      entryPoints: [web]
+      service: api
+      priority: 100
+    spa:
+      rule: "PathPrefix(`/`)"
+      entryPoints: [web]
+      service: web
+      priority: 1
+  services:
+    api:
+      loadBalancer:
+        servers:
+          - url: "http://horarios-api:8000"
+        healthCheck:
+          path: /api/health
+          interval: 10s
+          timeout: 5s
+    web:
+      loadBalancer:
+        servers:
+          - url: "http://horarios-web:8080"
+        healthCheck:
+          path: /
+          interval: 10s
+          timeout: 5s

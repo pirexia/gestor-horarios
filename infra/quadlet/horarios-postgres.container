@@ -1,0 +1,47 @@
+# PostgreSQL de despliegue (spec 0.12 §6.3 y §6.8; REQ-CORE-945, 947 y 950; OPEN-12-02 A, OPEN-12-12 A y OPEN-12-18 A).
+# Valida para staging y producción. Si la empresa ofrece un PostgreSQL gestionado (0.13), esta unidad no se instala y rigen solo
+# los requisitos de §6.8. Sin puerto publicado: solo lo alcanza la red por nombre (horarios-net).
+# Los cuatro secretos de rol y el del superusuario llegan SOLO para que init-roles.sh se ejecute al inicializar el volumen
+# (matriz §6.4, «inicialización»); el servidor no los vuelve a usar. HORARIOS_DATABASES fijado: sin la base horarios_test (#28).
+# TLS: ssl=on con certificado en el volumen horarios-postgres-tls (lo crea y rellena el 0.13; sin él PostgreSQL NO arranca, en
+# cerrado: la API exige sslmode=require, OPEN-12-18 A). log_statement=none: nunca se registran sentencias (INV-008, REQ-CORE-950). log_error_verbosity=terse (sin DETAIL, HINT, QUERY ni
+# CONTEXT, donde van valores de filas) y log_min_error_statement=panic (por omisión «error» registra la sentencia entera de cada error)
+# evitan que datos de salud o el motivo de una ausencia lleguen al log del servidor (INV-008); lo exige la regla P1.
+# 19.0 es la última publicada; la unidad de migraciones exige 19.1 en producción (D-43, REQ-CORE-933).
+# Antes de la primera arrancada: ./postgres/init-roles.sh (copia de infra/postgres/init-roles.sh) junto a las unidades.
+[Unit]
+Description=PostgreSQL de Gestor de Horarios
+
+[Container]
+ContainerName=horarios-postgres
+Image=docker.io/library/postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+Network=horarios-net
+Volume=horarios-postgres-data:/var/lib/postgresql:Z
+Volume=horarios-postgres-tls:/etc/horarios-tls:ro,Z
+Volume=./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro,Z
+Environment=POSTGRES_DB=horarios
+Environment=POSTGRES_USER=horarios
+Environment=HORARIOS_DATABASES=horarios
+Secret=horarios-db-superusuario,type=env,target=POSTGRES_PASSWORD
+Secret=horarios-db-owner,type=env,target=HORARIOS_OWNER_PASSWORD
+Secret=horarios-db-app,type=env,target=HORARIOS_APP_PASSWORD
+Secret=horarios-db-platform,type=env,target=HORARIOS_PLATFORM_PASSWORD
+Secret=horarios-db-resolver,type=env,target=HORARIOS_RESOLVER_PASSWORD
+Exec=postgres -c ssl=on -c ssl_cert_file=/etc/horarios-tls/server.crt -c ssl_key_file=/etc/horarios-tls/server.key -c log_statement=none -c log_error_verbosity=terse -c log_min_error_statement=panic
+HealthCmd=pg_isready -U horarios -d horarios
+HealthInterval=5s
+HealthTimeout=3s
+HealthRetries=10
+HealthStartPeriod=30s
+Notify=healthy
+NoNewPrivileges=true
+DropCapability=ALL
+AddCapability=CHOWN DAC_OVERRIDE FOWNER SETGID SETUID
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

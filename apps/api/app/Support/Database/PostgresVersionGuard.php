@@ -31,7 +31,9 @@ final class PostgresVersionGuard
         $app->make('events')->listen(
             [MigrationsStarted::class, NoPendingMigrations::class],
             static function (object $event) use ($app): void {
-                if (! DeploymentGuard::applies($app->environment())) {
+                // El entorno real del proceso cuenta además del de la aplicación: `--env=local` no apaga la guarda (issue #135).
+                $environment = DeploymentGuard::resolveEnvironment($app->environment());
+                if (! DeploymentGuard::applies($environment)) {
                     return;   // local y testing: ni siquiera se consulta la versión
                 }
 
@@ -39,7 +41,7 @@ final class PostgresVersionGuard
                     ? $event->options['database']
                     : null;
 
-                self::assertFor($app->environment(), $app->make(PostgresServerVersion::class)->number($connection));
+                self::assertFor($environment, $app->make(PostgresServerVersion::class)->number($connection));
             },
         );
     }

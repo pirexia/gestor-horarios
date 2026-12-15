@@ -1,0 +1,50 @@
+# API HTTP (spec 0.12 §6.3; REQ-CORE-945, 947 y 934). Imagen por digest (el marcador de ceros lo sustituye el despliegue; el
+# lint con --release lo rechaza). Solo horarios_app: sin DB_OWNER_*, DB_PLATFORM_* ni DB_RESOLVER_* (ADR-002 §2, D-50, REQ-CORE-932).
+# El entrypoint de la imagen ejecuta la guarda de entorno y php artisan optimize al arrancar; la caché de configuración (con
+# valores de entorno y secretos) va a un tmpfs y nunca a disco ni a la imagen (REQ-CORE-934, OPEN-12-06 A). Sin puerto publicado:
+# el punto de entrada la alcanza por nombre. NET_BIND_SERVICE: el binario de FrankenPHP trae esa capacidad como atributo de fichero
+# y con todas las capacidades retiradas no ejecutaría (a comprobar en el humo de despliegue, entrega 5).
+[Unit]
+Description=API de Gestor de Horarios
+Wants=horarios-postgres.service horarios-redis.service
+After=horarios-postgres.service horarios-redis.service
+
+[Container]
+ContainerName=horarios-api
+Image=ghcr.io/<propietario>/gestor-horarios-api@sha256:0000000000000000000000000000000000000000000000000000000000000000
+Network=horarios-net
+EnvironmentFile=entorno/aplicacion.env
+Environment=APP_DEBUG=false
+Environment=LOG_CHANNEL=stderr
+Environment=DB_CONNECTION=pgsql
+Environment=DB_HOST=horarios-postgres
+Environment=DB_PORT=5432
+Environment=DB_DATABASE=horarios
+Environment=DB_USERNAME=horarios_app
+Environment=DB_SSLMODE=require
+Environment=CACHE_STORE=redis
+Environment=CACHE_PREFIX=horarios
+Environment=QUEUE_CONNECTION=database
+Environment=REDIS_HOST=horarios-redis
+Environment=REDIS_PORT=6379
+Secret=horarios-app-key,type=env,target=APP_KEY
+Secret=horarios-db-app,type=env,target=DB_PASSWORD
+Secret=horarios-redis,type=env,target=REDIS_PASSWORD
+Tmpfs=/var/www/html/bootstrap/cache:rw,nosuid,nodev,uid=33,gid=33,mode=0700
+HealthCmd=php -r "exit(@file_get_contents('http://localhost:8000/api/health') === false ? 1 : 0);"
+HealthInterval=10s
+HealthTimeout=5s
+HealthRetries=6
+HealthStartPeriod=30s
+Notify=healthy
+NoNewPrivileges=true
+DropCapability=ALL
+AddCapability=NET_BIND_SERVICE
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

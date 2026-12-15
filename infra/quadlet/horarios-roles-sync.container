@@ -1,0 +1,39 @@
+# Sincronización de plantillas de rol, de UN SOLO USO (spec 0.12 §6.3, REQ-CORE-948; SYSADMIN.md §5). Se lanza después de
+# horarios-migrate. Necesita horarios_owner (escribe en la conexión pgsql_owner) y horarios_platform (enumera organizaciones).
+# Idempotente. Va aparte de la unidad de migraciones por la misma razón que esta (sin «sh -c»: la guarda clasifica por la orden).
+[Unit]
+Description=Sincronización de plantillas de rol de Gestor de Horarios (un solo uso)
+Wants=horarios-postgres.service
+After=horarios-postgres.service horarios-migrate.service
+
+[Container]
+ContainerName=horarios-roles-sync
+Image=ghcr.io/<propietario>/gestor-horarios-api@sha256:0000000000000000000000000000000000000000000000000000000000000000
+Network=horarios-net
+EnvironmentFile=entorno/aplicacion.env
+Environment=APP_DEBUG=false
+Environment=LOG_CHANNEL=stderr
+Environment=DB_CONNECTION=pgsql
+Environment=DB_HOST=horarios-postgres
+Environment=DB_PORT=5432
+Environment=DB_DATABASE=horarios
+Environment=DB_USERNAME=horarios_app
+Environment=DB_SSLMODE=require
+Environment=CACHE_STORE=redis
+Environment=CACHE_PREFIX=horarios
+Environment=QUEUE_CONNECTION=database
+Environment=REDIS_HOST=horarios-redis
+Environment=REDIS_PORT=6379
+Environment=DB_OWNER_USERNAME=horarios_owner
+Environment=DB_PLATFORM_USERNAME=horarios_platform
+Secret=horarios-app-key,type=env,target=APP_KEY
+Secret=horarios-db-owner,type=env,target=DB_OWNER_PASSWORD
+Secret=horarios-db-platform,type=env,target=DB_PLATFORM_PASSWORD
+Tmpfs=/var/www/html/bootstrap/cache:rw,nosuid,nodev,uid=33,gid=33,mode=0700
+Exec=php artisan roles:sync-templates
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Type=oneshot
+RemainAfterExit=no

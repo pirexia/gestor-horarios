@@ -20,6 +20,9 @@ apps/api/bootstrap/cache/*.php
 .env
 .env.*
 !.env.example
+# Ficheros de entorno instalados junto a las unidades Quadlet (infra/quadlet/entorno/aplicacion.env): solo se versiona *.env.example.
+infra/quadlet/**/*.env
+!infra/quadlet/**/*.env.example
 *.pem
 *.key
 *.crt

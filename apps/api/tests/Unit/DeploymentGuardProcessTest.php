@@ -128,3 +128,25 @@ it('REQ-CORE-932 · schedule:work con DB_OWNER_* no arranca (el arranque lo vigi
     $console = deployArtisan(['package:discover'], deployChildEnvironment(['APP_DEBUG' => 'true']));
     expect($console->getExitCode())->toBe(0);
 });
+
+// Issue #135 · `--env=local` en la línea de órdenes cambia `$app->environment()` pero no el APP_ENV del contenedor: la guarda sigue
+// actuando. Sin el arreglo (leer solo `$app->environment()`), estas tres órdenes salen con 0 o arrancan.
+it('REQ-CORE-931 · issue #135: deployment:guard --env=local sale con 1 si el contenedor es de producción y su configuración es insegura', function () {
+    $control = deployArtisan(['deployment:guard', '--env=local', '--', 'frankenphp', 'php-server'], deployChildEnvironment(['APP_ENV' => 'local', 'APP_DEBUG' => 'true']));
+    expect($control->getExitCode())->toBe(0, 'control positivo: con APP_ENV=local real la guarda no actúa');
+
+    $process = deployArtisan(['deployment:guard', '--env=local', '--', 'frankenphp', 'php-server'], deployChildEnvironment(['APP_DEBUG' => 'true']));
+    $output = $process->getErrorOutput().$process->getOutput();
+
+    expect($process->getExitCode())->toBe(1, $output)
+        ->and($output)->toContain('deployment.guard_failed')->toContain('app.debug');
+});
+
+it('REQ-CORE-931 · issue #135: queue:work --env=local no arranca en un contenedor de producción con configuración insegura', function () {
+    $process = deployArtisan(['queue:work', '--once', '--env=local'], deployChildEnvironment(['APP_DEBUG' => 'true', 'DB_OWNER_PASSWORD' => DEPLOY_PROCESS_SECRET]));
+    $output = $process->getErrorOutput().$process->getOutput();
+
+    expect($process->getExitCode())->not->toBe(0)
+        ->and($output)->toContain('deployment.guard_failed')->toContain('credentials.owner')
+        ->and($output)->not->toContain(DEPLOY_PROCESS_SECRET);
+});

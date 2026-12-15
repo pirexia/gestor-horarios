@@ -215,6 +215,40 @@ it('REQ-CORE-931 · B-3: HTTP se decide por la SAPI, no por runningInConsole()',
     DeploymentGuard::assertFor(deployApp('production', false, $bad), ['artisan', 'migrate'], [], $quiet, 'cli');
 });
 
+// -- Issue #135: `artisan --env=local` no apaga la guarda ------------------------------------------------------------------
+
+it('REQ-CORE-931 · issue #135: el APP_ENV real del proceso cuenta aunque la aplicación diga local; basta un valor no exento', function (string $application, array $process, string $expected) {
+    expect(DeploymentGuard::resolveEnvironment($application, $process))->toBe($expected)
+        ->and(DeploymentGuard::applies($expected))->toBe(! in_array($expected, ['local', 'testing'], true));
+})->with([
+    'control positivo: ambos locales, la guarda no actúa' => ['local', ['APP_ENV' => 'local'], 'local'],
+    'sin APP_ENV real: manda la aplicación (testing)' => ['testing', [], 'testing'],
+    'aplicación local (--env=local), proceso production' => ['local', ['APP_ENV' => 'production'], 'production'],
+    'aplicación testing (--env=testing), proceso staging' => ['testing', ['APP_ENV' => 'staging'], 'staging'],
+    'aplicación production, proceso local' => ['production', ['APP_ENV' => 'local'], 'production'],
+    'staging solo si todos los no exentos lo son' => ['staging', ['APP_ENV' => 'production'], 'production'],
+    'APP_ENV vacío no cuenta' => ['local', ['APP_ENV' => ''], 'local'],
+]);
+
+it('REQ-CORE-931 · issue #135: con --env=local en la línea de órdenes, queue:work y schedule:work siguen vigilados si el proceso es production', function (string $command) {
+    $bad = deployConfig(['app.debug' => true]);
+    $argv = ['artisan', $command, '--env=local'];
+
+    // Control positivo: la aplicación en local Y el proceso en local (desarrollo) no actúan.
+    DeploymentGuard::assertFor(deployApp('local', true, $bad), $argv, ['APP_ENV' => 'local'], fn () => null, 'cli');
+
+    // Sabotaje del arreglo: la aplicación dice local por `--env=local`, el proceso dice production.
+    expect(fn () => DeploymentGuard::assertFor(deployApp('local', true, $bad), $argv, ['APP_ENV' => 'production'], fn () => null, 'cli'))
+        ->toThrow(DeploymentGuardFailed::class);
+})->with(['queue:work', 'schedule:work']);
+
+it('REQ-CORE-931 · issue #135: HTTP con la aplicación en local y el proceso en staging falla', function () {
+    $bad = deployConfig(['app.debug' => true]);
+
+    expect(fn () => DeploymentGuard::assertFor(deployApp('local', false, $bad), [], ['APP_ENV' => 'staging'], fn () => null, 'frankenphp'))
+        ->toThrow(DeploymentGuardFailed::class);
+});
+
 // -- REQ-CORE-932 -------------------------------------------------------------------------------------------------------
 
 it('REQ-CORE-932 · HTTP y queue:work no arrancan con credenciales owner, platform o resolver ni con DB_URL en su entorno', function (DeploymentProcess $process, string $variable, string $condition) {

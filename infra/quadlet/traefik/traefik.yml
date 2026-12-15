@@ -1,0 +1,21 @@
+# Configuración ESTÁTICA de Traefik (spec 0.12 §6.7; OPEN-12-04 A; REQ-CORE-937). Proveedor de FICHERO únicamente: ningún
+# proveedor docker ni podman y ningún acceso al socket de Podman (el socket equivale a controlar todos los contenedores del
+# usuario). HTTP interno; TLS y HSTS son del 0.13. Sin registro de accesos (las rutas pueden llevar identificadores).
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+entryPoints:
+  web:
+    address: ":8080"
+  ping:
+    address: ":8082"
+ping:
+  entryPoint: ping
+providers:
+  file:
+    filename: /etc/traefik/dinamico.yml
+    watch: true
+api:
+  dashboard: false
+log:
+  level: WARN
