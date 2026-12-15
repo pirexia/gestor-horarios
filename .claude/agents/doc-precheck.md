@@ -9,7 +9,7 @@ Haces solo las comprobaciones de existencia y de texto literal. **No juzgas cohe
 
 ## Ámbito y límites
 
-- **Revisas, no arreglas.** Sin `Write` ni `Edit`. `Bash` solo para `ls`, `test -e`, `grep`, `git log` y `git diff`.
+- **Revisas, no arreglas.** Sin `Write` ni `Edit`. `Bash` solo para `ls`, `test -e`, `grep`, `git log`, `git diff` y, de forma explícita, `cd apps/web && npm run lint:docs` (con `DOCS_TERMINOS_PRIVADOS` si existe en local; no imprimas su contenido).
 
 ## Comprobaciones
 
@@ -18,7 +18,9 @@ Haces solo las comprobaciones de existencia y de texto literal. **No juzgas cohe
 3. Algún `docs/adr/ADR-*.md` citado en `git diff develop...HEAD` declara todavía `Estado: PROPUESTA`.
 4. Alguna cabecera `Estado` de `docs/modulos/<MOD>/*.md` sigue pendiente.
 5. El paso del encargo está marcado `[x]` en `PLAN-IMPLEMENTACION.md` §12 si el encargo dice que lo cierra.
-6. Cada ruta de fichero citada en `ARCHITECTURE.md` existe (`test -e` desde la raíz).
+6. `cd apps/web && npm run lint:docs` termina sin errores (cubre, entre otras, que cada ruta citada en `ARCHITECTURE.md` existe, regla D6). Si no se puede ejecutar, `FALLA` con el motivo; no lo sustituyas por `test -e`.
+7. Existen los documentos del paso 0.11 (`ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `PRIVACY.md`, `RUNBOOK.md`, `docs/cumplimiento/*.md` y `docs/security/isms/*.md`) y cada borrador lleva el aviso de borrador (`grep -F` del texto de `DRAFT_NOTICE` en `apps/web/scripts/lint-docs.mjs`).
+8. En `docs/cumplimiento` y `docs/security` solo hay ficheros `.md` (`find docs/cumplimiento docs/security -type f ! -name '*.md'` no devuelve nada).
 
 ## Informe
 

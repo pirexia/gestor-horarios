@@ -1,6 +1,6 @@
 # ARCHITECTURE — Arquitectura del Gestor de Horarios
 
-> **Estado**: VIGENTE · Última revisión: 2026-12-14 (paso 0.11, entrega 2; REQ-CORE-916 y 917).
+> **Estado**: VIGENTE · Última revisión: 2026-12-14 (paso 0.11, cierre).
 > Este documento **resume y enlaza**; no copia los ADR ni el plan. Si algo aquí contradice un ADR, manda el ADR, y es una discrepancia `sev:media` (`CLAUDE.md` §7).
 > Fuente de verdad: [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md) (decisiones D-xx en §0, módulos en §6, invariantes en §8). Estado del trabajo: [`memory.md`](memory.md). Cómo contribuir: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
@@ -25,12 +25,12 @@ Estado: fase 0 (cimientos). Existen el esqueleto de API y web, el aislamiento po
 | `apps/api` | API Laravel 13 (PHP 8.4): `apps/api/app/Support` (núcleo transversal), `apps/api/app/Modules` (módulos), `config`, `database`, `lang`, `openapi`, `tests` |
 | `apps/web` | SPA Vue 3 + TypeScript + Vite: `src`, `e2e` (Playwright) y `scripts` (comprobaciones propias: `lint:i18n`, `lint:docs`, reglas de módulos) |
 | `infra` | Imágenes (`infra/containers`) y arranque de PostgreSQL (`infra/postgres`) |
-| `docs` | Decisiones (`docs/adr`), especificaciones (`docs/specs`) y plantilla de módulo (`docs/modulos/_PLANTILLA`) |
+| `docs` | Decisiones (`docs/adr`), especificaciones (`docs/specs`), plantilla de módulo (`docs/modulos/_PLANTILLA`), expediente de cumplimiento (`docs/cumplimiento`) y sistema de gestión de seguridad (`docs/security/isms`) |
 | `.github` | Flujos de CI (`.github/workflows`), plantillas de PR e issues y `CODEOWNERS` |
 | `.claude` | Agentes, skills, ganchos y ajustes de Claude Code (el proceso de trabajo, no el producto) |
 | `compose.yaml` | Pila de desarrollo con Podman |
 
-Documentos raíz: [`README.md`](README.md), [`SYSADMIN.md`](SYSADMIN.md) (entorno y operación local), [`RUNBOOK.md`](RUNBOOK.md), [`CHANGELOG.md`](CHANGELOG.md) y [`CLAUDE.md`](CLAUDE.md).
+Documentos raíz: [`README.md`](README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`SYSADMIN.md`](SYSADMIN.md) (entorno y operación local), [`SECURITY.md`](SECURITY.md), [`PRIVACY.md`](PRIVACY.md), [`RUNBOOK.md`](RUNBOOK.md), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CHANGELOG.md`](CHANGELOG.md), [`LICENSE`](LICENSE), [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md) y [`CLAUDE.md`](CLAUDE.md).
 
 ## 3. Capas y contenedores
 
@@ -139,7 +139,7 @@ Resumen de lo que vigilan los tests (spec [0.10-generador-modulos](docs/specs/0.
 
 | Regla | Qué prohíbe o exige | Requisito y test |
 |-------|---------------------|------------------|
-| **Frontera entre módulos** (DEC-136) | De otro módulo solo se usa su **superficie pública: todo `Domain` salvo `Domain\Models`**. Ningún módulo usa `App\Http`, `App\Providers` ni `Tests\`. `App\Support` **no usa ningún módulo**: los módulos se registran en el núcleo, no al revés | `REQ-CORE-908` · `apps/api/tests/Feature/Core/Architecture/ModuleBoundaryTest.php` |
+| **Frontera entre módulos** (DEC-136) | De otro módulo solo se usa su **superficie pública: todo `Domain` salvo `Domain\Models`**. Ningún módulo usa `App\Http`, `App\Providers` ni `Tests\`. El núcleo (todo el código de la aplicación salvo el de los módulos) **no usa ningún módulo**: los módulos se registran en el núcleo, no al revés | `REQ-CORE-908` · `apps/api/tests/Feature/Core/Architecture/ModuleBoundaryTest.php` |
 | **Propiedad de tablas** (DEC-137) | Cada tabla de organización pertenece a **un solo módulo**, el que la declara en su cobertura de auditoría; los modelos de un módulo solo mapean tablas propias y sus migraciones solo crean o alteran tablas propias. La clave foránea entre módulos sí se permite; la lectura va por interfaz o evento. Las tablas del núcleo siguen sin dueño de módulo hasta que los pasos 1.1, 1.2 y 1.5 las trasladen | `REQ-CORE-909` · `apps/api/tests/Feature/Core/Architecture/ModuleTablesTest.php` |
 | **Rutas con permiso** (DEC-142 y DEC-147) | Toda ruta de módulo lleva `permission:<modulo>.<recurso>.<accion>` con el prefijo del módulo dueño (el del fichero que la registra); si el módulo no es esencial, `module-enabled:<código>` va **antes**; no se admite `withoutMiddleware`. Se comprueba el *middleware* efectivo, incluido el del controlador. Excepciones: las rutas `api/_testing/*` de `TestingServiceProvider` (solo en `testing`) y la **lista cerrada de rutas públicas** de `apps/api/routes/api.php`, hoy solo `health` | `REQ-CORE-907` · `apps/api/tests/Feature/Core/Architecture/ModuleRoutesTest.php` |
 | **Estructura obligatoria** (DEC-138) | Proveedor descubrible en `Infrastructure/<Modulo>ServiceProvider`, descriptor cuyo código corresponde al directorio, fichero de idioma en cada idioma del registro, modelos solo en `Domain\Models` y tests en `tests/Feature/<Modulo>` | `REQ-CORE-910` · `apps/api/tests/Feature/Core/Architecture/ModuleStructureTest.php` |

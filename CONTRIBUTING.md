@@ -1,6 +1,6 @@
 # CONTRIBUTING — Cómo se trabaja en este repositorio
 
-> **Estado**: VIGENTE · Última revisión: 2026-12-14 (paso 0.11, entrega 3; REQ-CORE-917, 918, 919 y 922).
+> **Estado**: VIGENTE · Última revisión: 2026-12-14 (paso 0.11, cierre).
 > Este documento **resume y enlaza**. Las reglas viven en [`CLAUDE.md`](CLAUDE.md) (normas de trabajo), [`PLAN-IMPLEMENTACION.md`](PLAN-IMPLEMENTACION.md) (decisiones, invariantes y pasos) y [`SYSADMIN.md`](SYSADMIN.md) (entorno). Si algo aquí las contradice, mandan ellas y el fallo es de este documento.
 
 ## 1. Quién contribuye
