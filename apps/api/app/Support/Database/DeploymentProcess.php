@@ -64,6 +64,62 @@ enum DeploymentProcess: string
         };
     }
 
+    /**
+     * Proceso LARGO que una orden artisan lanzará, o `null` si no lo es: es lo único que vigila el arranque de la aplicación
+     * (`AppServiceProvider`), que no debe tocar la consola genérica (`route:list`, `tinker`, `about`…) ni órdenes que no
+     * conoce. Distinto de `fromArtisanArguments`, cuya clasificación estricta («lo no listado es `Worker`») solo la aplica
+     * `deployment:guard` desde el entrypoint, que recibe la orden real del contenedor.
+     *
+     * Se ignoran las opciones y se acepta una abreviatura de Symfony (cada segmento prefijo del segmento de la orden, p. ej.
+     * `queue:wo`, `q:w`, `sched:work`). Sin el registro de órdenes no se puede saber si es inequívoca, así que ante la duda se
+     * vigila (falla en cerrado); lo que escape a la abreviatura lo veta igualmente el entrypoint.
+     *
+     * @param  list<string>  $arguments
+     */
+    public static function longRunningFromArtisanArguments(array $arguments): ?self
+    {
+        $name = null;
+        foreach ($arguments as $token) {
+            if (! str_starts_with($token, '-')) {
+                $name = $token;
+                break;
+            }
+        }
+        if ($name === null) {
+            return null;
+        }
+
+        foreach (self::SCHEDULER_COMMANDS as $command) {
+            if (self::matchesCommand($name, $command)) {
+                return self::Scheduler;
+            }
+        }
+        foreach (self::WORKER_COMMANDS as $command) {
+            if (self::matchesCommand($name, $command)) {
+                return self::Worker;
+            }
+        }
+
+        return null;
+    }
+
+    /** `$name` es `$command` o una abreviatura suya: mismos segmentos, cada uno prefijo no vacío del correspondiente. */
+    private static function matchesCommand(string $name, string $command): bool
+    {
+        $given = explode(':', $name);
+        $full = explode(':', $command);
+        if (count($given) !== count($full)) {
+            return false;
+        }
+        foreach ($given as $i => $segment) {
+            if ($segment === '' || ! str_starts_with($full[$i], $segment)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static function isConsoleCommand(string $name): bool
     {
         return in_array($name, self::CONSOLE_COMMANDS, true)

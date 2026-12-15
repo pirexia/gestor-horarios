@@ -148,16 +148,56 @@ it('REQ-CORE-931 · el arranque vigila HTTP, queue:work y schedule:work; no act�
     expect(true)->toBeTrue();
 });
 
-it('REQ-CORE-931 · M-1: en el arranque, opción antes de la orden, abreviatura o una orden fuera de la lista cerrada se vigilan como worker', function (array $argv) {
+it('REQ-CORE-931 · M-1: en el arranque, opciones antes de la orden o una abreviatura de un proceso largo se vigilan', function (array $argv, string $process) {
     $bad = deployConfig(['app.debug' => true]);
+    $lines = [];
+    $report = function (string $line) use (&$lines): void {
+        $lines[] = $line;
+    };
 
-    expect(fn () => DeploymentGuard::assertFor(deployApp('production', true, $bad), $argv, [], fn () => null, 'cli'))->toThrow(DeploymentGuardFailed::class);
+    expect(fn () => DeploymentGuard::assertFor(deployApp('production', true, $bad), $argv, [], $report, 'cli'))->toThrow(DeploymentGuardFailed::class);
+    expect(json_decode($lines[0], true)['process'])->toBe($process);
 })->with([
-    'opción antes' => [['artisan', '--no-interaction', 'queue:work']],
-    'opción corta antes' => [['artisan', '-q', 'queue:work']],
-    'abreviatura' => [['artisan', 'queue:wo']],
-    'orden desconocida' => [['artisan', 'tinker']],
+    'opción antes' => [['artisan', '--no-interaction', 'queue:work'], 'worker'],
+    'opción corta antes' => [['artisan', '-q', 'queue:work'], 'worker'],
+    'abreviatura de queue:work' => [['artisan', 'queue:wo'], 'worker'],
+    'abreviatura de schedule:work' => [['artisan', 'sched:work'], 'scheduler'],
+]);
+
+it('REQ-CORE-931 · M-1: el arranque no vigila la consola genérica ni órdenes desconocidas (route:list, tinker, about, sin orden); eso es de deployment:guard', function (array $argv) {
+    $bad = deployConfig(['app.debug' => true]);
+    $lines = [];
+    $report = function (string $line) use (&$lines): void {
+        $lines[] = $line;
+    };
+
+    foreach (['production', 'staging'] as $environment) {
+        DeploymentGuard::assertFor(deployApp($environment, true, $bad), $argv, ['DB_OWNER_PASSWORD' => 'sintetico'], $report, 'cli');
+    }
+    expect($lines)->toBe([]);
+})->with([
+    'route:list' => [['artisan', 'route:list', '--json', '--env=production']],
+    'tinker' => [['artisan', 'tinker', '--execute=1']],
+    'about' => [['artisan', 'about', '--json']],
+    'orden inexistente' => [['artisan', 'no:existe']],
+    'schedule:list no es un proceso largo' => [['artisan', 'schedule:list']],
     'sin orden' => [['artisan']],
+]);
+
+it('REQ-CORE-932 · M-1: route:list y tinker no disparan la guarda de arranque pero deployment:guard (fromCommand) los clasifica como worker y veta credenciales', function (array $command) {
+    $argv = array_slice($command, 1);
+    $bad = deployConfig();
+
+    // Arranque: nada, aunque el entorno traiga credenciales vetadas.
+    DeploymentGuard::assertFor(deployApp('production', true, $bad), $argv, ['DB_OWNER_PASSWORD' => 'sintetico'], fn () => null, 'cli');
+
+    // deployment:guard: worker estricto, así que la credencial vetada es un fallo.
+    $process = DeploymentProcess::fromCommand($command);
+    expect($process)->toBe(DeploymentProcess::Worker)
+        ->and(DeploymentGuard::violations($bad, $process, ['DB_OWNER_PASSWORD' => 'sintetico']))->toBe(['credentials.owner']);
+})->with([
+    'route:list' => [['php', 'artisan', 'route:list', '--env=production']],
+    'tinker' => [['php', 'artisan', 'tinker']],
 ]);
 
 it('REQ-CORE-931 · B-3: HTTP se decide por la SAPI, no por runningInConsole()', function () {
@@ -256,12 +296,16 @@ it('REQ-CORE-931 · A-1: una url no nula en cualquier conexión pone la guarda e
     $secret = 'postgres://horarios_owner:valor-secreto@host/db';
     $config = deployConfig(["database.connections.{$connection}.url" => $secret]);
     $lines = [];
+    // El callback se crea FUERA de la función flecha: una `fn` captura `$lines` por valor y la referencia del `use (&$lines)`
+    // interior apuntaría a su copia, no a esta variable (por eso `$lines[0]` llegaba vacío).
+    $report = function (string $line) use (&$lines): void {
+        $lines[] = $line;
+    };
 
     expect(DeploymentGuard::violations($config, $process, []))->toBe(["database.url.{$connection}"]);
-    expect(fn () => DeploymentGuard::assert($config, $process, [], function (string $line) use (&$lines): void {
-        $lines[] = $line;
-    }))->toThrow(DeploymentGuardFailed::class);
-    expect($lines[0])->toContain("database.url.{$connection}")->not->toContain('valor-secreto');
+    expect(fn () => DeploymentGuard::assert($config, $process, [], $report))->toThrow(DeploymentGuardFailed::class);
+    expect($lines)->toHaveCount(1)
+        ->and($lines[0])->toContain("database.url.{$connection}")->not->toContain('valor-secreto');
 })->with(function () {
     foreach (['pgsql', 'pgsql_owner', 'pgsql_platform', 'pgsql_resolver', 'sqlite'] as $connection) {
         foreach (DeploymentProcess::cases() as $process) {

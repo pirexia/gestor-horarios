@@ -83,12 +83,16 @@ final class DeploymentGuard
             return;
         }
 
-        $process = in_array($sapi ?? PHP_SAPI, ['cli', 'phpdbg'], true)
-            ? DeploymentProcess::fromArtisanArguments(array_slice($argv ?? self::argv(), 1))
-            : DeploymentProcess::Http;
-
-        if ($process === DeploymentProcess::Console) {
-            return;
+        if (in_array($sapi ?? PHP_SAPI, ['cli', 'phpdbg'], true)) {
+            // Solo los procesos largos de consola. La consola genérica (`route:list`, `tinker`, `about`…) y lo desconocido no
+            // se vigilan aquí: la clasificación estricta («lo no listado es worker») es de `deployment:guard`, que recibe la
+            // orden real del contenedor.
+            $process = DeploymentProcess::longRunningFromArtisanArguments(array_slice($argv ?? self::argv(), 1));
+            if ($process === null) {
+                return;
+            }
+        } else {
+            $process = DeploymentProcess::Http;
         }
 
         self::assert($app->make('config'), $process, $environment ?? self::processEnvironment(), $report);

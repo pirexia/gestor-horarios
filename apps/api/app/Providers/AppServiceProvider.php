@@ -88,9 +88,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // Guarda de entorno de despliegue (spec 0.12 §6.6, REQ-CORE-931 y 932): primera, para que un proceso mal configurado
-        // no llegue a nada más. Solo actúa fuera de `local` y `testing`; vigila HTTP (por SAPI) y toda orden de consola fuera de
-        // la lista cerrada de `DeploymentProcess` (`queue:work`, `schedule:work`, lo desconocido). Las órdenes de la lista las
-        // vigila `deployment:guard` desde el entrypoint. Un fallo en HTTP lo renderiza `bootstrap/app.php` como un 503 mínimo.
+        // no llegue a nada más. Solo actúa fuera de `local` y `testing`; vigila HTTP (por SAPI) y los procesos largos de consola
+        // (`queue:work`/`listen`, `schedule:work`/`run`); no la consola genérica (`route:list`, `tinker`…). El resto lo vigila
+        // `deployment:guard` desde el entrypoint, con la clasificación estricta. Un fallo en HTTP lo renderiza `bootstrap/app.php` como un 503 mínimo.
         DeploymentGuard::assertFor($this->app);
 
         // Versión mínima de PostgreSQL al migrar (D-43, REQ-CORE-933).
