@@ -41,12 +41,23 @@ final class DeploymentGuard
 
     public const DB_URL_CONDITION = 'credentials.db_url';
 
-    /** Credenciales vetadas por tipo de proceso (REQ-CORE-932). `DB_URL` solo se veta en HTTP y `queue:work` (spec §6.6). */
+    /**
+     * Variables del cliente de PostgreSQL (libpq) que aportan usuario o contraseña por fuera de la configuración
+     * (hallazgo B-2): se vetan en HTTP, worker y planificador. La unidad de migraciones es consola y no pasa por ahí.
+     */
+    public const PG_CLIENT_VARIABLES = ['PGPASSWORD', 'PGUSER', 'PGSERVICE', 'PGPASSFILE', 'POSTGRES_PASSWORD'];
+
+    public const PG_CLIENT_CONDITION = 'credentials.pg_client';
+
+    /** Condición de configuración, independiente del proceso: una `url` en una conexión pisa usuario y contraseña (A-1). */
+    public const DATABASE_URL_CONDITION = 'database.url';
+
+    /** Credenciales vetadas por tipo de proceso (REQ-CORE-932). `DB_URL` se veta en todos (también `database.url`, A-1). */
     private const VETOED = [
-        'http' => ['credentials.owner', 'credentials.platform', 'credentials.resolver', self::DB_URL_CONDITION],
-        'worker' => ['credentials.owner', 'credentials.platform', 'credentials.resolver', self::DB_URL_CONDITION],
-        'scheduler' => ['credentials.owner', 'credentials.resolver'],
-        'console' => [],
+        'http' => ['credentials.owner', 'credentials.platform', 'credentials.resolver', self::DB_URL_CONDITION, self::PG_CLIENT_CONDITION],
+        'worker' => ['credentials.owner', 'credentials.platform', 'credentials.resolver', self::DB_URL_CONDITION, self::PG_CLIENT_CONDITION],
+        'scheduler' => ['credentials.owner', 'credentials.resolver', self::DB_URL_CONDITION, self::PG_CLIENT_CONDITION],
+        'console' => [self::DB_URL_CONDITION],
     ];
 
     public static function applies(string $environment): bool
@@ -59,17 +70,21 @@ final class DeploymentGuard
      * resto de la consola (también `package:discover` durante la construcción de la imagen, sin entorno) lo vigila el
      * *entrypoint* con `deployment:guard`.
      *
-     * @param  list<string>|null  $argv
+     * HTTP es todo lo que no corre con la SAPI `cli` (ni `phpdbg`): FrankenPHP, `cli-server`… (B-3). `runningInConsole()` no
+     * sirve: un valor de configuración o una variable de entorno puede alterarlo. Si la guarda falla en HTTP, la excepción la
+     * renderiza `bootstrap/app.php` como un 503 mínimo con las cabeceras de seguridad (M-4).
+     *
+     * @param  list<string>|null  $argv  como `$_SERVER['argv']`: el guion en `[0]`, la orden y sus opciones detrás
      * @param  array<string, string>|null  $environment
      */
-    public static function assertFor(Application $app, ?array $argv = null, ?array $environment = null, ?Closure $report = null): void
+    public static function assertFor(Application $app, ?array $argv = null, ?array $environment = null, ?Closure $report = null, ?string $sapi = null): void
     {
         if (! self::applies($app->environment())) {
             return;
         }
 
-        $process = $app->runningInConsole()
-            ? DeploymentProcess::fromArtisanCommand(($argv ?? self::argv())[1] ?? null)
+        $process = in_array($sapi ?? PHP_SAPI, ['cli', 'phpdbg'], true)
+            ? DeploymentProcess::fromArtisanArguments(array_slice($argv ?? self::argv(), 1))
             : DeploymentProcess::Http;
 
         if ($process === DeploymentProcess::Console) {
@@ -138,6 +153,14 @@ final class DeploymentGuard
             }
         }
 
+        // Laravel aplica `url` al ABRIR la conexión y pisa usuario y contraseña: la comprobación del rol de arriba no la ve
+        // (A-1). Ninguna conexión de aplicación admite `url` en despliegue, venga de `DB_URL` o de cualquier otro origen.
+        foreach ((array) $config->get('database.connections', []) as $name => $connection) {
+            if (is_array($connection) && ($connection['url'] ?? null) !== null && $connection['url'] !== '') {
+                $failed[] = self::DATABASE_URL_CONDITION.'.'.$name;
+            }
+        }
+
         if ($config->get('cache.default') !== 'redis') {
             $failed[] = 'cache.store';
         }
@@ -160,7 +183,8 @@ final class DeploymentGuard
         $environment = [];
         foreach ([getenv(), $_ENV, $_SERVER] as $source) {
             foreach ($source as $name => $value) {
-                if (is_string($value) && is_string($name)) {
+                // Si ALGUNA fuente trae valor no vacío, la variable cuenta como presente: no gana la última (B-1).
+                if (is_string($value) && is_string($name) && ($value !== '' || ! isset($environment[$name]))) {
                     $environment[$name] = $value;
                 }
             }
@@ -195,6 +219,11 @@ final class DeploymentGuard
 
                 continue;
             }
+            if (in_array($name, self::PG_CLIENT_VARIABLES, true)) {
+                $present[self::PG_CLIENT_CONDITION] = true;
+
+                continue;
+            }
             foreach (self::PRIVILEGED_PREFIXES as $prefix => $condition) {
                 if (str_starts_with($name, $prefix)) {
                     $present[$condition] = true;
@@ -202,7 +231,7 @@ final class DeploymentGuard
             }
         }
 
-        $order = [...array_values(self::PRIVILEGED_PREFIXES), self::DB_URL_CONDITION];
+        $order = [...array_values(self::PRIVILEGED_PREFIXES), self::DB_URL_CONDITION, self::PG_CLIENT_CONDITION];
 
         return array_values(array_filter(
             $order,

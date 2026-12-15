@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\SecurityHeaders;
+use App\Support\Database\DeploymentGuardFailed;
 use App\Support\Http\RequestFailure;
 use App\Support\Http\ResourceNotFound;
 use App\Support\Modules\ModuleLoader;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -34,6 +36,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // Red de seguridad (issue #99): un `ModelNotFoundException` suelto (`firstOrFail()`, vinculación implícita) es el mismo
         // 404 sin mensaje y con el mismo evento de seguridad; la regla T-17 lo prohíbe, pero esto no depende de que se cumpla.
         $exceptions->map(ModelNotFoundException::class, ResourceNotFound::fromModelNotFound(...));
+
+        // La guarda de despliegue falla en `boot()` de una petición HTTP, antes de la pila de middleware: sin esto se renderizaría
+        // con la página de depuración o sin cabeceras. 503 mínimo, con las cabeceras de seguridad y sin detalle (M-4).
+        $exceptions->render(function (DeploymentGuardFailed $e): JsonResponse {
+            return new JsonResponse(['status' => 'unavailable'], 503, SecurityHeaders::HEADERS);
+        });
 
         // «No encontrado» por identificador: evento de seguridad y el 404 de siempre (REQ-CORE-092).
         $exceptions->render(function (ResourceNotFound $e): null {

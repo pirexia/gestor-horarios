@@ -20,7 +20,7 @@ function deployChildEnvironment(array $override = []): array
 {
     $clean = [];
     foreach (array_keys(getenv()) as $name) {
-        if (preg_match('/^(DB_OWNER_|DB_PLATFORM_|DB_RESOLVER_)/', (string) $name) === 1 || $name === 'DB_URL') {
+        if (preg_match('/^(DB_OWNER_|DB_PLATFORM_|DB_RESOLVER_)/', (string) $name) === 1 || in_array($name, ['DB_URL', 'PGPASSWORD', 'PGUSER', 'PGSERVICE', 'PGPASSFILE', 'POSTGRES_PASSWORD'], true)) {
             $clean[$name] = false;
         }
     }
@@ -89,6 +89,13 @@ it('REQ-CORE-932 · deployment:guard rechaza una credencial privilegiada de más
     'API con DB_PLATFORM_PASSWORD' => [['frankenphp', 'php-server'], 'DB_PLATFORM_PASSWORD', 1],
     'API con DB_RESOLVER_PASSWORD' => [['frankenphp', 'php-server'], 'DB_RESOLVER_PASSWORD', 1],
     'API con DB_URL' => [['frankenphp', 'php-server'], 'DB_URL', 1],
+    'API con PGPASSWORD' => [['frankenphp', 'php-server'], 'PGPASSWORD', 1],
+    'worker con DB_URL' => [['php', 'artisan', 'queue:work'], 'DB_URL', 1],
+    'planificador con DB_URL' => [['php', 'artisan', 'schedule:work'], 'DB_URL', 1],
+    'consola (migrate) con DB_URL' => [['php', 'artisan', 'migrate'], 'DB_URL', 1],
+    'worker con opción antes de la orden y DB_OWNER_PASSWORD' => [['php', 'artisan', '--no-interaction', 'queue:work'], 'DB_OWNER_PASSWORD', 1],
+    'worker abreviado (queue:wo) con DB_OWNER_PASSWORD' => [['php', 'artisan', 'queue:wo'], 'DB_OWNER_PASSWORD', 1],
+    'sh -c con DB_OWNER_PASSWORD' => [['sh', '-c', 'php artisan queue:work'], 'DB_OWNER_PASSWORD', 1],
     'worker con DB_PLATFORM_PASSWORD' => [['php', 'artisan', 'queue:work'], 'DB_PLATFORM_PASSWORD', 1],
     'planificador con DB_OWNER_PASSWORD' => [['php', 'artisan', 'schedule:work'], 'DB_OWNER_PASSWORD', 1],
     'planificador con DB_RESOLVER_PASSWORD' => [['php', 'artisan', 'schedule:work'], 'DB_RESOLVER_PASSWORD', 1],
@@ -118,6 +125,6 @@ it('REQ-CORE-932 · schedule:work con DB_OWNER_* no arranca (el arranque lo vigi
     expect($scheduler->getExitCode())->not->toBe(0)
         ->and($scheduler->getErrorOutput().$scheduler->getOutput())->toContain('credentials.owner');
 
-    $console = deployArtisan(['--version'], deployChildEnvironment(['APP_DEBUG' => 'true']));
+    $console = deployArtisan(['package:discover'], deployChildEnvironment(['APP_DEBUG' => 'true']));
     expect($console->getExitCode())->toBe(0);
 });

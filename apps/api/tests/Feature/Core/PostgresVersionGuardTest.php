@@ -54,6 +54,11 @@ it('REQ-CORE-933 · staging admite la 19.0 y falla por debajo', function (int $v
     $fails ? expect($call)->toThrow(DeploymentGuardFailed::class) : expect($call)->not->toThrow(DeploymentGuardFailed::class);
 })->with([[190000, false], [190001, false], [180005, true]]);
 
+it('REQ-CORE-933 · M-2: solo staging admite la 19.0; cualquier otro entorno no exento (production, prod, Production, live, vacío) exige la 19.1', function (string $environment) {
+    expect(fn () => PostgresVersionGuard::assertFor($environment, 190000, fn () => null))->toThrow(DeploymentGuardFailed::class)
+        ->and(fn () => PostgresVersionGuard::assertFor($environment, 190001, fn () => null))->not->toThrow(DeploymentGuardFailed::class);
+})->with(['production', 'prod', 'Production', 'PRODUCTION', 'live', 'Staging', 'preprod', '']);
+
 it('REQ-CORE-933 · con local y testing no actúa, sea cual sea la versión', function (string $environment) {
     expect(fn () => PostgresVersionGuard::assertFor($environment, 160000, fn () => null))->not->toThrow(DeploymentGuardFailed::class);
 })->with(['local', 'testing']);

@@ -127,25 +127,52 @@ function deployApp(string $environment, bool $console, Repository $config): Appl
     return $app;
 }
 
-it('REQ-CORE-931 · el arranque vigila HTTP, queue:work y schedule:work; no actúa en local ni testing; la consola genérica la vigila el entrypoint', function () {
+it('REQ-CORE-931 · el arranque vigila HTTP, queue:work y schedule:work; no actúa en local ni testing; la consola de la lista cerrada la vigila el entrypoint', function () {
     $bad = deployConfig(['app.debug' => true]);
     $quiet = fn () => null;
 
-    // HTTP (no corre en consola): falla.
-    expect(fn () => DeploymentGuard::assertFor(deployApp('production', false, $bad), [], [], $quiet))->toThrow(DeploymentGuardFailed::class);
+    // HTTP (SAPI distinta de cli): falla.
+    expect(fn () => DeploymentGuard::assertFor(deployApp('production', false, $bad), [], [], $quiet, 'frankenphp'))->toThrow(DeploymentGuardFailed::class);
     // Procesos largos de consola: fallan.
     foreach (['queue:work', 'queue:listen', 'schedule:work', 'schedule:run'] as $command) {
-        expect(fn () => DeploymentGuard::assertFor(deployApp('staging', true, $bad), ['artisan', $command], [], $quiet))->toThrow(DeploymentGuardFailed::class);
+        expect(fn () => DeploymentGuard::assertFor(deployApp('staging', true, $bad), ['artisan', $command], [], $quiet, 'cli'))->toThrow(DeploymentGuardFailed::class);
     }
     // Entornos exentos: no actúa.
     foreach (['local', 'testing'] as $environment) {
-        DeploymentGuard::assertFor(deployApp($environment, false, $bad), [], [], $quiet);
+        DeploymentGuard::assertFor(deployApp($environment, false, $bad), [], [], $quiet, 'frankenphp');
     }
-    // Consola genérica (`package:discover` en la construcción de la imagen, sin entorno): no la vigila el arranque.
-    DeploymentGuard::assertFor(deployApp('production', true, $bad), ['artisan', 'package:discover'], [], $quiet);
+    // Consola de la lista cerrada (`package:discover` en la construcción de la imagen, sin entorno): no la vigila el arranque.
+    DeploymentGuard::assertFor(deployApp('production', true, $bad), ['artisan', 'package:discover'], [], $quiet, 'cli');
     // Y con la configuración válida, nada falla.
-    DeploymentGuard::assertFor(deployApp('production', false, deployConfig()), [], [], $quiet);
+    DeploymentGuard::assertFor(deployApp('production', false, deployConfig()), [], [], $quiet, 'frankenphp');
     expect(true)->toBeTrue();
+});
+
+it('REQ-CORE-931 · M-1: en el arranque, opción antes de la orden, abreviatura o una orden fuera de la lista cerrada se vigilan como worker', function (array $argv) {
+    $bad = deployConfig(['app.debug' => true]);
+
+    expect(fn () => DeploymentGuard::assertFor(deployApp('production', true, $bad), $argv, [], fn () => null, 'cli'))->toThrow(DeploymentGuardFailed::class);
+})->with([
+    'opción antes' => [['artisan', '--no-interaction', 'queue:work']],
+    'opción corta antes' => [['artisan', '-q', 'queue:work']],
+    'abreviatura' => [['artisan', 'queue:wo']],
+    'orden desconocida' => [['artisan', 'tinker']],
+    'sin orden' => [['artisan']],
+]);
+
+it('REQ-CORE-931 · B-3: HTTP se decide por la SAPI, no por runningInConsole()', function () {
+    $bad = deployConfig(['app.debug' => true]);
+    $quiet = fn () => null;
+    $lines = [];
+    $report = function (string $line) use (&$lines): void {
+        $lines[] = $line;
+    };
+
+    // La aplicación dice que corre en consola, pero la SAPI es la de FrankenPHP: es HTTP y falla (con su proceso `http`).
+    expect(fn () => DeploymentGuard::assertFor(deployApp('production', true, $bad), ['artisan', 'package:discover'], [], $report, 'frankenphp'))->toThrow(DeploymentGuardFailed::class)
+        ->and(json_decode($lines[0], true)['process'])->toBe('http');
+    // Y al revés: la aplicación dice que no es consola, pero la SAPI es cli con una orden de la lista cerrada: no actúa.
+    DeploymentGuard::assertFor(deployApp('production', false, $bad), ['artisan', 'migrate'], [], $quiet, 'cli');
 });
 
 // -- REQ-CORE-932 -------------------------------------------------------------------------------------------------------
@@ -173,8 +200,9 @@ it('REQ-CORE-932 · schedule:work admite DB_PLATFORM_* y no DB_OWNER_* ni DB_RES
         ->toBe(['credentials.owner', 'credentials.resolver']);
 });
 
-it('REQ-CORE-932 · la consola genérica (migraciones, comandos de plataforma) no tiene veto de credenciales', function () {
-    expect(deployViolations([], DeploymentProcess::Console, ['DB_OWNER_PASSWORD' => 'x', 'DB_PLATFORM_PASSWORD' => 'x', 'DB_RESOLVER_PASSWORD' => 'x', 'DB_URL' => 'x']))->toBe([]);
+it('REQ-CORE-932 · la consola (migraciones, comandos de plataforma) no tiene veto de credenciales privilegiadas, pero sí de DB_URL', function () {
+    expect(deployViolations([], DeploymentProcess::Console, ['DB_OWNER_PASSWORD' => 'x', 'DB_PLATFORM_PASSWORD' => 'x', 'DB_RESOLVER_PASSWORD' => 'x', 'PGPASSWORD' => 'x']))->toBe([])
+        ->and(deployViolations([], DeploymentProcess::Console, ['DB_URL' => 'x']))->toBe(['credentials.db_url']);
 });
 
 it('REQ-CORE-932 · una variable vacía no cuenta como credencial; una ajena, tampoco', function () {
@@ -190,8 +218,23 @@ it('REQ-CORE-932 · el proceso se deduce de la orden con la que arranca el conte
     'queue:listen' => [['php', 'artisan', 'queue:listen'], DeploymentProcess::Worker],
     'schedule:work' => [['php', 'artisan', 'schedule:work'], DeploymentProcess::Scheduler],
     'migrate' => [['php', 'artisan', 'migrate', '--force', '--database=pgsql_owner'], DeploymentProcess::Console],
-    'otra orden' => [['sh', '-c', 'echo'], DeploymentProcess::Console],
-    'sin orden' => [[], DeploymentProcess::Console],
+    'otra orden (no clasificable)' => [['sh', '-c', 'echo'], DeploymentProcess::Worker],
+    'sin orden' => [[], DeploymentProcess::Worker],
+    // M-1: la consola es una lista cerrada; lo ilegible o desconocido es el veto más estricto.
+    'opción antes de la orden' => [['php', 'artisan', '--no-interaction', 'queue:work'], DeploymentProcess::Worker],
+    'opción corta antes de la orden' => [['php', 'artisan', '-q', 'queue:work'], DeploymentProcess::Worker],
+    'opción antes del planificador' => [['php', 'artisan', '-q', 'schedule:work'], DeploymentProcess::Scheduler],
+    'opción antes de una orden de la lista' => [['php', 'artisan', '--no-interaction', 'migrate', '--force'], DeploymentProcess::Console],
+    'abreviatura de queue:work' => [['php', 'artisan', 'queue:wo'], DeploymentProcess::Worker],
+    'abreviatura de schedule:work' => [['php', 'artisan', 'sched:work'], DeploymentProcess::Worker],
+    'sh -c con queue:work' => [['sh', '-c', 'php artisan queue:work'], DeploymentProcess::Worker],
+    'sh -c con migrate' => [['sh', '-c', 'php artisan migrate --force'], DeploymentProcess::Worker],
+    'artisan sin orden' => [['php', 'artisan'], DeploymentProcess::Worker],
+    'orden fuera de la lista' => [['php', 'artisan', 'tinker'], DeploymentProcess::Worker],
+    'orden de plataforma' => [['php', 'artisan', 'roles:sync-templates'], DeploymentProcess::Console],
+    'subproceso del planificador' => [['php', 'artisan', 'queue:prune-failed', '--hours=168'], DeploymentProcess::Console],
+    'optimize' => [['php', 'artisan', 'optimize'], DeploymentProcess::Console],
+    'package:discover' => [['php', 'artisan', 'package:discover', '--ansi'], DeploymentProcess::Console],
 ]);
 
 it('REQ-CORE-932 · las credenciales se leen del entorno real del proceso (getenv, $_ENV y $_SERVER), no de env()', function () {
@@ -205,4 +248,66 @@ it('REQ-CORE-932 · las credenciales se leen del entorno real del proceso (geten
         putenv('DEPLOY_PROBE_GETENV');
         unset($_ENV['DEPLOY_PROBE_ENV'], $_SERVER['DEPLOY_PROBE_SERVER']);
     }
+});
+
+// -- Revisión de seguridad (A-1, B-1, B-2) -------------------------------------------------------------------------------------
+
+it('REQ-CORE-931 · A-1: una url no nula en cualquier conexión pone la guarda en rojo, con el nombre de la conexión y sin el valor, en todos los procesos', function (string $connection, DeploymentProcess $process) {
+    $secret = 'postgres://horarios_owner:valor-secreto@host/db';
+    $config = deployConfig(["database.connections.{$connection}.url" => $secret]);
+    $lines = [];
+
+    expect(DeploymentGuard::violations($config, $process, []))->toBe(["database.url.{$connection}"]);
+    expect(fn () => DeploymentGuard::assert($config, $process, [], function (string $line) use (&$lines): void {
+        $lines[] = $line;
+    }))->toThrow(DeploymentGuardFailed::class);
+    expect($lines[0])->toContain("database.url.{$connection}")->not->toContain('valor-secreto');
+})->with(function () {
+    foreach (['pgsql', 'pgsql_owner', 'pgsql_platform', 'pgsql_resolver', 'sqlite'] as $connection) {
+        foreach (DeploymentProcess::cases() as $process) {
+            yield $connection.' · '.$process->value => [$connection, $process];
+        }
+    }
+});
+
+it('REQ-CORE-931 · A-1: una url vacía o nula no cuenta', function () {
+    expect(deployViolations(['database.connections.pgsql.url' => null]))->toBe([])
+        ->and(deployViolations(['database.connections.pgsql.url' => '']))->toBe([]);
+});
+
+it('REQ-CORE-932 · A-1: DB_URL se veta en todos los procesos, también planificador y consola', function (DeploymentProcess $process) {
+    expect(deployViolations([], $process, ['DB_URL' => 'sintetico']))->toBe(['credentials.db_url']);
+})->with(DeploymentProcess::cases());
+
+it('REQ-CORE-932 · B-1: una variable vetada cuenta si ALGUNA fuente la trae no vacía, en cualquier orden de fuentes', function (array $env, array $server, ?string $getenv) {
+    $had = $_ENV['DB_URL'] ?? null;
+    putenv($getenv === null ? 'DB_URL' : 'DB_URL='.$getenv);
+    $_ENV['DB_URL'] = $env['v'];
+    $_SERVER['DB_URL'] = $server['v'];
+
+    try {
+        expect(DeploymentGuard::processEnvironment()['DB_URL'] ?? '')->toBe('secreto-sintetico');
+    } finally {
+        putenv('DB_URL');
+        $had === null ? $_ENV = array_diff_key($_ENV, ['DB_URL' => 1]) : $_ENV['DB_URL'] = $had;
+        unset($_SERVER['DB_URL']);
+    }
+})->with([
+    'getenv vacío, $_ENV vacío, $_SERVER con valor' => [['v' => ''], ['v' => 'secreto-sintetico'], ''],
+    'getenv vacío, $_ENV con valor, $_SERVER vacío' => [['v' => 'secreto-sintetico'], ['v' => ''], ''],
+    'getenv con valor, $_ENV vacío, $_SERVER vacío' => [['v' => ''], ['v' => ''], 'secreto-sintetico'],
+]);
+
+it('REQ-CORE-932 · B-2: las variables del cliente de PostgreSQL se vetan en HTTP, worker y planificador, y no en consola (la unidad de migraciones)', function (string $variable, DeploymentProcess $process, bool $vetoed) {
+    expect(deployViolations([], $process, [$variable => 'sintetico']))->toBe($vetoed ? ['credentials.pg_client'] : []);
+})->with(function () {
+    foreach (['PGPASSWORD', 'PGUSER', 'PGSERVICE', 'PGPASSFILE', 'POSTGRES_PASSWORD'] as $variable) {
+        foreach (DeploymentProcess::cases() as $process) {
+            yield $variable.' · '.$process->value => [$variable, $process, $process !== DeploymentProcess::Console];
+        }
+    }
+});
+
+it('REQ-CORE-932 · B-2: PGHOST (no es una credencial) y una PG* vacía no se vetan', function () {
+    expect(deployViolations([], DeploymentProcess::Http, ['PGHOST' => 'x', 'PGPASSWORD' => '']))->toBe([]);
 });

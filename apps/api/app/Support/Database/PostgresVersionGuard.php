@@ -12,7 +12,7 @@ use Illuminate\Database\Events\NoPendingMigrations;
 /**
  * Versión mínima de PostgreSQL en despliegue (D-43; spec 0.12 §6.8, REQ-CORE-933, OPEN-12-12 A).
  *
- * Producción exige 19.1 o posterior; staging admite la 19.0 mientras no exista la 19.1 (sin datos reales). La comprobación
+ * Todo entorno no exento exige 19.1 o posterior salvo `staging`, que admite la 19.0 mientras no exista la 19.1 (sin datos reales). La comprobación
  * cuelga de las migraciones (`MigrationsStarted` y `NoPendingMigrations`, esta última para que repetir la unidad de
  * migraciones sobre un servidor viejo también falle): si la versión es inferior, la orden falla antes de migrar y deja
  * el evento `deployment.postgres_version_too_low` (versión mínima y encontrada; no es ningún secreto).
@@ -51,7 +51,8 @@ final class PostgresVersionGuard
             return;
         }
 
-        $minimum = $environment === 'production' ? self::MINIMUM_PRODUCTION : self::MINIMUM_STAGING;
+        // Solo `staging` admite la 19.0; cualquier otro entorno no exento (production, prod, Production, live…) exige la 19.1 (M-2).
+        $minimum = $environment === 'staging' ? self::MINIMUM_STAGING : self::MINIMUM_PRODUCTION;
         if ($versionNumber >= $minimum) {
             return;
         }
