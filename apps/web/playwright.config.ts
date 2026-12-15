@@ -24,8 +24,15 @@ export default defineConfig({
       testMatch: /console-audit\.real\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5183' },
     },
+    // Humo de despliegue (paso 0.12, REQ-CORE-936/952): imágenes `prod` con Podman tras el punto de entrada; lo lanza
+    // infra/smoke/humo-despliegue.sh con HUMO_URL. No forma parte de `real` ni de `simulado`.
+    {
+      name: 'humo',
+      testMatch: /.*\.humo\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], baseURL: process.env.HUMO_URL },
+    },
   ],
-  webServer: process.env.E2E_REAL
+  webServer: process.env.E2E_REAL || process.env.E2E_HUMO
     ? undefined
     : { command: 'npx vite --port 5199 --strictPort', url: 'http://127.0.0.1:5199', reuseExistingServer: false, timeout: 60_000 },
 })

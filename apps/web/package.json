@@ -18,7 +18,8 @@
     "test:e2e": "playwright test --project=simulado",
     "test:e2e:real": "playwright test --project=real --project=real-consola",
     "test:e2e:real:sin-consola": "playwright test --project=real",
-    "test:e2e:real:consola": "playwright test --project=real-consola"
+    "test:e2e:real:consola": "playwright test --project=real-consola",
+    "test:e2e:humo": "E2E_HUMO=1 playwright test --project=humo"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",
