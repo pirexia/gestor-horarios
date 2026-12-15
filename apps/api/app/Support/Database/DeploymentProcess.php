@@ -87,7 +87,7 @@ enum DeploymentProcess: string
 
         foreach ($command as $index => $token) {
             if (basename($token) === 'artisan') {
-                return self::fromArtisanArguments(array_values(array_slice($command, $index + 1)));
+                return self::fromArtisanArguments(array_slice($command, $index + 1));
             }
         }
 
