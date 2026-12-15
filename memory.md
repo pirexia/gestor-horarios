@@ -2,9 +2,9 @@
 
 > Se actualiza tras cada hito y al cerrar cada sesión (`CLAUDE.md §2`).
 
-## Estado actual (cierre de sesión, 2026-12-14)
+## Estado actual (2026-12-15, paso 0.12 en cierre)
 
-- **Pasos 0.1 a 0.11 completados** (el 0.11: #127 a #131 y el PR de cierre; el 0.10: #110, #112, #114 y #118).
+- **Pasos 0.1 a 0.11 completados; 0.12 en cierre (entregas 1 a 7 mezcladas: #134, #136 a #142)** (el 0.11: #127 a #131 y el PR de cierre; el 0.10: #110, #112, #114 y #118).
 - `staging` y `main` siguen en el commit inicial (`776234d`). Decisión del usuario (2026-12-08): `staging` se promociona cuando toque según el plan; quiere montar un servidor Red Hat 10 y clonar desde `staging` (el despliegue exige antes el 0.12 y el 0.13).
 - **Plataforma**: Node 26, PostgreSQL 19 en desarrollo y CI (D-43). Rama por defecto: `develop`. Cuatro roles de base de datos (`horarios_owner`, `horarios_app`, `horarios_platform`, `horarios_resolver`; D-50), con contraseñas solo en `.env`.
 - API en `apps/api` (Laravel 13, PHP 8.4); web en `apps/web` (Vue 3, TypeScript 6). `compose.yaml` con postgres, redis, mailpit, api (8010) y web (5183); perfiles `worker`, `tools` y `e2e` (`e2e-seed`, `e2e-api` y `e2e-console`).
@@ -14,7 +14,7 @@
 
 ## Trabajo en curso
 
-**Paso 0.11 COMPLETADO** (2026-12-14): spec aprobada con las diez respuestas recomendadas (D-52); entregas #127 (`lint:docs` y plantilla), #128 (ARCHITECTURE, CONTRIBUTING, README), #129 (SECURITY, RUNBOOK, SYSADMIN), #130 (PRIVACY y `docs/cumplimiento/`), #131 (`docs/security/isms/`) y el PR de cierre (correcciones de revisión, CHANGELOG, plan). REQ-CORE-915 a 930. Verificado: `lint:docs` 41 documentos, Vitest web 84/84 (suite completa), ESLint y vue-tsc; API no tocada; rojo de `lint:docs` demostrado en CI en la rama de cierre (PR #132): sabotaje `aca1a10` (quita el aviso de borrador de `PRIVACY.md`, regla D8), job web en rojo en el paso `lint:docs` (run 49395853381), revertido en `ae433ac`. Revisiones: `security-reviewer` y `labor-reviewer` sin críticos ni altos (medios y bajos corregidos), `doc-precheck` y `doc-reviewer` en el cierre. Todo el expediente es borrador hasta el DPO (D-35); preguntas jurídicas CMP-OPEN-01 a 17. `lint:docs` admite una lista privada de términos fuera del repo con `DOCS_TERMINOS_PRIVADOS`. Paso 0.10 completado antes (#110, #112, #114, #118).
+**Paso 0.12 EN CIERRE** (2026-12-15): spec aprobada (OPEN-12-01 a 18 en A; DEC-163 a 180; REQ-CORE-931 a 960). Mezclados #134 a #142. Verificado en CI real: humo de despliegue con Podman 5.7.0 (migraciones, RLS, guardas, reinicios, rotación de `horarios_app`, reversión), publicación, firma y verificación de API y web, quadlet-lint. Sin verificar: promoción a staging/main, escaneo semanal, Scorecard publicando, demostraciones en rojo (REQ-CORE-960). **Falta el cierre**: demostraciones en rojo en un PR desechable, checks requeridos (confirmar con el usuario: cambia la protección de ramas), `doc-precheck` + `doc-reviewer`, marcar el paso en el plan. **Pendiente del usuario**: aprobar ADR-005 (PROPUESTA); M-3 / #135 (marca en la imagen `prod` para que `APP_ENV=local` no apague la guarda; recomendada A); confirmar la excepción de Q2 para `127.0.0.1` en `HealthCmd` (nginx solo IPv4). Decidido por el usuario: las órdenes `queue:*` entran en la lista de consola (`roles:sync-templates` solo en su unidad). Abiertos nuevos: #135, #143 (el humo y `publish` construyen imágenes distintas), #144 (consola sin E2E). Aprendido: en esta sesión no hay Podman ni PHP 8.4, la verificación es el CI del PR; `podman --tmpfs` no admite `uid`/`gid`; las imágenes necesitan `apt-get upgrade`/`apk upgrade` en `prod` para pasar Trivy; GHCR exige la etiqueta `org.opencontainers.image.source`; un re-run de `publish` falla a propósito si `sha-<commit>` ya existe. Cuota: el límite de 5 horas cortó una vez a `architect` (Opus); se reintentó al reiniciarse.
 
 **Issues abiertos**: `sev:media` **#90** (auditoría de las tablas pendientes en 1.1 a 1.5), **#79** (paridad de cambios posteriores del padre), **#103** (`lang/*/validation.php`; resolver antes del 1.1), #88 (AUTH) y #89 (PERM); `sev:baja` **#105** (`recordRead` en un punto de guardado), **#106** (actor nulo en HTTP autenticado, 1.2), **#107** (bajos de `db-reviewer` del 0.9), **#108** (renombrar el paso de siembra de `ci-e2e-real.yml`), **#113** (`APP_KEY` distinta entre `e2e-seed` y `e2e-api` en el E2E local) y #77 a #82, #84 y #92. **#116** y **#117** (`sev:baja`, B-1 y B-4 del 0.10), **#123** y **#124** (`sev:baja`, documentación). Falta demostrar una vez en CI los sabotajes de `lint:i18n` (norma del 0.6).
 
@@ -28,7 +28,7 @@ Entorno local: `composer install` en `tools`, `npm ci` en `apps/web`, reconstrui
 
 ## Siguiente paso concreto
 
-**Paso 0.12 · Imágenes, Quadlet y secretos** [SONNET] (plan §12): leer `memory.md` y el plan y revisar los PR de Renovate. Al cerrarlo, revisar la tabla de controles de `SECURITY.md` §5 (L-5). Antes del 1.1: #103 resuelto; #88 y #89 siguen abiertos.
+**Terminar el cierre del 0.12** (ver «Trabajo en curso») y después el **0.13 · Infraestructura de la empresa** (bloqueante antes de cualquier dato real; necesita al equipo de sistemas). La tabla de `SECURITY.md` §5 (L-5) ya está revisada. Antes del 1.1: #103 resuelto; #88 y #89 siguen abiertos.
 
 Notas de procedimiento: `janitor` no acepta órdenes de mezcla reenviadas por la sesión; la mezcla la ejecuta la sesión. Cada comando de git o `gh` que cambie estado se pide con formulario, también los commits que hace `implementer`. **Desde el 2026-12-14 el usuario autoriza las operaciones rutinarias de GitHub sin preguntar** (ramas, PR, issues y mezcla a `develop` con el CI en verde); se sigue preguntando antes de promocionar a `staging` o `main`, de un force-push o borrado y en decisiones de diseño o alcance.
 
