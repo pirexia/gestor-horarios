@@ -57,5 +57,6 @@ control
 [ "$mode" = image ] || exit 0
 
 ref="${3:?uso: check-images.sh image <api|web> <imagen>}"
-docker run --rm -v "$script:/check-prod-image.sh:ro" --entrypoint sh "$ref" /check-prod-image.sh "$image_root"
+# Sin red: el guion corre código de la imagen construida y no necesita ninguna (solo lee ficheros).
+docker run --rm --network none -v "$script:/check-prod-image.sh:ro" --entrypoint sh "$ref" /check-prod-image.sh "$image_root"
 echo "La imagen $ref ($target) no lleva material de pruebas ni secretos."

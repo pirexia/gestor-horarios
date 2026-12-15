@@ -332,7 +332,7 @@ describe('REQ-CORE-942 y REQ-CORE-943 · SBOM y firma sin claves', () => {
   })
 
   it('REQ-CORE-943 · control positivo: no verificar tras firmar falla', () => {
-    expectRed(sabotage(WORKFLOW, /\n {12}cosign verify --certificate-identity "\$identity" --certificate-oidc-issuer "\$issuer" "\$\{image\}@\$\{digest\}" > \/dev\/null\n {12}cosign verify-attestation[^\n]+\n {12}echo "\$\{name\}: \$\{image\}@/, '\n            echo "${name}: ${image}@'), 'debe verificar la firma y la atestación tras firmar')
+    expectRed(sabotage(WORKFLOW, /\n {12}cosign verify --certificate-identity "\$identity" --certificate-oidc-issuer "\$issuer" --certificate-github-workflow-sha "\$COMMIT_SHA" "\$\{image\}@\$\{digest\}" > \/dev\/null\n {12}cosign verify-attestation[^\n]+\n {12}echo "\$\{name\}: \$\{image\}@/, '\n            echo "${name}: ${image}@'), 'debe verificar la firma y la atestación tras firmar')
   })
 
   it('REQ-CORE-943 · control positivo: firmar la etiqueta en vez del digest falla', () => {
@@ -380,11 +380,58 @@ describe('REQ-CORE-944 · escaneo semanal de los digests staging y main', () => 
 
   it('REQ-CORE-944 · control positivo: escanear sin digest, o ignorar errores distintos de «no existe», falla', () => {
     expectRed(sabotage(WORKFLOW, 'image-ref: ${{ steps.digest.outputs.ref }}', 'image-ref: ghcr.io/x/y:main'), 'Trivy debe escanear el digest resuelto')
-    expectRed(sabotage(WORKFLOW, 'not found|manifest unknown|name unknown', 'unauthorized|denied'), 'solo omite «no existe»')
+    expectRed(sabotage(WORKFLOW, /(scan-published:[\s\S]*?)not found\|manifest unknown\|name unknown/, '$1unauthorized|denied'), 'solo omite «no existe»')
   })
 
   it('REQ-CORE-944 · control positivo: ejecutar el escaneo programado también en push o PR falla', () => {
     expectRed(sabotage(WORKFLOW, "if: github.event_name == 'schedule'", "if: github.event_name == 'schedule' || github.event_name == 'push'"), 'job scan-published: solo en schedule')
+  })
+})
+
+describe('REQ-CORE-941 · el grupo de concurrencia no sustituye publicaciones ni promociones en cola', () => {
+  it('REQ-CORE-941 · control positivo: un grupo solo por ref (un run en cola sería sustituido) falla', () => {
+    expectRed(sabotage(WORKFLOW, /group: \$\{\{[^\n]+/, 'group: build-images-${{ github.ref }}'), 'concurrency.group debe incluir github.event_name')
+  })
+
+  it('REQ-CORE-941 · control positivo: un grupo sin el commit falla', () => {
+    expectRed(sabotage(WORKFLOW, /(format\('build-images-\{0\}-\{1\}-\{2\}', github\.event_name, github\.ref, )github\.sha/, '$1github.run_id'), 'concurrency.group debe incluir github.sha')
+  })
+})
+
+describe('REQ-CORE-943 · la verificación ata el commit y sha-<commit> es inmutable', () => {
+  it.each([
+    ['publish', 'cosign verify --certificate-identity'],
+    ['publish', 'cosign verify-attestation'],
+    ['promote', 'cosign verify --certificate-identity'],
+    ['promote', 'cosign verify-attestation'],
+  ])('REQ-CORE-943 · control positivo: %s sin --certificate-github-workflow-sha en «%s» falla', (job, cmd) => {
+    const re = new RegExp(`(  ${job}:[\\s\\S]*?${cmd}[^\\n]*?) --certificate-github-workflow-sha "\\$COMMIT_SHA"`)
+    expectRed(sabotage(WORKFLOW, re, '$1'), `job ${job}: «${cmd}» debe llevar --certificate-github-workflow-sha`)
+  })
+
+  it('REQ-CORE-941 · control positivo: publish que no comprueba si sha-<commit> existe antes de subir falla', () => {
+    expectRed(sabotage(WORKFLOW, /docker buildx imagetools inspect "\$\{image\}:sha-\$\{COMMIT_SHA\}" > \/dev\/null 2> err\.txt/, 'true'), 'debe comprobar que sha-<commit> no existe antes de subir')
+  })
+
+  it('REQ-CORE-941 · control positivo: publish que sobrescribe una etiqueta existente (no falla) falla', () => {
+    expectRed(sabotage(WORKFLOW, /exit 1\n( +)fi\n( +)grep -Eqi/, 'true\n$1fi\n$2grep -Eqi'), 'si sha-<commit> ya existe debe fallar')
+  })
+
+  it('REQ-CORE-941 · control positivo: tratar cualquier error de inspect como «no existe» falla', () => {
+    expectRed(sabotage(WORKFLOW, /(  publish:[\s\S]*?)not found\|manifest unknown\|name unknown/, '$1denied'), 'solo «no existe» permite subir')
+  })
+})
+
+describe('check-images.sh · sin red al ejecutar código de la imagen (REQ-CORE-940)', () => {
+  it('REQ-CORE-940 · todo docker run del script lleva --network none', () => {
+    const lines = read('infra', 'containers', 'check-images.sh').split('\n').filter((l) => /^\s*docker run\b/.test(l))
+    expect(lines.length).toBeGreaterThan(0)
+    for (const l of lines) expect(l).toContain('--network none')
+  })
+
+  it('REQ-CORE-940 · control positivo: quitar --network none deja la comprobación en rojo', () => {
+    const sabotaged = sabotage(read('infra', 'containers', 'check-images.sh'), ' --network none', '')
+    expect(sabotaged.split('\n').filter((l) => /^\s*docker run\b/.test(l)).every((l) => l.includes('--network none'))).toBe(false)
   })
 })
 

@@ -65,6 +65,18 @@ const indexOfStep = (job, pred) => stepsOf(job).findIndex(pred)
 /** Posición de la primera aparición de `needle` en el texto de los `run` del job (-1 si no aparece). */
 const at = (job, needle) => allRuns(job).indexOf(needle)
 
+/** Toda verificación cosign (firma y atestación) ata el commit con --certificate-github-workflow-sha "$COMMIT_SHA". */
+function pinCommit(id, runs) {
+  const errors = []
+  for (const cmd of ['cosign verify --certificate-identity', 'cosign verify-attestation']) {
+    const lines = runs.split('\n').filter((l) => l.includes(cmd))
+    if (lines.length === 0 || lines.some((l) => !l.includes('--certificate-github-workflow-sha "$COMMIT_SHA"'))) {
+      errors.push(`job ${id}: «${cmd}» debe llevar --certificate-github-workflow-sha "$COMMIT_SHA" (la verificación ata el commit) (${REQ.sign})`)
+    }
+  }
+  return errors
+}
+
 /**
  * Reglas del workflow `build-images.yml`. `raw` es el texto (para comentarios); `wf` el árbol de `parseYaml`.
  * Devuelve la lista de infracciones; vacía si cumple.
@@ -203,6 +215,12 @@ export function checkWorkflow(wf, raw) {
     const identity = 'https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build-images.yml@refs/heads/develop'
     if (!runs.includes(`identity="${identity}"`)) e.push(`job publish: identidad de firma debe ser ${identity} (${REQ.sign})`)
     if (!runs.includes('issuer="https://token.actions.githubusercontent.com"')) e.push(`job publish: emisor OIDC de GitHub ausente (${REQ.sign})`)
+    e.push(...pinCommit('publish', runs))
+    // La etiqueta sha-<commit> es inmutable: se comprueba que no existe ANTES de subir, y solo «no existe» deja continuar.
+    const iExists = runs.indexOf('imagetools inspect "${image}:sha-${COMMIT_SHA}"')
+    if (!(iExists >= 0 && iExists < iPush)) e.push(`job publish: debe comprobar que sha-<commit> no existe antes de subir (no se sobrescribe) (${REQ.publish})`)
+    if (!/if \[ "\$status" = 0 \]; then\n[^\n]*\n\s*exit 1\n\s*fi/.test(runs.slice(iExists, iPush))) e.push(`job publish: si sha-<commit> ya existe debe fallar sin subir (${REQ.publish})`)
+    if (!/not found\|manifest unknown/.test(runs.slice(iExists, iPush))) e.push(`job publish: solo «no existe» permite subir; otro error falla (${REQ.publish})`)
   }
 
   // --- Promoción: no reconstruye, verifica la firma antes de etiquetar el mismo digest (REQ-941) -----------------------------------
@@ -226,6 +244,7 @@ export function checkWorkflow(wf, raw) {
     if (!/imagetools inspect "\$\{image\}:sha-\$\{COMMIT_SHA\}"/.test(runs)) e.push(`job promote: localiza la imagen sha-<commit> publicada y falla si no existe (${REQ.publish})`)
     if (/identity-regexp/.test(raw)) e.push('verificación con identidad por expresión regular prohibida: identidad exacta (REQ-CORE-943)')
     if (!runs.includes('identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build-images.yml@refs/heads/develop"')) e.push(`job promote: identidad exigida = workflow build-images.yml en develop (${REQ.sign})`)
+    e.push(...pinCommit('promote', runs))
     if (!/merge-base --is-ancestor/.test(runs)) e.push('job promote: la etiqueta semver debe apuntar a un commit de main')
     if (promote.name !== JOB_NAMES.promote) e.push(`job promote: nombre distinto de «${JOB_NAMES.promote}»`)
   }
@@ -246,7 +265,11 @@ export function checkWorkflow(wf, raw) {
     if (writeScopes(scan.permissions).length > 0 || scan.permissions?.packages !== 'read') e.push('job scan-published: packages: read y sin escritura')
   }
 
-  // --- Cola de concurrencia: nunca se cancela una publicación ------------------------------------------------------------
+  // --- Cola de concurrencia: nunca se cancela ni se sustituye una publicación -------------------------------------------------
+  const group = String(wf?.concurrency?.group)
+  for (const part of ['github.event_name', 'github.ref', 'github.sha']) {
+    if (!group.includes(part)) e.push(`concurrency.group debe incluir ${part} (un run en cola de publish o promote no puede ser sustituido por otro)`)
+  }
   if (String(wf?.concurrency?.['cancel-in-progress']).replace(/\s+/g, '') !== '${{github.event_name==\'pull_request\'}}') e.push('concurrency.cancel-in-progress solo para pull_request (no cancelar una publicación)')
 
   // --- Solo publica el job publish; ningún otro sube ni firma --------------------------------------------------------------

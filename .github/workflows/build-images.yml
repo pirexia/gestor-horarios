@@ -20,7 +20,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: build-images-${{ github.ref }}
+  # Un PR comparte grupo por ref (el run nuevo sustituye al viejo). Todo lo demás lleva evento, ref y commit: un run en cola de una
+  # publicación o promoción nunca es sustituido por otro (se perdería sha-<commit>) ni un cron desplaza una promoción.
+  group: ${{ github.event_name == 'pull_request' && format('build-images-pr-{0}', github.ref) || format('build-images-{0}-{1}-{2}', github.event_name, github.ref, github.sha) }}
   # Nunca se cancela una publicación o promoción en curso: solo los PR.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
@@ -137,6 +139,19 @@ jobs:
           set -eu
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build-images.yml@refs/heads/develop"
           issuer="https://token.actions.githubusercontent.com"
+          # La etiqueta sha-<commit> es inmutable: si ya existe NO se sobrescribe ni se re-sube (un re-run no mueve la etiqueta a otro
+          # digest, y la imagen escaneada y firmada no se sustituye). Se falla de forma explícita, antes de subir nada: es lo más simple y
+          # seguro; si una publicación quedó a medias, un humano decide (nunca se repara en silencio). Solo «no existe» deja continuar.
+          for name in api web; do
+            image="${IMAGE_PREFIX}-${name}"
+            status=0
+            docker buildx imagetools inspect "${image}:sha-${COMMIT_SHA}" > /dev/null 2> err.txt || status=$?
+            if [ "$status" = 0 ]; then
+              echo "La etiqueta sha-${COMMIT_SHA} ya existe en ${image}: no se sobrescribe (inmutable)." >&2
+              exit 1
+            fi
+            grep -Eqi 'not found|manifest unknown|name unknown' err.txt || { cat err.txt >&2; exit 1; }
+          done
           for name in api web; do
             image="${IMAGE_PREFIX}-${name}"
             docker tag "horarios-${name}:prod-check" "${image}:sha-${COMMIT_SHA}"
@@ -145,8 +160,8 @@ jobs:
             case "$digest" in sha256:*) ;; *) echo "Digest no válido para ${name}: ${digest}" >&2; exit 1 ;; esac
             cosign sign --yes "${image}@${digest}"
             cosign attest --yes --type cyclonedx --predicate "sbom-${name}.cdx.json" "${image}@${digest}"
-            cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "${image}@${digest}" > /dev/null
-            cosign verify-attestation --type cyclonedx --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "${image}@${digest}" > /dev/null
+            cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" --certificate-github-workflow-sha "$COMMIT_SHA" "${image}@${digest}" > /dev/null
+            cosign verify-attestation --type cyclonedx --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" --certificate-github-workflow-sha "$COMMIT_SHA" "${image}@${digest}" > /dev/null
             echo "${name}: ${image}@${digest} publicada, firmada y verificada."
           done
 
@@ -187,6 +202,8 @@ jobs:
             git merge-base --is-ancestor "$COMMIT_SHA" FETCH_HEAD || { echo "La etiqueta $REF_NAME no apunta a un commit de main." >&2; exit 1; }
           fi
           # La imagen la publicó el workflow en develop: esa es la identidad que se exige, también al promocionar desde staging o main.
+          # Además se ata el commit (--certificate-github-workflow-sha): staging y main avanzan por avance rápido, así que el commit
+          # promocionado es el mismo que firmó develop.
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build-images.yml@refs/heads/develop"
           issuer="https://token.actions.githubusercontent.com"
           for name in api web; do
@@ -194,8 +211,8 @@ jobs:
             # Sin imagen sha-<commit> publicada, imagetools falla y el job también (REQ-CORE-941).
             digest="$(docker buildx imagetools inspect "${image}:sha-${COMMIT_SHA}" --format '{{.Manifest.Digest}}')"
             case "$digest" in sha256:*) ;; *) echo "No hay imagen publicada para ${COMMIT_SHA} (${name})." >&2; exit 1 ;; esac
-            cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "${image}@${digest}" > /dev/null
-            cosign verify-attestation --type cyclonedx --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "${image}@${digest}" > /dev/null
+            cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" --certificate-github-workflow-sha "$COMMIT_SHA" "${image}@${digest}" > /dev/null
+            cosign verify-attestation --type cyclonedx --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" --certificate-github-workflow-sha "$COMMIT_SHA" "${image}@${digest}" > /dev/null
             docker buildx imagetools create --tag "${image}:${REF_NAME}" "${image}@${digest}"
             echo "${name}: ${image}:${REF_NAME} -> ${digest} (firma verificada, sin reconstruir)."
           done
