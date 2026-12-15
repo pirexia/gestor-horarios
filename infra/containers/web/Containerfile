@@ -25,6 +25,9 @@ RUN npm run build
 
 # ---------------------------------------------------------------------------
 FROM docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS prod
+# Enlaza el paquete de GHCR con este repositorio: sin esto, GITHUB_TOKEN puede recibir «denied» al publicar.
+LABEL org.opencontainers.image.source="https://github.com/pirexia/gestor-horarios" \
+      org.opencontainers.image.description="Gestor de Horarios"
 # Parches de Alpine publicados después del digest de la base (el Trivy de imagen, REQ-CORE-940, falla con HIGH/CRITICAL
 # corregibles). Renovate sube el digest; esto cubre el intervalo. La imagen base corre como `nginx` (uid 101): se sube a root
 # solo para este paso y se vuelve al usuario sin privilegios.

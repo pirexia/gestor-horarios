@@ -68,6 +68,10 @@ RUN composer dump-autoload --optimize --no-dev --no-interaction
 # ---------------------------------------------------------------------------
 FROM base AS prod
 
+# Enlaza el paquete de GHCR con este repositorio: sin esto, GITHUB_TOKEN puede recibir «denied» al publicar.
+LABEL org.opencontainers.image.source="https://github.com/pirexia/gestor-horarios" \
+      org.opencontainers.image.description="Gestor de Horarios"
+
 # Parches de Debian publicados después del digest de la base (el escaneo Trivy de la imagen, REQ-CORE-940, falla con
 # HIGH/CRITICAL corregibles). Renovate sube el digest; esto cubre el intervalo hasta entonces. Solo en `prod`.
 RUN apt-get update \
