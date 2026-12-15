@@ -17,7 +17,7 @@ use Illuminate\Console\Command;
  */
 final class DeploymentGuardCommand extends Command
 {
-    protected $signature = 'deployment:guard {command?* : Orden que arrancará el contenedor}';
+    protected $signature = 'deployment:guard {process?* : Orden que arrancará el contenedor}';
 
     protected $description = 'Comprueba el entorno de despliegue antes de arrancar el proceso (REQ-CORE-931)';
 
@@ -28,7 +28,7 @@ final class DeploymentGuardCommand extends Command
         }
 
         /** @var list<string> $command */
-        $command = array_values(array_map('strval', (array) $this->argument('command')));
+        $command = array_values(array_map('strval', (array) $this->argument('process')));
 
         try {
             DeploymentGuard::assert($this->laravel->make('config'), DeploymentProcess::fromCommand($command), DeploymentGuard::processEnvironment());
