@@ -8,7 +8,7 @@
 
 # REQ-CORE-939 (DEC-167): toda imagen base va con etiqueta legible Y digest del índice multiarquitectura (etiqueta@sha256:…).
 # Renovate mantiene el par (renovate.json); no se edita a mano. Una etiqueta sin digest rompe REQ-CORE-939 en CI.
-FROM docker.io/library/node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS deps
+FROM docker.io/library/node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci

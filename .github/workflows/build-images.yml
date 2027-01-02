@@ -83,7 +83,7 @@ jobs:
       # El uso se concentra en este fichero; la versión de cosign va fijada, no la «última».
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.5
+          cosign-release: v3.1.7
       - name: Nombre de las imágenes (propietario del repositorio, en minúsculas)
         run: |
           echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/gestor-horarios" >> "$GITHUB_ENV"
@@ -181,7 +181,7 @@ jobs:
           fetch-depth: 0
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.5
+          cosign-release: v3.1.7
       - name: Nombre de las imágenes (propietario del repositorio, en minúsculas)
         run: |
           echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/gestor-horarios" >> "$GITHUB_ENV"
